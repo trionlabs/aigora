@@ -6,3 +6,4 @@ export { IPFSManager } from "./ipfs";
 export type { AigoraConfig, ContractAddresses } from "./config";
 export type { ContractContext } from "./helpers";
 export * from "./abis";
+export * from "./schemas";
