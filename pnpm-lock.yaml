@@ -80,6 +80,10 @@ importers:
         version: 5.9.3
 
   apps/web:
+    dependencies:
+      viem:
+        specifier: ^2.47.6
+        version: 2.47.6(typescript@5.9.3)(zod@4.3.6)
     devDependencies:
       '@sveltejs/adapter-auto':
         specifier: ^7.0.0

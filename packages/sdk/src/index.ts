@@ -7,3 +7,4 @@ export type { AigoraConfig, ContractAddresses } from "./config";
 export type { ContractContext } from "./helpers";
 export * from "./abis";
 export * from "./schemas";
+export { createX402Fetch } from "./x402";
