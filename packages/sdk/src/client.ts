@@ -6,7 +6,7 @@ import {
   type WalletClient,
   type Chain,
 } from "viem";
-import { celoAlfajores, celo } from "viem/chains";
+import { celo } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
 import { AgentManager } from "./agents";
 import { TaskManager } from "./tasks";
@@ -59,8 +59,22 @@ export class AigoraClient {
   }
 
   private resolveChain(rpcUrl: string): Chain {
-    if (rpcUrl.includes("alfajores") || rpcUrl.includes("44787")) {
-      return celoAlfajores;
+    if (
+      rpcUrl.includes("celo-sepolia") ||
+      rpcUrl.includes("11142220")
+    ) {
+      // Celo Sepolia testnet
+      return {
+        id: 11142220,
+        name: "Celo Sepolia",
+        nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 },
+        rpcUrls: {
+          default: { http: ["https://forno.celo-sepolia.celo-testnet.org/"] },
+        },
+        blockExplorers: {
+          default: { name: "Blockscout", url: "https://celo-sepolia.blockscout.com" },
+        },
+      } as Chain;
     }
     return celo;
   }

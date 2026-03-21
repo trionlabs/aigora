@@ -16,32 +16,32 @@ const CONTRACTS = {
 
 export default createConfig({
   networks: {
-    celoAlfajores: {
-      chainId: 44787,
-      transport: http(process.env.PONDER_RPC_URL_44787 ?? "https://alfajores-forno.celo-testnet.org"),
+    celoSepolia: {
+      chainId: 11142220,
+      transport: http(process.env.PONDER_RPC_URL_11142220 ?? "https://forno.celo-sepolia.celo-testnet.org/"),
     },
   },
   contracts: {
     AgentRegistry: {
-      network: "celoAlfajores",
+      network: "celoSepolia",
       abi: AgentRegistryAbi,
       address: CONTRACTS.AgentRegistry,
       startBlock: 0,
     },
     TaskRegistry: {
-      network: "celoAlfajores",
+      network: "celoSepolia",
       abi: TaskRegistryAbi,
       address: CONTRACTS.TaskRegistry,
       startBlock: 0,
     },
     EscrowVault: {
-      network: "celoAlfajores",
+      network: "celoSepolia",
       abi: EscrowVaultAbi,
       address: CONTRACTS.EscrowVault,
       startBlock: 0,
     },
     ReputationManager: {
-      network: "celoAlfajores",
+      network: "celoSepolia",
       abi: ReputationManagerAbi,
       address: CONTRACTS.ReputationManager,
       startBlock: 0,

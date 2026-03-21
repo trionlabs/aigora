@@ -3,7 +3,7 @@ import { TaskCategory } from "@aigora/types";
 
 async function main() {
   const config: AigoraConfig = {
-    rpcUrl: process.env.RPC_URL || "https://alfajores-forno.celo-testnet.org",
+    rpcUrl: process.env.RPC_URL || "https://forno.celo-sepolia.celo-testnet.org/",
     privateKey: process.env.AGENT_PRIVATE_KEY as `0x${string}`,
     contracts: {
       aigoraHub: process.env.HUB_ADDRESS as `0x${string}`,

@@ -12,8 +12,8 @@ const config: HardhatUserConfig = {
   },
   networks: {
     celoSepolia: {
-      url: "https://alfajores-forno.celo-testnet.org",
-      chainId: 44787,
+      url: "https://forno.celo-sepolia.celo-testnet.org/",
+      chainId: 11142220,
       accounts: process.env.DEPLOYER_PRIVATE_KEY
         ? [process.env.DEPLOYER_PRIVATE_KEY]
         : [],
@@ -25,6 +25,27 @@ const config: HardhatUserConfig = {
         ? [process.env.DEPLOYER_PRIVATE_KEY]
         : [],
     },
+  },
+  etherscan: {
+    apiKey: process.env.ETHERSCAN_API_KEY ?? "",
+    customChains: [
+      {
+        network: "celoSepolia",
+        chainId: 11142220,
+        urls: {
+          apiURL: "https://api.etherscan.io/v2/api",
+          browserURL: "https://sepolia.celoscan.io",
+        },
+      },
+      {
+        network: "celo",
+        chainId: 42220,
+        urls: {
+          apiURL: "https://api.etherscan.io/v2/api",
+          browserURL: "https://celoscan.io/",
+        },
+      },
+    ],
   },
 };
 

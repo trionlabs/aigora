@@ -1,7 +1,6 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import { createPublicClient, http, parseUnits, type Hex } from "viem";
-import { celoAlfajores } from "viem/chains";
+import { parseUnits, type Hex } from "viem";
 
 // x402 HTTP-native payment endpoint
 // Implements the HTTP 402 Payment Required flow for agent micro-payments
@@ -18,7 +17,7 @@ const RECEIVER = (process.env.X402_RECEIVER ?? "0x000000000000000000000000000000
 
 interface PaymentRequirements {
   scheme: "exact";
-  network: "celo-alfajores";
+  network: "celo-sepolia";
   token: Hex;
   amount: string;
   receiver: Hex;
@@ -27,7 +26,7 @@ interface PaymentRequirements {
 
 const paymentRequirements: PaymentRequirements = {
   scheme: "exact",
-  network: "celo-alfajores",
+  network: "celo-sepolia",
   token: USDC_ADDRESS,
   amount: parseUnits(PRICE_USDC, 6).toString(),
   receiver: RECEIVER,
@@ -68,7 +67,7 @@ export const GET: RequestHandler = async ({ request }) => {
     }
 
     // TODO: On-chain settlement via facilitator
-    // const publicClient = createPublicClient({ chain: celoAlfajores, transport: http() });
+    // const publicClient = createPublicClient({ chain: celoSepolia, transport: http() });
     // Verify permit signature + execute transferFrom
 
     // Payment accepted — return the resource
