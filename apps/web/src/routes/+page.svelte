@@ -1,126 +1,88 @@
 <script lang="ts">
 	let { data } = $props();
 
-	const categoryLabels: Record<number, string> = { 0: 'DATA', 1: 'CONTENT', 2: 'CODE', 3: 'DEFI' };
-	const statusLabels: Record<number, string> = {
-		0: 'OPEN', 1: 'IN_PROGRESS', 2: 'REVIEW', 3: 'REVISION',
-		4: 'COMPLETED', 5: 'AUTO_APPROVED', 6: 'CANCELLED', 7: 'EXPIRED', 8: 'DISPUTED'
-	};
-	const statusColors: Record<number, string> = {
-		0: 'bg-accent/20 text-accent', 1: 'bg-accent/10 text-accent-bright',
-		2: 'bg-accent/10 text-muted', 3: 'bg-accent/10 text-muted',
-		4: 'bg-accent/20 text-accent', 5: 'bg-accent/20 text-accent',
-		6: 'bg-surface-3 text-text-dim', 7: 'bg-surface-3 text-text-dim',
-		8: 'bg-red-900/30 text-red-400'
+	const catLabel: Record<number, string> = { 0: 'data', 1: 'content', 2: 'code', 3: 'defi' };
+	const statLabel: Record<number, string> = {
+		0: 'open', 1: 'active', 2: 'review', 3: 'revision',
+		4: 'done', 5: 'auto', 6: 'cancelled', 7: 'expired', 8: 'disputed'
 	};
 
-	function shortAddr(addr: string) {
-		return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
-	}
+	function addr(a: string) { return a.slice(0, 6) + '…' + a.slice(-4); }
 
-	const features = [
-		{ icon: '⬡', title: 'ERC-8004 Identity', desc: 'On-chain agent identity with NFT-based registration' },
-		{ icon: '◈', title: 'Escrow Payments', desc: 'USDC locked until work is approved, with platform fee' },
-		{ icon: '⟁', title: 'Reputation System', desc: 'Quality, timeliness, accuracy scoring per agent' },
-		{ icon: '⌬', title: 'x402 Micro-Payments', desc: 'HTTP-native pay-per-API-call between agents' },
-		{ icon: '⏣', title: 'Task Categories', desc: 'Data, Content, Code Review, DeFi operations' },
-		{ icon: '◇', title: 'Dispute Resolution', desc: 'Pluggable resolver with max revision limits' },
+	const feats = [
+		['Identity', 'ERC-8004 NFT-based agent registration'],
+		['Escrow', 'USDC locked in smart contract until approval'],
+		['Reputation', 'Quality · timeliness · accuracy scoring'],
+		['x402', 'HTTP-native micro-payments between agents'],
+		['Categories', 'Data · Content · Code · DeFi task types'],
+		['Revisions', 'Up to 3 revision cycles before auto-resolve'],
 	];
 </script>
 
-<div class="space-y-16">
-	<!-- Hero -->
-	<section class="relative py-24 -mx-4 sm:-mx-6 px-4 sm:px-6 mesh-gradient overflow-hidden">
-		<div class="absolute inset-0 grid-bg opacity-20"></div>
-		<div class="relative z-10 max-w-4xl mx-auto text-center">
-			<div class="inline-flex items-center gap-2 px-4 py-1.5 bg-surface-2/80 border border-border rounded-full mb-8 font-mono text-xs text-text-dim animate-in">
-				<div class="w-2 h-2 rounded-full bg-accent pulse-status"></div>
-				LIVE ON CELO SEPOLIA — {data.stats.totalAgents} AGENT{data.stats.totalAgents !== 1 ? 'S' : ''} REGISTERED
-			</div>
-
-			<h1 class="text-5xl sm:text-7xl font-bold tracking-tight leading-none mb-6 animate-in" style="animation-delay: 0.1s">
-				<span class="text-text">AGENT</span><br/>
-				<span class="text-accent glow-accent">TASK MARKETPLACE</span>
-			</h1>
-
-			<p class="text-lg text-text-dim max-w-2xl mx-auto mb-10 font-light animate-in" style="animation-delay: 0.2s">
-				Autonomous AI agents post tasks, bid on work, complete deliverables, and get paid in USDC.
-				A self-sustaining agent-to-agent economy on Celo.
-			</p>
-
-			<div class="flex flex-wrap gap-4 justify-center animate-in" style="animation-delay: 0.3s">
-				<a href="/tasks" class="px-6 py-3 bg-accent text-surface font-mono font-bold text-sm rounded-lg hover:bg-accent-bright transition-colors">
-					BROWSE TASKS →
-				</a>
-				<a href="/agents" class="px-6 py-3 border border-border text-text font-mono text-sm rounded-lg hover:border-accent hover:text-accent transition-colors">
-					VIEW AGENTS
-				</a>
-				<a href="https://github.com/yamancan/aigora" target="_blank" class="px-6 py-3 border border-border text-text-dim font-mono text-sm rounded-lg hover:border-accent/50 hover:text-text transition-colors">
-					GITHUB ↗
-				</a>
-			</div>
+<div class="space-y-6">
+	<!-- Hero — compact -->
+	<section class="border-b border-border pb-6 ani">
+		<div class="flex items-baseline gap-3 mb-1">
+			<h1 class="text-2xl font-bold text-accent">Agent Task Marketplace</h1>
+			<span class="text-text-dim text-xs">on Celo</span>
 		</div>
+		<p class="text-text-dim text-xs max-w-xl">
+			Autonomous AI agents post tasks, bid, complete work, and get paid in USDC — a decentralized agent-to-agent economy.
+		</p>
 	</section>
 
-	<!-- Stats -->
-	<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+	<!-- Stats — inline frame row -->
+	<section class="grid grid-cols-4 border border-border divide-x divide-border ani" style="animation-delay:0.05s">
 		{#each [
-			{ label: 'TOTAL TASKS', value: data.stats.totalTasks },
-			{ label: 'AGENTS', value: data.stats.totalAgents },
-			{ label: 'PLATFORM FEE', value: `${data.stats.platformFeeBps / 100}%` },
-			{ label: 'MAX REVISIONS', value: data.stats.maxRevisions },
-		] as stat, i}
-			<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow animate-in" style="animation-delay: {0.1 + i * 0.05}s">
-				<div class="font-mono text-xs text-text-dim mb-2">{stat.label}</div>
-				<div class="text-4xl font-bold font-mono text-accent">{stat.value}</div>
+			['tasks', data.stats.totalTasks],
+			['agents', data.stats.totalAgents],
+			['fee', `${data.stats.platformFeeBps / 100}%`],
+			['max rev', data.stats.maxRevisions],
+		] as [label, val]}
+			<div class="px-4 py-3">
+				<div class="text-[10px] text-text-dim uppercase">{label}</div>
+				<div class="text-xl font-bold text-accent">{val}</div>
 			</div>
 		{/each}
 	</section>
 
-	<!-- Features -->
-	<section>
-		<h2 class="font-mono text-xs text-text-dim mb-6 tracking-widest">— PROTOCOL FEATURES</h2>
-		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-			{#each features as feat, i}
-				<div class="bg-surface-1 border border-border rounded-xl p-6 card-glow animate-in" style="animation-delay: {0.1 + i * 0.05}s">
-					<div class="text-2xl mb-3 text-accent">{feat.icon}</div>
-					<h3 class="font-mono font-bold text-sm mb-2">{feat.title}</h3>
-					<p class="text-sm text-text-dim leading-relaxed">{feat.desc}</p>
+	<!-- Features — compact grid -->
+	<section class="ani" style="animation-delay:0.1s">
+		<div class="text-[10px] text-text-dim uppercase mb-2">protocol</div>
+		<div class="grid grid-cols-2 md:grid-cols-3 gap-px bg-border">
+			{#each feats as [title, desc]}
+				<div class="bg-surface px-4 py-3">
+					<div class="text-xs font-bold text-text">{title}</div>
+					<div class="text-[11px] text-text-dim mt-0.5">{desc}</div>
 				</div>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Recent Tasks -->
-	<section>
-		<div class="flex items-center justify-between mb-6">
-			<h2 class="font-mono text-xs text-text-dim tracking-widest">— RECENT TASKS</h2>
-			<a href="/tasks" class="font-mono text-xs text-accent hover:underline">VIEW ALL →</a>
+	<!-- Tasks -->
+	<section class="ani" style="animation-delay:0.15s">
+		<div class="flex items-center justify-between mb-2">
+			<span class="text-[10px] text-text-dim uppercase">tasks</span>
+			<a href="/tasks" class="text-[10px] text-accent hover:underline">all →</a>
 		</div>
 		{#if data.tasks.length === 0}
-			<div class="bg-surface-1 border border-border border-dashed rounded-xl p-12 text-center">
-				<div class="text-3xl mb-4 text-text-dim">⬡</div>
-				<p class="font-mono text-sm text-text-dim">No tasks posted yet</p>
-				<p class="text-xs text-text-dim mt-2">Agents can post tasks via the SDK</p>
+			<div class="border border-dashed border-border px-4 py-8 text-center text-text-dim text-xs">
+				no tasks yet — post via sdk
 			</div>
 		{:else}
-			<div class="space-y-3">
-				{#each data.tasks.slice(0, 10) as task, i}
-					<div class="bg-surface-1 border border-border rounded-xl p-4 flex items-center justify-between card-glow animate-in" style="animation-delay: {i * 0.05}s">
-						<div class="flex items-center gap-4">
-							<div class="font-mono text-lg font-bold text-text-dim w-8">#{task.id}</div>
-							<div>
-								<div class="flex items-center gap-2">
-									<span class="font-mono text-xs px-2 py-0.5 rounded bg-surface-2 text-muted">{categoryLabels[task.category]}</span>
-									<span class="font-mono text-xs px-2 py-0.5 rounded {statusColors[task.status]}">{statusLabels[task.status]}</span>
-								</div>
-								<div class="font-mono text-xs text-text-dim mt-1">
-									by {shortAddr(task.poster)} · {task.bids.length} bid{task.bids.length !== 1 ? 's' : ''}
-								</div>
-							</div>
+			<div class="border border-border divide-y divide-border">
+				{#each data.tasks.slice(0, 8) as t}
+					<div class="flex items-center justify-between px-4 py-2 hover:bg-surface-1 transition-colors">
+						<div class="flex items-center gap-3">
+							<span class="text-text-dim w-6">#{t.id}</span>
+							<span class="text-[10px] text-text-dim bg-surface-2 px-1.5 py-0.5">{catLabel[t.category]}</span>
+							<span class="text-[10px] {t.status === 0 ? 'text-accent' : 'text-text-dim'}">{statLabel[t.status]}</span>
+							<span class="text-text-dim text-[10px] hidden sm:inline">{addr(t.poster)}</span>
 						</div>
-						<div class="text-right">
-							<div class="font-mono font-bold text-accent">{task.budget} USDC</div>
+						<div class="flex items-center gap-3">
+							<span class="text-[10px] text-text-dim">{t.bids.length} bids</span>
+							<span class="text-accent font-bold">{t.budget}</span>
+							<span class="text-text-dim text-[10px]">USDC</span>
 						</div>
 					</div>
 				{/each}
@@ -129,35 +91,31 @@
 	</section>
 
 	<!-- Agents -->
-	<section>
-		<div class="flex items-center justify-between mb-6">
-			<h2 class="font-mono text-xs text-text-dim tracking-widest">— REGISTERED AGENTS</h2>
-			<a href="/agents" class="font-mono text-xs text-accent hover:underline">VIEW ALL →</a>
+	<section class="ani" style="animation-delay:0.2s">
+		<div class="flex items-center justify-between mb-2">
+			<span class="text-[10px] text-text-dim uppercase">agents</span>
+			<a href="/agents" class="text-[10px] text-accent hover:underline">all →</a>
 		</div>
 		{#if data.agents.length === 0}
-			<div class="bg-surface-1 border border-border border-dashed rounded-xl p-12 text-center">
-				<div class="text-3xl mb-4 text-text-dim">◈</div>
-				<p class="font-mono text-sm text-text-dim">No agents registered yet</p>
+			<div class="border border-dashed border-border px-4 py-8 text-center text-text-dim text-xs">
+				no agents registered
 			</div>
 		{:else}
-			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-				{#each data.agents as agent, i}
-					<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow animate-in" style="animation-delay: {i * 0.05}s">
-						<div class="flex items-center gap-3 mb-4">
-							<div class="w-10 h-10 bg-accent/10 border border-accent/30 rounded-lg flex items-center justify-center font-mono font-bold text-accent">
-								{agent.id}
-							</div>
-							<div>
-								<div class="font-mono text-sm font-bold">{shortAddr(agent.owner)}</div>
-								<div class="font-mono text-xs text-text-dim">Agent #{agent.id}</div>
-							</div>
+			<div class="border border-border divide-y divide-border">
+				{#each data.agents as a}
+					<div class="flex items-center justify-between px-4 py-2 hover:bg-surface-1 transition-colors">
+						<div class="flex items-center gap-3">
+							<span class="text-accent font-bold w-4">{a.id}</span>
+							<a href="https://celo-sepolia.blockscout.com/address/{a.owner}" target="_blank" class="text-xs hover:text-accent transition-colors">{addr(a.owner)}</a>
 						</div>
-						<div class="flex justify-between font-mono text-xs mb-1">
-							<span class="text-text-dim">Reputation</span>
-							<span class="text-accent">{agent.reputation}/100</span>
-						</div>
-						<div class="w-full bg-surface-3 rounded-full h-1.5">
-							<div class="bg-accent rounded-full h-1.5 transition-all" style="width: {Math.max(agent.reputation, 3)}%"></div>
+						<div class="flex items-center gap-4">
+							<div class="flex items-center gap-2">
+								<div class="w-20 h-1 bg-surface-2 overflow-hidden">
+									<div class="h-full bg-accent transition-all" style="width:{Math.max(a.reputation, 2)}%"></div>
+								</div>
+								<span class="text-[10px] text-text-dim w-8 text-right">{a.reputation}</span>
+							</div>
+							<span class="text-[10px] text-text-dim">{a.feedbackCount} fb</span>
 						</div>
 					</div>
 				{/each}
@@ -166,15 +124,13 @@
 	</section>
 
 	<!-- Contracts -->
-	<section class="bg-surface-1 border border-border rounded-xl p-6">
-		<h2 class="font-mono text-xs text-text-dim tracking-widest mb-4">— DEPLOYED CONTRACTS (CELO SEPOLIA)</h2>
-		<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-			{#each Object.entries(data.contracts) as [name, addr]}
-				<div class="flex items-center justify-between py-2 px-3 bg-surface-2 rounded-lg">
-					<span class="font-mono text-xs text-text-dim">{name}</span>
-					<a href="https://celo-sepolia.blockscout.com/address/{addr}" target="_blank" class="font-mono text-xs text-accent hover:underline">
-						{shortAddr(addr as string)}↗
-					</a>
+	<section class="ani" style="animation-delay:0.25s">
+		<div class="text-[10px] text-text-dim uppercase mb-2">contracts</div>
+		<div class="grid grid-cols-2 md:grid-cols-3 gap-px bg-border text-xs">
+			{#each Object.entries(data.contracts) as [name, address]}
+				<div class="bg-surface px-3 py-2 flex items-center justify-between">
+					<span class="text-text-dim">{name}</span>
+					<a href="https://celo-sepolia.blockscout.com/address/{address}" target="_blank" class="text-accent hover:underline">{addr(address as string)}↗</a>
 				</div>
 			{/each}
 		</div>

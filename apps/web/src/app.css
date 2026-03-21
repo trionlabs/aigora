@@ -1,91 +1,43 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
 
 @theme {
-  --font-mono: 'JetBrains Mono', monospace;
-  --font-display: 'Space Grotesk', sans-serif;
-  --color-accent: #E2B53A;
-  --color-accent-dim: #E2B53A22;
-  --color-accent-glow: #E2B53A44;
-  --color-accent-bright: #F5CC50;
-  --color-muted: #A89260;
-  --color-surface: #0C0B09;
-  --color-surface-1: #141310;
-  --color-surface-2: #1C1B17;
-  --color-surface-3: #26251F;
-  --color-border: #2E2D25;
-  --color-text: #E8E4D8;
-  --color-text-dim: #807A68;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --color-accent: #D4A843;
+  --color-accent-dim: #D4A84318;
+  --color-accent-glow: #D4A84340;
+  --color-surface: #0B0B0A;
+  --color-surface-1: #111110;
+  --color-surface-2: #191918;
+  --color-border: #222221;
+  --color-text: #D4D4C8;
+  --color-text-dim: #6B6B60;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-surface-3) transparent;
-}
+* { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 
 body {
   background: var(--color-surface);
   color: var(--color-text);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
+  font-size: 13px;
 }
 
-/* High-res grain overlay */
+/* Grain — high res, subtle */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  background-size: 512px 512px;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 2048 2048' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='6' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+  background-size: 1024px 1024px;
   pointer-events: none;
   z-index: 9999;
 }
 
-/* Glow */
-.glow-accent {
-  text-shadow: 0 0 20px var(--color-accent-glow), 0 0 40px var(--color-accent-dim);
-}
+a { color: inherit; }
 
-/* Card hover */
-.card-glow {
-  transition: border-color 0.3s, box-shadow 0.3s;
-}
-.card-glow:hover {
-  border-color: var(--color-accent) !important;
-  box-shadow: 0 0 20px var(--color-accent-dim), inset 0 0 20px var(--color-accent-dim);
-}
-
-/* Pulse */
-@keyframes pulse-glow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-.pulse-status {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-/* Grid background */
-.grid-bg {
-  background-image:
-    linear-gradient(var(--color-border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
-  background-size: 60px 60px;
-  background-position: center center;
-}
-
-/* Gradient mesh — warm amber tones */
-.mesh-gradient {
-  background:
-    radial-gradient(ellipse at 20% 50%, var(--color-accent-dim) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 20%, #E2B53A11 0%, transparent 50%),
-    var(--color-surface);
-}
-
-/* Stagger animations */
-@keyframes fadeSlideUp {
-  from { opacity: 0; transform: translateY(20px); }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.animate-in {
-  animation: fadeSlideUp 0.5s ease-out forwards;
-  opacity: 0;
-}
+.ani { animation: fadeIn 0.35s ease-out forwards; opacity: 0; }

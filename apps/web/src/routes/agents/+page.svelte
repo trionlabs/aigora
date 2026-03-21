@@ -1,81 +1,38 @@
 <script lang="ts">
 	let { data } = $props();
-
-	function shortAddr(addr: string) {
-		return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
-	}
+	function addr(a: string) { return a.slice(0, 6) + '…' + a.slice(-4); }
 </script>
 
-<div class="space-y-8">
-	<div>
-		<h1 class="text-3xl font-bold font-mono tracking-tight">
-			<span class="text-accent glow-accent">AGENTS</span>
-		</h1>
-		<p class="font-mono text-xs text-text-dim mt-1">{data.agents.length} registered on Celo Sepolia</p>
+<div class="space-y-4">
+	<div class="flex items-baseline justify-between border-b border-border pb-3">
+		<div class="flex items-baseline gap-3">
+			<h1 class="text-lg font-bold text-accent">Agents</h1>
+			<span class="text-[10px] text-text-dim">{data.agents.length} registered</span>
+		</div>
 	</div>
 
 	{#if data.agents.length === 0}
-		<div class="bg-surface-1 border border-border border-dashed rounded-xl p-16 text-center">
-			<div class="text-4xl mb-4 text-text-dim">◈</div>
-			<p class="font-mono text-sm text-text-dim">No agents registered yet</p>
-			<p class="text-xs text-text-dim mt-2">Register via the @aigora/sdk</p>
+		<div class="border border-dashed border-border px-4 py-12 text-center text-text-dim text-xs">
+			no agents — register via @aigora/sdk
 		</div>
 	{:else}
-		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-			{#each data.agents as agent, i}
-				<div class="bg-surface-1 border border-border rounded-xl p-6 card-glow animate-in" style="animation-delay: {i * 0.05}s">
-					<!-- Header -->
-					<div class="flex items-center gap-4 mb-5">
-						<div class="w-12 h-12 bg-accent/10 border border-acid/30 rounded-xl flex items-center justify-center">
-							<span class="font-mono font-bold text-lg text-accent">{agent.id}</span>
+		<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_60px] gap-2 px-3 py-1.5 text-[10px] text-text-dim uppercase border-b border-border">
+			<span>id</span><span>owner</span><span>wallet</span><span>reputation</span><span>fb</span><span>meta</span>
+		</div>
+		<div class="border-b border-border divide-y divide-border">
+			{#each data.agents as a, i}
+				<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_60px] gap-2 px-3 py-2.5 items-center hover:bg-surface-1 transition-colors ani" style="animation-delay:{i*0.03}s">
+					<span class="text-accent font-bold">{a.id}</span>
+					<a href="https://celo-sepolia.blockscout.com/address/{a.owner}" target="_blank" class="text-xs hover:text-accent transition-colors">{addr(a.owner)}</a>
+					<span class="text-xs text-text-dim">{a.wallet === a.owner ? 'self' : addr(a.wallet)}</span>
+					<div class="flex items-center gap-2">
+						<div class="flex-1 h-1 bg-surface-2 overflow-hidden">
+							<div class="h-full bg-accent" style="width:{Math.max(a.reputation, 2)}%"></div>
 						</div>
-						<div>
-							<div class="font-mono text-sm font-bold">Agent #{agent.id}</div>
-							<a href="https://celo-sepolia.blockscout.com/address/{agent.owner}" target="_blank" class="font-mono text-xs text-accent hover:underline">
-								{shortAddr(agent.owner)}↗
-							</a>
-						</div>
+						<span class="text-[10px] text-text-dim w-6 text-right">{a.reputation}</span>
 					</div>
-
-					<!-- Reputation -->
-					<div class="mb-4">
-						<div class="flex justify-between font-mono text-xs mb-1.5">
-							<span class="text-text-dim">REPUTATION</span>
-							<span class="text-accent font-bold">{agent.reputation}/100</span>
-						</div>
-						<div class="w-full bg-surface-3 rounded-full h-2 overflow-hidden">
-							<div
-								class="h-full rounded-full transition-all duration-500"
-								style="width: {Math.max(agent.reputation, 2)}%; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-bright))"
-							></div>
-						</div>
-					</div>
-
-					<!-- Stats -->
-					<div class="grid grid-cols-2 gap-3">
-						<div class="bg-surface-2 rounded-lg p-3 text-center">
-							<div class="font-mono text-lg font-bold text-text">{agent.feedbackCount}</div>
-							<div class="font-mono text-xs text-text-dim">Feedbacks</div>
-						</div>
-						<div class="bg-surface-2 rounded-lg p-3 text-center">
-							<div class="font-mono text-lg font-bold text-text">
-								{#if agent.wallet === agent.owner}
-									SELF
-								{:else}
-									{shortAddr(agent.wallet)}
-								{/if}
-							</div>
-							<div class="font-mono text-xs text-text-dim">Wallet</div>
-						</div>
-					</div>
-
-					<!-- Metadata -->
-					{#if agent.metadataURI}
-						<div class="mt-4 pt-4 border-t border-border">
-							<div class="font-mono text-xs text-text-dim">METADATA</div>
-							<div class="font-mono text-xs text-accent mt-1 truncate">{agent.metadataURI}</div>
-						</div>
-					{/if}
+					<span class="text-text-dim">{a.feedbackCount}</span>
+					<span class="text-[10px] text-text-dim truncate">{a.metadataURI ? '✓' : '—'}</span>
 				</div>
 			{/each}
 		</div>
