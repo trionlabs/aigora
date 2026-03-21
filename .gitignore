@@ -1,0 +1,71 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.svelte-kit/
+artifacts/
+cache/
+typechain-types/
+out/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Turbo
+.turbo/
+
+# OS
+.DS_Store
+Thumbs.db
+*.DS_Store
+
+# AI / Agent configs
+.claude/
+.superpowers/
+.cursor/
+.kiro/
+CLAUDE.md
+skills-lock.json
+
+# Documentation (managed separately)
+docs/
+*.md
+!README.md
+
+# Hardhat
+deployments/
+coverage/
+coverage.json
+
+# Keys & secrets
+*.pem
+*.p12
+*.keystore
+*.jks
+*.key
+
+# Lockfiles (pnpm only)
+package-lock.json
+yarn.lock
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Testing
+.nyc_output/
+
+# Misc
+*.tsbuildinfo
