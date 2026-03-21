@@ -1,0 +1,9 @@
+{
+  "name": "@aigora/indexer",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "echo 'indexer build placeholder'",
+    "dev": "echo 'indexer dev placeholder'"
+  }
+}

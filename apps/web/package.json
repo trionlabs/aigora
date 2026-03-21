@@ -1,0 +1,13 @@
+{
+  "name": "@aigora/web",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "echo 'web build placeholder'",
+    "dev": "echo 'web dev placeholder'"
+  },
+  "dependencies": {
+    "@aigora/sdk": "workspace:*",
+    "@aigora/types": "workspace:*"
+  }
+}
