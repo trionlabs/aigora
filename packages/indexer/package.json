@@ -2,8 +2,15 @@
   "name": "@aigora/indexer",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "echo 'indexer build placeholder'",
-    "dev": "echo 'indexer dev placeholder'"
+    "build": "ponder build",
+    "dev": "ponder dev",
+    "start": "ponder start",
+    "serve": "ponder serve"
+  },
+  "dependencies": {
+    "ponder": "^0.16.6",
+    "viem": "^2.47.6"
   }
 }
