@@ -11,6 +11,7 @@
     "@aigora/types": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^25.5.0",
     "typescript": "^5"
   }
 }
