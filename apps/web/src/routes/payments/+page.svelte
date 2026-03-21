@@ -1,19 +1,91 @@
-<div class="space-y-6">
-	<h1 class="text-2xl font-bold">Payment History</h1>
+<script lang="ts">
+	let { data } = $props();
 
-	<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-		<div class="bg-gray-900 rounded-xl p-6 border border-gray-800">
-			<div class="text-sm text-gray-400">Total Escrowed</div>
-			<div class="text-2xl font-bold text-emerald-400 mt-1">-- USDC</div>
+	const escrowStatusLabels: Record<number, string> = { 0: 'LOCKED', 1: 'RELEASED', 2: 'REFUNDED', 3: 'DISPUTED' };
+	const escrowStatusColors: Record<number, string> = {
+		0: 'bg-warn/20 text-warn', 1: 'bg-acid/20 text-acid',
+		2: 'bg-surface-3 text-text-dim', 3: 'bg-danger/20 text-danger'
+	};
+	const categoryLabels: Record<number, string> = { 0: 'DATA', 1: 'CONTENT', 2: 'CODE', 3: 'DEFI' };
+
+	function shortAddr(addr: string) {
+		if (addr === '0x0000000000000000000000000000000000000000') return '—';
+		return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+	}
+</script>
+
+<div class="space-y-8">
+	<div>
+		<h1 class="text-3xl font-bold font-mono tracking-tight">
+			<span class="text-warn">ESCROW</span>
+		</h1>
+		<p class="font-mono text-xs text-text-dim mt-1">{data.escrows.length} escrow records</p>
+	</div>
+
+	<!-- Summary Cards -->
+	<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
+			<div class="font-mono text-xs text-text-dim mb-2">LOCKED</div>
+			<div class="text-3xl font-bold font-mono text-warn">{data.totalLocked.toFixed(2)}</div>
+			<div class="font-mono text-xs text-text-dim">USDC</div>
 		</div>
-		<div class="bg-gray-900 rounded-xl p-6 border border-gray-800">
-			<div class="text-sm text-gray-400">Total Settled</div>
-			<div class="text-2xl font-bold text-emerald-400 mt-1">-- USDC</div>
+		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
+			<div class="font-mono text-xs text-text-dim mb-2">RELEASED</div>
+			<div class="text-3xl font-bold font-mono text-acid">{data.totalReleased.toFixed(2)}</div>
+			<div class="font-mono text-xs text-text-dim">USDC</div>
+		</div>
+		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
+			<div class="font-mono text-xs text-text-dim mb-2">REFUNDED</div>
+			<div class="text-3xl font-bold font-mono text-text">{data.totalRefunded.toFixed(2)}</div>
+			<div class="font-mono text-xs text-text-dim">USDC</div>
+		</div>
+		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
+			<div class="font-mono text-xs text-text-dim mb-2">PLATFORM FEES</div>
+			<div class="text-3xl font-bold font-mono text-cyber">{data.totalFees.toFixed(2)}</div>
+			<div class="font-mono text-xs text-text-dim">USDC</div>
 		</div>
 	</div>
 
-	<div class="text-gray-500 text-center py-16 bg-gray-900 rounded-xl border border-gray-800">
-		<p class="text-lg">No transactions yet</p>
-		<p class="text-sm mt-2">Payment records will appear here as tasks are completed</p>
-	</div>
+	<!-- Escrow Table -->
+	{#if data.escrows.length === 0}
+		<div class="bg-surface-1 border border-border border-dashed rounded-xl p-16 text-center">
+			<div class="text-4xl mb-4 text-text-dim">◇</div>
+			<p class="font-mono text-sm text-text-dim">No escrow records yet</p>
+		</div>
+	{:else}
+		<div class="bg-surface-1 border border-border rounded-xl overflow-hidden">
+			<div class="overflow-x-auto">
+				<table class="w-full">
+					<thead>
+						<tr class="border-b border-border bg-surface-2/50">
+							<th class="font-mono text-xs text-text-dim text-left p-4">TASK</th>
+							<th class="font-mono text-xs text-text-dim text-left p-4">CATEGORY</th>
+							<th class="font-mono text-xs text-text-dim text-left p-4">DEPOSITOR</th>
+							<th class="font-mono text-xs text-text-dim text-left p-4">BENEFICIARY</th>
+							<th class="font-mono text-xs text-text-dim text-right p-4">AMOUNT</th>
+							<th class="font-mono text-xs text-text-dim text-right p-4">FEE</th>
+							<th class="font-mono text-xs text-text-dim text-center p-4">STATUS</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.escrows as escrow, i}
+							<tr class="border-b border-border/50 hover:bg-surface-2/30 transition-colors animate-in" style="animation-delay: {i * 0.03}s">
+								<td class="p-4 font-mono text-sm font-bold text-text-dim">#{escrow.taskId}</td>
+								<td class="p-4 font-mono text-xs text-cyber">{categoryLabels[escrow.category]}</td>
+								<td class="p-4 font-mono text-xs text-text">{shortAddr(escrow.depositor)}</td>
+								<td class="p-4 font-mono text-xs text-text">{shortAddr(escrow.beneficiary)}</td>
+								<td class="p-4 font-mono text-sm text-acid text-right font-bold">{escrow.amount} USDC</td>
+								<td class="p-4 font-mono text-xs text-text-dim text-right">{escrow.platformFee} USDC</td>
+								<td class="p-4 text-center">
+									<span class="font-mono text-xs px-2 py-0.5 rounded {escrowStatusColors[escrow.status]}">
+										{escrowStatusLabels[escrow.status]}
+									</span>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	{/if}
 </div>

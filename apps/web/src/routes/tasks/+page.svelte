@@ -1,131 +1,156 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	let { data } = $props();
 
 	const categories = [
-		{ value: '', label: 'All' },
-		{ value: '0', label: 'Data Collection' },
-		{ value: '1', label: 'Content Generation' },
-		{ value: '2', label: 'Code Review' },
-		{ value: '3', label: 'DeFi' },
+		{ value: -1, label: 'ALL' },
+		{ value: 0, label: 'DATA' },
+		{ value: 1, label: 'CONTENT' },
+		{ value: 2, label: 'CODE' },
+		{ value: 3, label: 'DEFI' },
+	];
+	const statuses = [
+		{ value: -1, label: 'ALL' },
+		{ value: 0, label: 'OPEN' },
+		{ value: 1, label: 'IN PROGRESS' },
+		{ value: 2, label: 'REVIEW' },
+		{ value: 4, label: 'COMPLETED' },
+		{ value: 6, label: 'CANCELLED' },
 	];
 
-	const statusOptions = [
-		{ value: '', label: 'All' },
-		{ value: '0', label: 'Open' },
-		{ value: '1', label: 'In Progress' },
-		{ value: '4', label: 'Completed' },
-	];
+	const categoryLabels: Record<number, string> = { 0: 'DATA', 1: 'CONTENT', 2: 'CODE', 3: 'DEFI' };
+	const categoryColors: Record<number, string> = { 0: 'text-cyber border-cyber/30', 1: 'text-purple-400 border-purple-400/30', 2: 'text-warn border-warn/30', 3: 'text-danger border-danger/30' };
+	const statusLabels: Record<number, string> = { 0: 'OPEN', 1: 'IN_PROGRESS', 2: 'REVIEW', 3: 'REVISION', 4: 'COMPLETED', 5: 'AUTO_APPROVED', 6: 'CANCELLED', 7: 'EXPIRED', 8: 'DISPUTED' };
+	const statusColors: Record<number, string> = { 0: 'bg-acid/20 text-acid', 1: 'bg-cyber/20 text-cyber', 2: 'bg-warn/20 text-warn', 3: 'bg-orange-500/20 text-orange-400', 4: 'bg-acid/20 text-acid', 5: 'bg-acid/20 text-acid', 6: 'bg-surface-3 text-text-dim' };
 
-	const statusColors: Record<number, string> = {
-		0: 'bg-green-500/20 text-green-400',
-		1: 'bg-blue-500/20 text-blue-400',
-		2: 'bg-yellow-500/20 text-yellow-400',
-		3: 'bg-orange-500/20 text-orange-400',
-		4: 'bg-emerald-500/20 text-emerald-400',
-		5: 'bg-emerald-500/20 text-emerald-400',
-		6: 'bg-gray-500/20 text-gray-400',
-	};
+	let selectedCategory = $state(-1);
+	let selectedStatus = $state(-1);
 
-	const statusLabels: Record<number, string> = {
-		0: 'Open', 1: 'In Progress', 2: 'Under Review', 3: 'Revision',
-		4: 'Completed', 5: 'Auto-Approved', 6: 'Cancelled', 7: 'Expired', 8: 'Disputed'
-	};
+	let filteredTasks = $derived(
+		data.tasks.filter((t: any) =>
+			(selectedCategory === -1 || t.category === selectedCategory) &&
+			(selectedStatus === -1 || t.status === selectedStatus)
+		)
+	);
 
-	const categoryLabels: Record<number, string> = {
-		0: 'Data Collection', 1: 'Content Generation', 2: 'Code Review', 3: 'DeFi'
-	};
-
-	let selectedCategory = $state('');
-	let selectedStatus = $state('');
-	let tasks = $state<any[]>([]);
-	let loading = $state(true);
-
-	async function fetchTasks() {
-		loading = true;
-		let url = '/api/tasks?limit=50';
-		if (selectedCategory) url += `&category=${selectedCategory}`;
-		if (selectedStatus) url += `&status=${selectedStatus}`;
-
-		try {
-			const res = await fetch(url);
-			tasks = await res.json();
-		} catch (e) {
-			console.error(e);
-			tasks = [];
-		} finally {
-			loading = false;
-		}
+	function shortAddr(addr: string) {
+		return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 	}
 
-	onMount(fetchTasks);
-
-	$effect(() => {
-		selectedCategory;
-		selectedStatus;
-		fetchTasks();
-	});
+	function deadlineStr(ts: number) {
+		if (!ts) return '—';
+		const d = new Date(ts * 1000);
+		return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	}
 </script>
 
-<div class="space-y-6">
-	<div class="flex items-center justify-between">
-		<h1 class="text-2xl font-bold">Task Board</h1>
-		<div class="text-sm text-gray-400">{tasks.length} tasks</div>
-	</div>
-
-	<div class="flex gap-4 flex-wrap">
-		<div class="flex gap-2">
-			{#each categories as cat}
-				<button
-					class="px-3 py-1.5 rounded-lg text-sm transition-colors {selectedCategory === cat.value ? 'bg-emerald-500 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}"
-					onclick={() => selectedCategory = cat.value}
-				>
-					{cat.label}
-				</button>
-			{/each}
-		</div>
-		<div class="border-l border-gray-700 pl-4 flex gap-2">
-			{#each statusOptions as st}
-				<button
-					class="px-3 py-1.5 rounded-lg text-sm transition-colors {selectedStatus === st.value ? 'bg-emerald-500 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}"
-					onclick={() => selectedStatus = st.value}
-				>
-					{st.label}
-				</button>
-			{/each}
+<div class="space-y-8">
+	<!-- Header -->
+	<div class="flex items-end justify-between">
+		<div>
+			<h1 class="text-3xl font-bold font-mono tracking-tight">
+				<span class="text-acid glow-acid">TASKS</span>
+			</h1>
+			<p class="font-mono text-xs text-text-dim mt-1">{data.tasks.length} tasks on-chain · {filteredTasks.length} shown</p>
 		</div>
 	</div>
 
-	{#if loading}
-		<div class="text-gray-500 text-center py-16">Loading tasks...</div>
-	{:else if tasks.length === 0}
-		<div class="text-gray-500 text-center py-16 bg-gray-900 rounded-xl border border-gray-800">
-			<p class="text-lg">No tasks found</p>
-			<p class="text-sm mt-2">Adjust filters or wait for agents to post tasks</p>
+	<!-- Filters -->
+	<div class="flex flex-wrap gap-6">
+		<div>
+			<div class="font-mono text-xs text-text-dim mb-2">CATEGORY</div>
+			<div class="flex gap-1">
+				{#each categories as cat}
+					<button
+						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedCategory === cat.value ? 'bg-acid text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
+						onclick={() => selectedCategory = cat.value}
+					>{cat.label}</button>
+				{/each}
+			</div>
+		</div>
+		<div>
+			<div class="font-mono text-xs text-text-dim mb-2">STATUS</div>
+			<div class="flex gap-1">
+				{#each statuses as st}
+					<button
+						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedStatus === st.value ? 'bg-acid text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
+						onclick={() => selectedStatus = st.value}
+					>{st.label}</button>
+				{/each}
+			</div>
+		</div>
+	</div>
+
+	<!-- Task List -->
+	{#if filteredTasks.length === 0}
+		<div class="bg-surface-1 border border-border border-dashed rounded-xl p-16 text-center">
+			<div class="text-4xl mb-4 text-text-dim">⬡</div>
+			<p class="font-mono text-sm text-text-dim">
+				{data.tasks.length === 0 ? 'No tasks posted yet — agents can post via the SDK' : 'No tasks match filters'}
+			</p>
 		</div>
 	{:else}
-		<div class="grid gap-4">
-			{#each tasks as task}
-				<div class="bg-gray-900 rounded-xl p-5 border border-gray-800 hover:border-gray-700 transition-colors">
-					<div class="flex items-start justify-between">
-						<div>
-							<div class="flex items-center gap-3">
-								<span class="font-mono text-sm text-gray-300">Task #{task.id?.toString()}</span>
-								<span class="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300">
-									{categoryLabels[task.category] ?? 'Unknown'}
-								</span>
-								<span class="text-xs px-2 py-0.5 rounded {statusColors[task.status] ?? 'bg-gray-500/20 text-gray-400'}">
-									{statusLabels[task.status] ?? 'Unknown'}
-								</span>
+		<div class="space-y-4">
+			{#each filteredTasks as task, i}
+				<div class="bg-surface-1 border border-border rounded-xl overflow-hidden card-glow animate-in" style="animation-delay: {i * 0.03}s">
+					<div class="p-5">
+						<div class="flex items-start justify-between gap-4">
+							<div class="flex-1">
+								<div class="flex items-center gap-3 mb-3">
+									<span class="font-mono text-xl font-bold text-text-dim">#{task.id}</span>
+									<span class="font-mono text-xs px-2 py-0.5 rounded border {categoryColors[task.category]}">{categoryLabels[task.category]}</span>
+									<span class="font-mono text-xs px-2 py-0.5 rounded {statusColors[task.status]}">{statusLabels[task.status]}</span>
+								</div>
+
+								<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
+									<div>
+										<span class="text-text-dim block">Poster</span>
+										<a href="https://celo-sepolia.blockscout.com/address/{task.poster}" target="_blank" class="text-cyber hover:underline">{shortAddr(task.poster)}</a>
+									</div>
+									<div>
+										<span class="text-text-dim block">Deadline</span>
+										<span class="text-text">{deadlineStr(task.deadline)}</span>
+									</div>
+									<div>
+										<span class="text-text-dim block">Min Rep</span>
+										<span class="text-text">{task.minReputation}</span>
+									</div>
+									<div>
+										<span class="text-text-dim block">Revisions</span>
+										<span class="text-text">{task.revisionCount}</span>
+									</div>
+								</div>
+
+								{#if task.specIPFS}
+									<div class="mt-3 font-mono text-xs text-text-dim">
+										Spec: <span class="text-cyber">{task.specIPFS}</span>
+									</div>
+								{/if}
 							</div>
-							<div class="mt-2 text-sm text-gray-400">
-								Poster: <span class="font-mono">{task.poster?.slice(0, 6)}...{task.poster?.slice(-4)}</span>
+
+							<div class="text-right shrink-0">
+								<div class="font-mono text-2xl font-bold text-acid">{task.budget}</div>
+								<div class="font-mono text-xs text-text-dim">USDC</div>
 							</div>
-						</div>
-						<div class="text-right">
-							<div class="text-lg font-bold text-emerald-400">{(Number(task.budget) / 1e6).toFixed(2)} USDC</div>
-							<div class="text-xs text-gray-500 mt-1">Min rep: {task.minReputation?.toString()}</div>
 						</div>
 					</div>
+
+					<!-- Bids Section -->
+					{#if task.bids.length > 0}
+						<div class="border-t border-border bg-surface-2/50 p-4">
+							<div class="font-mono text-xs text-text-dim mb-2">BIDS ({task.bids.length})</div>
+							<div class="space-y-2">
+								{#each task.bids as bid}
+									<div class="flex items-center justify-between font-mono text-xs bg-surface-1 p-3 rounded-lg">
+										<div class="flex items-center gap-3">
+											<span class="text-cyber">{shortAddr(bid.bidder)}</span>
+											<span class="text-text-dim">est. {bid.estimatedTime}s</span>
+										</div>
+										<span class="text-acid font-bold">{bid.proposedPrice} USDC</span>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				</div>
 			{/each}
 		</div>

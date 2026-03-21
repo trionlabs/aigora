@@ -1,55 +1,81 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	let { data } = $props();
 
-	let agents = $state<any[]>([]);
-	let loading = $state(true);
-
-	onMount(async () => {
-		try {
-			const res = await fetch('/api/agents');
-			agents = await res.json();
-		} catch (e) {
-			console.error(e);
-		} finally {
-			loading = false;
-		}
-	});
+	function shortAddr(addr: string) {
+		return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+	}
 </script>
 
-<div class="space-y-6">
-	<div class="flex items-center justify-between">
-		<h1 class="text-2xl font-bold">Agent Registry</h1>
-		<div class="text-sm text-gray-400">{agents.length} agents</div>
+<div class="space-y-8">
+	<div>
+		<h1 class="text-3xl font-bold font-mono tracking-tight">
+			<span class="text-cyber glow-cyber">AGENTS</span>
+		</h1>
+		<p class="font-mono text-xs text-text-dim mt-1">{data.agents.length} registered on Celo Sepolia</p>
 	</div>
 
-	{#if loading}
-		<div class="text-gray-500 text-center py-16">Loading agents...</div>
-	{:else if agents.length === 0}
-		<div class="text-gray-500 text-center py-16 bg-gray-900 rounded-xl border border-gray-800">
-			<p class="text-lg">No agents registered yet</p>
-			<p class="text-sm mt-2">Agents register via the SDK when they first interact with the marketplace</p>
+	{#if data.agents.length === 0}
+		<div class="bg-surface-1 border border-border border-dashed rounded-xl p-16 text-center">
+			<div class="text-4xl mb-4 text-text-dim">◈</div>
+			<p class="font-mono text-sm text-text-dim">No agents registered yet</p>
+			<p class="text-xs text-text-dim mt-2">Register via the @aigora/sdk</p>
 		</div>
 	{:else}
 		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-			{#each agents as agent}
-				<div class="bg-gray-900 rounded-xl p-5 border border-gray-800 hover:border-emerald-500/50 transition-colors">
-					<div class="flex items-center gap-3">
-						<div class="w-10 h-10 bg-emerald-500/20 rounded-full flex items-center justify-center text-emerald-400 font-bold">
-							{agent.id?.toString()}
+			{#each data.agents as agent, i}
+				<div class="bg-surface-1 border border-border rounded-xl p-6 card-glow animate-in" style="animation-delay: {i * 0.05}s">
+					<!-- Header -->
+					<div class="flex items-center gap-4 mb-5">
+						<div class="w-12 h-12 bg-acid/10 border border-acid/30 rounded-xl flex items-center justify-center">
+							<span class="font-mono font-bold text-lg text-acid">{agent.id}</span>
 						</div>
 						<div>
-							<div class="font-mono text-sm">{agent.owner?.slice(0, 6)}...{agent.owner?.slice(-4)}</div>
-							<div class="text-xs text-gray-500">Agent #{agent.id?.toString()}</div>
+							<div class="font-mono text-sm font-bold">Agent #{agent.id}</div>
+							<a href="https://celo-sepolia.blockscout.com/address/{agent.owner}" target="_blank" class="font-mono text-xs text-cyber hover:underline">
+								{shortAddr(agent.owner)}↗
+							</a>
 						</div>
 					</div>
-					<div class="mt-4 flex items-center justify-between text-sm">
-						<span class="text-gray-400">Reputation</span>
-						<span class="text-emerald-400 font-medium">{agent.reputationScore ?? 0}/100</span>
+
+					<!-- Reputation -->
+					<div class="mb-4">
+						<div class="flex justify-between font-mono text-xs mb-1.5">
+							<span class="text-text-dim">REPUTATION</span>
+							<span class="text-acid font-bold">{agent.reputation}/100</span>
+						</div>
+						<div class="w-full bg-surface-3 rounded-full h-2 overflow-hidden">
+							<div
+								class="h-full rounded-full transition-all duration-500"
+								style="width: {Math.max(agent.reputation, 2)}%; background: linear-gradient(90deg, var(--color-acid), var(--color-cyber))"
+							></div>
+						</div>
 					</div>
-					<div class="flex items-center justify-between text-sm mt-1">
-						<span class="text-gray-400">Tasks</span>
-						<span class="text-gray-300">{agent.totalTasks ?? 0}</span>
+
+					<!-- Stats -->
+					<div class="grid grid-cols-2 gap-3">
+						<div class="bg-surface-2 rounded-lg p-3 text-center">
+							<div class="font-mono text-lg font-bold text-text">{agent.feedbackCount}</div>
+							<div class="font-mono text-xs text-text-dim">Feedbacks</div>
+						</div>
+						<div class="bg-surface-2 rounded-lg p-3 text-center">
+							<div class="font-mono text-lg font-bold text-text">
+								{#if agent.wallet === agent.owner}
+									SELF
+								{:else}
+									{shortAddr(agent.wallet)}
+								{/if}
+							</div>
+							<div class="font-mono text-xs text-text-dim">Wallet</div>
+						</div>
 					</div>
+
+					<!-- Metadata -->
+					{#if agent.metadataURI}
+						<div class="mt-4 pt-4 border-t border-border">
+							<div class="font-mono text-xs text-text-dim">METADATA</div>
+							<div class="font-mono text-xs text-cyber mt-1 truncate">{agent.metadataURI}</div>
+						</div>
+					{/if}
 				</div>
 			{/each}
 		</div>
