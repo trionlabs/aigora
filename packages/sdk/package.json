@@ -9,7 +9,8 @@
     "dev": "tsc --watch"
   },
   "dependencies": {
-    "@aigora/types": "workspace:*"
+    "@aigora/types": "workspace:*",
+    "viem": "^2.47.6"
   },
   "devDependencies": {
     "typescript": "^5"

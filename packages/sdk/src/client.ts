@@ -1,0 +1,67 @@
+import {
+  createPublicClient,
+  createWalletClient,
+  http,
+  type PublicClient,
+  type WalletClient,
+  type Chain,
+} from "viem";
+import { celoAlfajores, celo } from "viem/chains";
+import { privateKeyToAccount } from "viem/accounts";
+import { AgentManager } from "./agents";
+import { TaskManager } from "./tasks";
+import { ReputationManager } from "./reputation";
+import { IPFSManager } from "./ipfs";
+import type { AigoraConfig } from "./config";
+import type { ContractContext } from "./helpers";
+
+export class AigoraClient {
+  public agents: AgentManager;
+  public tasks: TaskManager;
+  public reputation: ReputationManager;
+  public ipfs: IPFSManager;
+
+  public readonly publicClient: PublicClient;
+  public readonly walletClient: WalletClient;
+  public readonly config: AigoraConfig;
+
+  constructor(config: AigoraConfig) {
+    this.config = config;
+    const account = privateKeyToAccount(config.privateKey);
+    const chain = this.resolveChain(config.rpcUrl);
+
+    this.publicClient = createPublicClient({
+      chain,
+      transport: http(config.rpcUrl),
+    });
+
+    this.walletClient = createWalletClient({
+      account,
+      chain,
+      transport: http(config.rpcUrl),
+    });
+
+    const ctx: ContractContext = {
+      publicClient: this.publicClient,
+      walletClient: this.walletClient,
+      account,
+      chain,
+    };
+
+    this.agents = new AgentManager(ctx, config.contracts);
+    this.tasks = new TaskManager(ctx, config.contracts);
+    this.reputation = new ReputationManager(ctx, config.contracts);
+    this.ipfs = new IPFSManager(config.pinataApiKey || "", config.pinataGateway);
+  }
+
+  get address(): `0x${string}` {
+    return this.walletClient.account!.address;
+  }
+
+  private resolveChain(rpcUrl: string): Chain {
+    if (rpcUrl.includes("alfajores") || rpcUrl.includes("44787")) {
+      return celoAlfajores;
+    }
+    return celo;
+  }
+}
