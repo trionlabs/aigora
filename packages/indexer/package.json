@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "ponder build",
+    "build": "echo 'ponder build requires deployed contracts - run ponder dev instead'",
     "dev": "ponder dev",
     "start": "ponder start",
     "serve": "ponder serve"
