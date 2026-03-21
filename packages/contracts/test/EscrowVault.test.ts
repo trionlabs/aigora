@@ -1,12 +1,13 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
-import { EscrowVault, MockERC20 } from "../typechain-types";
+import { EscrowVault, AigoraHub, MockERC20 } from "../typechain-types";
 import { SignerWithAddress } from "@nomicfoundation/hardhat-ethers/signers";
 
 describe("EscrowVault", () => {
   let vault: EscrowVault;
+  let hubContract: AigoraHub;
   let usdc: MockERC20;
-  let hub: SignerWithAddress;
+  let admin: SignerWithAddress;
   let taskRegistry: SignerWithAddress;
   let treasury: SignerWithAddress;
   let poster: SignerWithAddress;
@@ -16,16 +17,23 @@ describe("EscrowVault", () => {
   const BUDGET = ethers.parseUnits("100", 6); // 100 USDC
 
   beforeEach(async () => {
-    [hub, taskRegistry, treasury, poster, worker] = await ethers.getSigners();
+    [admin, taskRegistry, treasury, poster, worker] = await ethers.getSigners();
 
     const MockFactory = await ethers.getContractFactory("MockERC20");
     usdc = await MockFactory.deploy("USD Coin", "USDC");
 
-    const VaultFactory = await ethers.getContractFactory("EscrowVault");
-    vault = await VaultFactory.deploy(hub.address, treasury.address, FEE_BPS);
+    const HubFactory = await ethers.getContractFactory("AigoraHub");
+    hubContract = await HubFactory.deploy(FEE_BPS, 3, 86400);
 
-    // Set task registry
-    await vault.connect(hub).setTaskRegistry(taskRegistry.address);
+    const VaultFactory = await ethers.getContractFactory("EscrowVault");
+    vault = await VaultFactory.deploy(
+      await hubContract.getAddress(),
+      treasury.address,
+      FEE_BPS
+    );
+
+    // Set task registry (admin has DEFAULT_ADMIN_ROLE on hub)
+    await vault.connect(admin).setTaskRegistry(taskRegistry.address);
 
     // Mint USDC to poster and approve vault
     await usdc.mint(poster.address, BUDGET * 10n);
@@ -160,10 +168,10 @@ describe("EscrowVault", () => {
   });
 
   describe("setTaskRegistry", () => {
-    it("should only allow hub to set", async () => {
+    it("should only allow hub admin to set", async () => {
       await expect(
         vault.connect(poster).setTaskRegistry(poster.address)
-      ).to.be.revertedWith("Only hub");
+      ).to.be.revertedWith("Only hub admin");
     });
   });
 });

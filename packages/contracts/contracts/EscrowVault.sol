@@ -4,6 +4,7 @@ pragma solidity ^0.8.27;
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "./AigoraHub.sol";
 
 contract EscrowVault is ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -62,7 +63,10 @@ contract EscrowVault is ReentrancyGuard {
     }
 
     function setTaskRegistry(address _taskRegistry) external {
-        require(msg.sender == hub, "Only hub");
+        require(
+            AigoraHub(hub).hasRole(AigoraHub(hub).DEFAULT_ADMIN_ROLE(), msg.sender),
+            "Only hub admin"
+        );
         taskRegistry = _taskRegistry;
     }
 
