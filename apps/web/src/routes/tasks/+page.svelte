@@ -18,9 +18,9 @@
 	];
 
 	const categoryLabels: Record<number, string> = { 0: 'DATA', 1: 'CONTENT', 2: 'CODE', 3: 'DEFI' };
-	const categoryColors: Record<number, string> = { 0: 'text-cyber border-cyber/30', 1: 'text-purple-400 border-purple-400/30', 2: 'text-warn border-warn/30', 3: 'text-danger border-danger/30' };
+	const categoryColors: Record<number, string> = { 0: 'text-accent border-accent/30', 1: 'text-muted border-muted/30', 2: 'text-accent border-accent/30', 3: 'text-muted border-muted/30' };
 	const statusLabels: Record<number, string> = { 0: 'OPEN', 1: 'IN_PROGRESS', 2: 'REVIEW', 3: 'REVISION', 4: 'COMPLETED', 5: 'AUTO_APPROVED', 6: 'CANCELLED', 7: 'EXPIRED', 8: 'DISPUTED' };
-	const statusColors: Record<number, string> = { 0: 'bg-acid/20 text-acid', 1: 'bg-cyber/20 text-cyber', 2: 'bg-warn/20 text-warn', 3: 'bg-orange-500/20 text-orange-400', 4: 'bg-acid/20 text-acid', 5: 'bg-acid/20 text-acid', 6: 'bg-surface-3 text-text-dim' };
+	const statusColors: Record<number, string> = { 0: 'bg-accent/20 text-accent', 1: 'bg-cyber/20 text-accent', 2: 'bg-accent/10 text-muted', 3: 'bg-orange-500/20 text-orange-400', 4: 'bg-accent/20 text-accent', 5: 'bg-accent/20 text-accent', 6: 'bg-surface-3 text-text-dim' };
 
 	let selectedCategory = $state(-1);
 	let selectedStatus = $state(-1);
@@ -48,7 +48,7 @@
 	<div class="flex items-end justify-between">
 		<div>
 			<h1 class="text-3xl font-bold font-mono tracking-tight">
-				<span class="text-acid glow-acid">TASKS</span>
+				<span class="text-accent glow-accent">TASKS</span>
 			</h1>
 			<p class="font-mono text-xs text-text-dim mt-1">{data.tasks.length} tasks on-chain · {filteredTasks.length} shown</p>
 		</div>
@@ -61,7 +61,7 @@
 			<div class="flex gap-1">
 				{#each categories as cat}
 					<button
-						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedCategory === cat.value ? 'bg-acid text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
+						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedCategory === cat.value ? 'bg-accent text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
 						onclick={() => selectedCategory = cat.value}
 					>{cat.label}</button>
 				{/each}
@@ -72,7 +72,7 @@
 			<div class="flex gap-1">
 				{#each statuses as st}
 					<button
-						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedStatus === st.value ? 'bg-acid text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
+						class="px-3 py-1.5 rounded-lg font-mono text-xs transition-all {selectedStatus === st.value ? 'bg-accent text-surface font-bold' : 'bg-surface-2 text-text-dim hover:bg-surface-3'}"
 						onclick={() => selectedStatus = st.value}
 					>{st.label}</button>
 				{/each}
@@ -104,7 +104,7 @@
 								<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
 									<div>
 										<span class="text-text-dim block">Poster</span>
-										<a href="https://celo-sepolia.blockscout.com/address/{task.poster}" target="_blank" class="text-cyber hover:underline">{shortAddr(task.poster)}</a>
+										<a href="https://celo-sepolia.blockscout.com/address/{task.poster}" target="_blank" class="text-accent hover:underline">{shortAddr(task.poster)}</a>
 									</div>
 									<div>
 										<span class="text-text-dim block">Deadline</span>
@@ -122,13 +122,13 @@
 
 								{#if task.specIPFS}
 									<div class="mt-3 font-mono text-xs text-text-dim">
-										Spec: <span class="text-cyber">{task.specIPFS}</span>
+										Spec: <span class="text-accent">{task.specIPFS}</span>
 									</div>
 								{/if}
 							</div>
 
 							<div class="text-right shrink-0">
-								<div class="font-mono text-2xl font-bold text-acid">{task.budget}</div>
+								<div class="font-mono text-2xl font-bold text-accent">{task.budget}</div>
 								<div class="font-mono text-xs text-text-dim">USDC</div>
 							</div>
 						</div>
@@ -142,10 +142,10 @@
 								{#each task.bids as bid}
 									<div class="flex items-center justify-between font-mono text-xs bg-surface-1 p-3 rounded-lg">
 										<div class="flex items-center gap-3">
-											<span class="text-cyber">{shortAddr(bid.bidder)}</span>
+											<span class="text-accent">{shortAddr(bid.bidder)}</span>
 											<span class="text-text-dim">est. {bid.estimatedTime}s</span>
 										</div>
-										<span class="text-acid font-bold">{bid.proposedPrice} USDC</span>
+										<span class="text-accent font-bold">{bid.proposedPrice} USDC</span>
 									</div>
 								{/each}
 							</div>

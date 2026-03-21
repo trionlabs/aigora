@@ -3,8 +3,8 @@
 
 	const escrowStatusLabels: Record<number, string> = { 0: 'LOCKED', 1: 'RELEASED', 2: 'REFUNDED', 3: 'DISPUTED' };
 	const escrowStatusColors: Record<number, string> = {
-		0: 'bg-warn/20 text-warn', 1: 'bg-acid/20 text-acid',
-		2: 'bg-surface-3 text-text-dim', 3: 'bg-danger/20 text-danger'
+		0: 'bg-accent/20 text-accent', 1: 'bg-accent/20 text-accent',
+		2: 'bg-surface-3 text-text-dim', 3: 'bg-red-900/20 text-red-400'
 	};
 	const categoryLabels: Record<number, string> = { 0: 'DATA', 1: 'CONTENT', 2: 'CODE', 3: 'DEFI' };
 
@@ -17,7 +17,7 @@
 <div class="space-y-8">
 	<div>
 		<h1 class="text-3xl font-bold font-mono tracking-tight">
-			<span class="text-warn">ESCROW</span>
+			<span class="text-accent">ESCROW</span>
 		</h1>
 		<p class="font-mono text-xs text-text-dim mt-1">{data.escrows.length} escrow records</p>
 	</div>
@@ -26,12 +26,12 @@
 	<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
 		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
 			<div class="font-mono text-xs text-text-dim mb-2">LOCKED</div>
-			<div class="text-3xl font-bold font-mono text-warn">{data.totalLocked.toFixed(2)}</div>
+			<div class="text-3xl font-bold font-mono text-accent">{data.totalLocked.toFixed(2)}</div>
 			<div class="font-mono text-xs text-text-dim">USDC</div>
 		</div>
 		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
 			<div class="font-mono text-xs text-text-dim mb-2">RELEASED</div>
-			<div class="text-3xl font-bold font-mono text-acid">{data.totalReleased.toFixed(2)}</div>
+			<div class="text-3xl font-bold font-mono text-accent">{data.totalReleased.toFixed(2)}</div>
 			<div class="font-mono text-xs text-text-dim">USDC</div>
 		</div>
 		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
@@ -41,7 +41,7 @@
 		</div>
 		<div class="bg-surface-1 border border-border rounded-xl p-5 card-glow">
 			<div class="font-mono text-xs text-text-dim mb-2">PLATFORM FEES</div>
-			<div class="text-3xl font-bold font-mono text-cyber">{data.totalFees.toFixed(2)}</div>
+			<div class="text-3xl font-bold font-mono text-muted">{data.totalFees.toFixed(2)}</div>
 			<div class="font-mono text-xs text-text-dim">USDC</div>
 		</div>
 	</div>
@@ -71,10 +71,10 @@
 						{#each data.escrows as escrow, i}
 							<tr class="border-b border-border/50 hover:bg-surface-2/30 transition-colors animate-in" style="animation-delay: {i * 0.03}s">
 								<td class="p-4 font-mono text-sm font-bold text-text-dim">#{escrow.taskId}</td>
-								<td class="p-4 font-mono text-xs text-cyber">{categoryLabels[escrow.category]}</td>
+								<td class="p-4 font-mono text-xs text-muted">{categoryLabels[escrow.category]}</td>
 								<td class="p-4 font-mono text-xs text-text">{shortAddr(escrow.depositor)}</td>
 								<td class="p-4 font-mono text-xs text-text">{shortAddr(escrow.beneficiary)}</td>
-								<td class="p-4 font-mono text-sm text-acid text-right font-bold">{escrow.amount} USDC</td>
+								<td class="p-4 font-mono text-sm text-accent text-right font-bold">{escrow.amount} USDC</td>
 								<td class="p-4 font-mono text-xs text-text-dim text-right">{escrow.platformFee} USDC</td>
 								<td class="p-4 text-center">
 									<span class="font-mono text-xs px-2 py-0.5 rounded {escrowStatusColors[escrow.status]}">

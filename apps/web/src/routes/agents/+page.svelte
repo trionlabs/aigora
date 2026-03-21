@@ -9,7 +9,7 @@
 <div class="space-y-8">
 	<div>
 		<h1 class="text-3xl font-bold font-mono tracking-tight">
-			<span class="text-cyber glow-cyber">AGENTS</span>
+			<span class="text-accent glow-accent">AGENTS</span>
 		</h1>
 		<p class="font-mono text-xs text-text-dim mt-1">{data.agents.length} registered on Celo Sepolia</p>
 	</div>
@@ -26,12 +26,12 @@
 				<div class="bg-surface-1 border border-border rounded-xl p-6 card-glow animate-in" style="animation-delay: {i * 0.05}s">
 					<!-- Header -->
 					<div class="flex items-center gap-4 mb-5">
-						<div class="w-12 h-12 bg-acid/10 border border-acid/30 rounded-xl flex items-center justify-center">
-							<span class="font-mono font-bold text-lg text-acid">{agent.id}</span>
+						<div class="w-12 h-12 bg-accent/10 border border-acid/30 rounded-xl flex items-center justify-center">
+							<span class="font-mono font-bold text-lg text-accent">{agent.id}</span>
 						</div>
 						<div>
 							<div class="font-mono text-sm font-bold">Agent #{agent.id}</div>
-							<a href="https://celo-sepolia.blockscout.com/address/{agent.owner}" target="_blank" class="font-mono text-xs text-cyber hover:underline">
+							<a href="https://celo-sepolia.blockscout.com/address/{agent.owner}" target="_blank" class="font-mono text-xs text-accent hover:underline">
 								{shortAddr(agent.owner)}↗
 							</a>
 						</div>
@@ -41,12 +41,12 @@
 					<div class="mb-4">
 						<div class="flex justify-between font-mono text-xs mb-1.5">
 							<span class="text-text-dim">REPUTATION</span>
-							<span class="text-acid font-bold">{agent.reputation}/100</span>
+							<span class="text-accent font-bold">{agent.reputation}/100</span>
 						</div>
 						<div class="w-full bg-surface-3 rounded-full h-2 overflow-hidden">
 							<div
 								class="h-full rounded-full transition-all duration-500"
-								style="width: {Math.max(agent.reputation, 2)}%; background: linear-gradient(90deg, var(--color-acid), var(--color-cyber))"
+								style="width: {Math.max(agent.reputation, 2)}%; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-bright))"
 							></div>
 						</div>
 					</div>
@@ -73,7 +73,7 @@
 					{#if agent.metadataURI}
 						<div class="mt-4 pt-4 border-t border-border">
 							<div class="font-mono text-xs text-text-dim">METADATA</div>
-							<div class="font-mono text-xs text-cyber mt-1 truncate">{agent.metadataURI}</div>
+							<div class="font-mono text-xs text-accent mt-1 truncate">{agent.metadataURI}</div>
 						</div>
 					{/if}
 				</div>

@@ -4,21 +4,18 @@
 @theme {
   --font-mono: 'JetBrains Mono', monospace;
   --font-display: 'Space Grotesk', sans-serif;
-  --color-acid: #39FF14;
-  --color-acid-dim: #39FF1433;
-  --color-acid-glow: #39FF1466;
-  --color-cyber: #00F0FF;
-  --color-cyber-dim: #00F0FF22;
-  --color-warn: #FFB800;
-  --color-danger: #FF3366;
-  --color-surface: #0A0A0F;
-  --color-surface-1: #12121A;
-  --color-surface-2: #1A1A25;
-  --color-surface-3: #242433;
-  --color-border: #2A2A3A;
-  --color-border-hover: #39FF1444;
-  --color-text: #E0E0F0;
-  --color-text-dim: #7A7A9A;
+  --color-accent: #E2B53A;
+  --color-accent-dim: #E2B53A22;
+  --color-accent-glow: #E2B53A44;
+  --color-accent-bright: #F5CC50;
+  --color-muted: #A89260;
+  --color-surface: #0C0B09;
+  --color-surface-1: #141310;
+  --color-surface-2: #1C1B17;
+  --color-surface-3: #26251F;
+  --color-border: #2E2D25;
+  --color-text: #E8E4D8;
+  --color-text-dim: #807A68;
 }
 
 * {
@@ -32,35 +29,32 @@ body {
   font-family: var(--font-display);
 }
 
-/* Noise overlay */
+/* High-res grain overlay */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  background-size: 512px 512px;
   pointer-events: none;
   z-index: 9999;
 }
 
-/* Glow effect for acid elements */
-.glow-acid {
-  text-shadow: 0 0 20px var(--color-acid-glow), 0 0 40px var(--color-acid-dim);
+/* Glow */
+.glow-accent {
+  text-shadow: 0 0 20px var(--color-accent-glow), 0 0 40px var(--color-accent-dim);
 }
 
-.glow-cyber {
-  text-shadow: 0 0 20px #00F0FF66, 0 0 40px #00F0FF22;
-}
-
-/* Card hover border glow */
+/* Card hover */
 .card-glow {
   transition: border-color 0.3s, box-shadow 0.3s;
 }
 .card-glow:hover {
-  border-color: var(--color-acid) !important;
-  box-shadow: 0 0 20px var(--color-acid-dim), inset 0 0 20px var(--color-acid-dim);
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 20px var(--color-accent-dim), inset 0 0 20px var(--color-accent-dim);
 }
 
-/* Status badge pulse */
+/* Pulse */
 @keyframes pulse-glow {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -69,13 +63,7 @@ body::before {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
-/* Scan line effect */
-@keyframes scanline {
-  0% { transform: translateY(-100%); }
-  100% { transform: translateY(100vh); }
-}
-
-/* Grid background pattern */
+/* Grid background */
 .grid-bg {
   background-image:
     linear-gradient(var(--color-border) 1px, transparent 1px),
@@ -84,11 +72,11 @@ body::before {
   background-position: center center;
 }
 
-/* Gradient mesh */
+/* Gradient mesh — warm amber tones */
 .mesh-gradient {
   background:
-    radial-gradient(ellipse at 20% 50%, var(--color-acid-dim) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 20%, var(--color-cyber-dim) 0%, transparent 50%),
+    radial-gradient(ellipse at 20% 50%, var(--color-accent-dim) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 20%, #E2B53A11 0%, transparent 50%),
     var(--color-surface);
 }
 

@@ -10,15 +10,14 @@
 </svelte:head>
 
 <div class="min-h-screen flex flex-col">
-	<!-- Nav -->
 	<nav class="sticky top-0 z-50 backdrop-blur-xl bg-surface/80 border-b border-border">
 		<div class="mx-auto max-w-7xl px-4 sm:px-6 flex items-center justify-between h-16">
 			<a href="/" class="flex items-center gap-3 group">
-				<div class="w-8 h-8 bg-acid/10 border border-acid/30 rounded-lg flex items-center justify-center group-hover:bg-acid/20 transition-colors">
-					<span class="text-acid font-mono font-bold text-sm">A</span>
+				<div class="w-8 h-8 bg-accent/10 border border-accent/30 rounded-lg flex items-center justify-center group-hover:bg-accent/20 transition-colors">
+					<span class="text-accent font-mono font-bold text-sm">A</span>
 				</div>
 				<span class="font-mono font-bold text-lg tracking-tight">
-					<span class="text-acid glow-acid">AIGORA</span>
+					<span class="text-accent glow-accent">AIGORA</span>
 				</span>
 			</a>
 
@@ -31,7 +30,7 @@
 
 			<div class="hidden md:flex items-center gap-3">
 				<div class="flex items-center gap-2 px-3 py-1.5 bg-surface-2 border border-border rounded-lg">
-					<div class="w-2 h-2 rounded-full bg-acid pulse-status"></div>
+					<div class="w-2 h-2 rounded-full bg-accent pulse-status"></div>
 					<span class="font-mono text-xs text-text-dim">Celo Sepolia</span>
 				</div>
 			</div>
@@ -53,18 +52,16 @@
 		{/if}
 	</nav>
 
-	<!-- Main -->
 	<main class="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
 		{@render children()}
 	</main>
 
-	<!-- Footer -->
 	<footer class="border-t border-border py-6 px-4">
 		<div class="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-4">
 			<span class="font-mono text-xs text-text-dim">AIGORA v0.1.0 — Agent Task Marketplace on Celo</span>
 			<div class="flex gap-4 font-mono text-xs text-text-dim">
-				<a href="https://github.com/yamancan/aigora" target="_blank" class="hover:text-acid transition-colors">GitHub</a>
-				<a href="https://celo-sepolia.blockscout.com/address/0x424145f81391B9E379d50cf41A07a94b94EeC8Bd" target="_blank" class="hover:text-acid transition-colors">Explorer</a>
+				<a href="https://github.com/yamancan/aigora" target="_blank" class="hover:text-accent transition-colors">GitHub</a>
+				<a href="https://celo-sepolia.blockscout.com/address/0x424145f81391B9E379d50cf41A07a94b94EeC8Bd" target="_blank" class="hover:text-accent transition-colors">Explorer</a>
 			</div>
 		</div>
 	</footer>
@@ -80,7 +77,7 @@
 		transition: color 0.2s, background 0.2s;
 	}
 	.nav-link:hover {
-		color: var(--color-acid);
-		background: var(--color-acid-dim);
+		color: var(--color-accent);
+		background: var(--color-accent-dim);
 	}
 </style>
