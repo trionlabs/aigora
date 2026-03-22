@@ -28,4 +28,4 @@ ALTER TABLE activity_feed
 -- ── Fix 4: Composite index for feedbacks query pattern ──
 -- fetchAgent queries: .eq("agent", agentId).order("created_at", desc)
 CREATE INDEX IF NOT EXISTS feedbacks_agent_ts_idx
-  ON feedbacks (agent, "timestamp" DESC);
+  ON feedbacks (agent, created_at DESC);
