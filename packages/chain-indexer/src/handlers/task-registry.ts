@@ -75,6 +75,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         min_reputation: minReputation.toString(),
         status: 0,
         spec_ipfs: specIPFS,
+        solver_type: 'any',
         created_at: Number(timestamp),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -90,7 +91,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
           budget: budget.toString(),
           specIPFS,
         },
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -129,7 +130,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
           price: price.toString(),
           proposalIPFS,
         },
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -161,12 +162,19 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         id: `${txHash}-${logIndex}`,
         type: 'BidAccepted',
         task_id: taskId.toString(),
-        actor: bidder.toLowerCase(),
-        timestamp: Number(timestamp),
+        actor: txFrom.toLowerCase(),
+        recipient: bidder.toLowerCase(),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Set escrow beneficiary
+      await sb.from('escrows')
+        .update({ beneficiary: bidder.toLowerCase() })
+        .eq('task_id', Number(taskId));
+
       break;
     }
 
@@ -189,7 +197,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
         data: { deliverableIPFS },
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -212,7 +220,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'TaskCompleted',
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -252,7 +260,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'TaskCancelled',
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -275,7 +283,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'TaskExpired',
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -293,7 +301,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
 
       const { error: taskErr } = await sb
         .from('tasks')
-        .update({ status: 8 })
+        .update({ status: 8, dispute_initiated_by: disputedBy.toLowerCase() })
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskDisputed tasks update failed (tx: ${txHash}):`, taskErr.message);
 
@@ -302,7 +310,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'TaskDisputed',
         task_id: taskId.toString(),
         actor: disputedBy.toLowerCase(),
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -333,7 +341,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
         data: { resolution: Number(resolution) },
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
@@ -359,7 +367,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'BidWithdrawn',
         task_id: taskId.toString(),
         actor: bidder.toLowerCase(),
-        timestamp: Number(timestamp),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),

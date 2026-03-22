@@ -40,30 +40,61 @@ export async function handleEscrowVaultLog(log: Log): Promise<void> {
     }
 
     case 'Released': {
-      const { taskId } = decoded.args as { taskId: bigint };
-      const { error } = await sb.from('escrows').update({ status: 1 }).eq('task_id', Number(taskId));
+      const { taskId, beneficiary } = decoded.args as { taskId: bigint; beneficiary?: Hex };
+      const timestamp = (log as any)._timestamp ?? 0n;
+      const update: Record<string, any> = {
+        status: 1,
+        released_at: Number(timestamp),
+      };
+      if (beneficiary) update.beneficiary = beneficiary.toLowerCase();
+      const { error } = await sb.from('escrows').update(update).eq('task_id', Number(taskId));
       if (error) console.error('[escrow-vault] Released error:', error.message);
+
+      // Update agent earnings
+      if (beneficiary) {
+        const { error: earnErr } = await sb.rpc('increment_agent_earnings', {
+          p_wallet: beneficiary.toLowerCase(),
+          p_task_id: Number(taskId),
+        });
+        if (earnErr) console.error('[escrow-vault] increment_agent_earnings error:', earnErr.message);
+      }
       break;
     }
 
     case 'Refunded': {
       const { taskId } = decoded.args as { taskId: bigint };
-      const { error } = await sb.from('escrows').update({ status: 2 }).eq('task_id', Number(taskId));
+      const timestamp = (log as any)._timestamp ?? 0n;
+      const { error } = await sb.from('escrows').update({
+        status: 2,
+        refunded_at: Number(timestamp),
+      }).eq('task_id', Number(taskId));
       if (error) console.error('[escrow-vault] Refunded error:', error.message);
       break;
     }
 
     case 'Disputed': {
       const { taskId } = decoded.args as { taskId: bigint };
-      const { error } = await sb.from('escrows').update({ status: 3 }).eq('task_id', Number(taskId));
+      const timestamp = (log as any)._timestamp ?? 0n;
+      const { error } = await sb.from('escrows').update({
+        status: 3,
+        disputed_at: Number(timestamp),
+      }).eq('task_id', Number(taskId));
       if (error) console.error('[escrow-vault] Disputed error:', error.message);
       break;
     }
 
     case 'DisputeSettled': {
-      const { taskId } = decoded.args as { taskId: bigint; resolution: number; workerAmount: bigint; posterAmount: bigint };
-      // DisputeSettled means escrow is resolved — mark as released (status 1)
-      const { error } = await sb.from('escrows').update({ status: 1 }).eq('task_id', Number(taskId));
+      const { taskId, resolution, workerAmount, posterAmount } = decoded.args as {
+        taskId: bigint; resolution: number; workerAmount: bigint; posterAmount: bigint;
+      };
+      const timestamp = (log as any)._timestamp ?? 0n;
+      const { error } = await sb.from('escrows').update({
+        status: 1,
+        released_at: Number(timestamp),
+        resolution_type: Number(resolution),
+        dispute_worker_payout: workerAmount.toString(),
+        dispute_poster_payout: posterAmount.toString(),
+      }).eq('task_id', Number(taskId));
       if (error) console.error('[escrow-vault] DisputeSettled error:', error.message);
       break;
     }

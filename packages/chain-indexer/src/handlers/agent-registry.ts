@@ -39,6 +39,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         reputation_score: 0,
         total_tasks: 0,
         feedback_count: 0,
+        self_verified: false,
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
@@ -48,8 +49,8 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         type: 'AgentRegistered',
         actor: args.owner.toLowerCase(),
         data: { agentId: args.agentId.toString(), metadataURI: args.metadataURI },
-        timestamp: Number(timestamp),
-        block_number: Number(blockNumber),
+        created_at: timestamp.toString(),
+        block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
@@ -121,8 +122,10 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
 
     const sb = getSupabase();
 
-    // Deactivate old services for this agent (direct — conditional update)
-    await sb.from('agent_services').update({ is_active: false }).eq('agent_id', agentId);
+    // Deactivate old auto-discovered services for this agent
+    await sb.from('services').update({ is_active: false })
+      .eq('agent_id', agentId)
+      .like('id', `${agentId}-%`);
 
     // Queue each endpoint for batch upsert
     for (const ep of endpoints) {
@@ -130,15 +133,17 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       const serviceUrl = ep.url || ep.endpoint || '';
       if (!serviceUrl) continue;
 
-      queueUpsert('agent_services', {
+      queueUpsert('services', {
         id: `${agentId}-${urlHash}`,
         agent_id: agentId,
         type: ep.type || 'rest',
-        url: serviceUrl,
-        description: ep.description || ep.name || null,
-        price: ep.price?.toString() || null,
+        endpoint_url: serviceUrl,
+        title: ep.name || ep.description || null,
+        description: ep.description || null,
+        price_usdc: ep.price?.toString() || null,
+        pricing_model: ep.pricingModel || 'exact',
         currency: ep.currency || 'USDC',
-        category: ep.category || null,
+        category: typeof ep.category === 'number' ? ep.category : null,
         is_active: true,
         updated_at: new Date().toISOString(),
       }, 'id');
