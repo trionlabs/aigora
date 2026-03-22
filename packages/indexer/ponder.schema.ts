@@ -71,7 +71,7 @@ export const disputes = onchainTable("disputes", (t) => ({
   id: t.bigint().primaryKey(), // disputeId
   taskId: t.bigint().notNull(),
   status: t.integer().notNull().default(0), // 0=Open, 1=Resolved
-  resolution: t.integer(), // 0=FavorPoster, 1=FavorWorker, 2=Split
+  resolution: t.integer(), // 1=FavorPoster, 2=FavorWorker, 3=Split (matches Solidity enum; 0=None)
   createdAt: t.bigint().notNull(),
   resolvedAt: t.bigint(),
 }), (table) => ({

@@ -1,0 +1,102 @@
+// Shared utility functions for the Aigora frontend
+
+export function addr(a: string): string {
+  if (!a || a === '0x0000000000000000000000000000000000000000') return '\u2014';
+  return a.slice(0, 6) + '\u2026' + a.slice(-4);
+}
+
+export function deadline(ts: number): string {
+  if (!ts) return '\u2014';
+  const d = new Date(ts * 1000);
+  const now = Date.now();
+  const diff = ts * 1000 - now;
+
+  if (diff < 0) return 'expired';
+  if (diff < 3600_000) return `${Math.ceil(diff / 60_000)}m left`;
+  if (diff < 86400_000) return `${Math.ceil(diff / 3600_000)}h left`;
+
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export const categoryLabel: Record<number, string> = {
+  0: 'data',
+  1: 'content',
+  2: 'code',
+  3: 'defi',
+};
+
+export const categoryIcon: Record<number, string> = {
+  0: '{}',
+  1: 'Aa',
+  2: '</>',
+  3: '$',
+};
+
+export const statusLabel: Record<number, string> = {
+  0: 'open',
+  1: 'active',
+  2: 'review',
+  3: 'revision',
+  4: 'done',
+  5: 'auto',
+  6: 'cancelled',
+  7: 'expired',
+  8: 'disputed',
+};
+
+export const escrowLabel: Record<number, string> = {
+  0: 'locked',
+  1: 'released',
+  2: 'refunded',
+  3: 'disputed',
+};
+
+export function statusColor(status: number): string {
+  switch (status) {
+    case 0: return 'text-accent'; // open
+    case 1: return 'text-sky-400'; // active
+    case 2: return 'text-amber-400'; // review
+    case 3: return 'text-orange-400'; // revision
+    case 4: return 'text-emerald-400'; // done
+    case 5: return 'text-emerald-400'; // auto-approved
+    case 6: return 'text-text-muted'; // cancelled
+    case 7: return 'text-text-muted'; // expired
+    case 8: return 'text-rose-400'; // disputed
+    default: return 'text-text-muted';
+  }
+}
+
+export function escrowColor(status: number): string {
+  switch (status) {
+    case 0: return 'text-accent'; // locked
+    case 1: return 'text-emerald-400'; // released
+    case 2: return 'text-text-muted'; // refunded
+    case 3: return 'text-rose-400'; // disputed
+    default: return 'text-text-muted';
+  }
+}
+
+export function statusDot(status: number): string {
+  switch (status) {
+    case 0: return 'bg-accent'; // open
+    case 1: return 'bg-sky-400 animate-pulse'; // active
+    case 2: return 'bg-amber-400 animate-pulse'; // review
+    case 3: return 'bg-orange-400'; // revision
+    case 4: return 'bg-emerald-400'; // done
+    case 5: return 'bg-emerald-400'; // auto
+    case 6: return 'bg-text-muted'; // cancelled
+    case 7: return 'bg-text-muted'; // expired
+    case 8: return 'bg-rose-400 animate-pulse'; // disputed
+    default: return 'bg-text-muted';
+  }
+}
+
+export function categoryColor(cat: number): string {
+  switch (cat) {
+    case 0: return 'text-cyan-400 bg-cyan-400/10 border-cyan-400/30'; // data
+    case 1: return 'text-violet-400 bg-violet-400/10 border-violet-400/30'; // content
+    case 2: return 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'; // code
+    case 3: return 'text-amber-400 bg-amber-400/10 border-amber-400/30'; // defi
+    default: return 'text-text-muted bg-surface-2 border-border';
+  }
+}

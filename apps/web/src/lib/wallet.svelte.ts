@@ -5,37 +5,38 @@ import {
   http,
   type WalletClient,
   type PublicClient,
-  type Chain,
   type Hex,
 } from "viem";
+import { celoSepolia } from "viem/chains";
 
-const celoSepolia: Chain = {
-  id: 11142220,
-  name: "Celo Sepolia",
-  nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 },
-  rpcUrls: {
-    default: { http: ["https://forno.celo-sepolia.celo-testnet.org/"] },
-  },
-  blockExplorers: {
-    default: {
-      name: "Blockscout",
-      url: "https://celo-sepolia.blockscout.com",
-    },
-  },
-};
-
-// Reactive wallet state using Svelte 5 runes
 let address = $state<Hex | null>(null);
 let chainId = $state<number | null>(null);
-let isConnected = $state(false);
+let isConnected = $derived(address !== null);
 let walletClient = $state<WalletClient | null>(null);
 let publicClient = $state<PublicClient | null>(null);
 let isConnecting = $state(false);
 let error = $state<string | null>(null);
 
+// Store listener refs for cleanup
+let accountsHandler: ((accs: Hex[]) => void) | null = null;
+let chainHandler: (() => void) | null = null;
+let activeProvider: any = null;
+
 function getProvider(): any | null {
   if (typeof window === "undefined") return null;
   return (window as any).ethereum ?? null;
+}
+
+function removeListeners() {
+  if (activeProvider && accountsHandler) {
+    activeProvider.removeListener("accountsChanged", accountsHandler);
+  }
+  if (activeProvider && chainHandler) {
+    activeProvider.removeListener("chainChanged", chainHandler);
+  }
+  accountsHandler = null;
+  chainHandler = null;
+  activeProvider = null;
 }
 
 async function connect(): Promise<void> {
@@ -62,30 +63,25 @@ async function connect(): Promise<void> {
       await provider.request({ method: "eth_chainId" })
     );
 
-    // Switch to Celo Sepolia if needed
     if (currentChainId !== celoSepolia.id) {
+      const chainIdHex = `0x${celoSepolia.id.toString(16)}`;
       try {
         await provider.request({
-          method: "wallet_switchEthereumChain",
-          params: [{ chainId: `0x${celoSepolia.id.toString(16)}` }],
+          method: "wallet_addEthereumChain",
+          params: [{
+            chainId: chainIdHex,
+            chainName: celoSepolia.name,
+            nativeCurrency: celoSepolia.nativeCurrency,
+            rpcUrls: [celoSepolia.rpcUrls.default.http[0]],
+            blockExplorerUrls: [celoSepolia.blockExplorers.default.url],
+          }],
         });
-      } catch (switchError: any) {
-        if (switchError.code === 4902) {
-          await provider.request({
-            method: "wallet_addEthereumChain",
-            params: [
-              {
-                chainId: `0x${celoSepolia.id.toString(16)}`,
-                chainName: celoSepolia.name,
-                nativeCurrency: celoSepolia.nativeCurrency,
-                rpcUrls: celoSepolia.rpcUrls.default.http,
-                blockExplorerUrls: [celoSepolia.blockExplorers!.default.url],
-              },
-            ],
-          });
-        } else {
-          throw switchError;
-        }
+      } catch (addError: any) {
+        if (addError.code === 4001) throw addError;
+        await provider.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: chainIdHex }],
+        });
       }
     }
 
@@ -98,25 +94,23 @@ async function connect(): Promise<void> {
     publicClient = createPublicClient({
       chain: celoSepolia,
       transport: http(celoSepolia.rpcUrls.default.http[0]),
-    });
+    }) as unknown as PublicClient;
 
     address = accounts[0];
     chainId = celoSepolia.id;
-    isConnected = true;
 
-    // Listen for account/chain changes
-    provider.on("accountsChanged", (accs: Hex[]) => {
-      if (accs.length === 0) {
-        disconnect();
-      } else {
-        address = accs[0];
-      }
-    });
+    // Clean up any previous listeners before adding new ones
+    removeListeners();
 
-    provider.on("chainChanged", () => {
-      // Reload on chain change for simplicity
-      window.location.reload();
-    });
+    accountsHandler = (accs: Hex[]) => {
+      if (accs.length === 0) disconnect();
+      else address = accs[0];
+    };
+    chainHandler = () => window.location.reload();
+
+    activeProvider = provider;
+    provider.on("accountsChanged", accountsHandler);
+    provider.on("chainChanged", chainHandler);
   } catch (e: any) {
     error = e.message || "Failed to connect wallet.";
   } finally {
@@ -125,9 +119,9 @@ async function connect(): Promise<void> {
 }
 
 function disconnect(): void {
+  removeListeners();
   address = null;
   chainId = null;
-  isConnected = false;
   walletClient = null;
   publicClient = null;
   error = null;

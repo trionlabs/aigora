@@ -1,51 +1,30 @@
-import { AigoraClient, type AigoraConfig, ERC8004_ADDRESSES } from "@aigora/sdk";
+import { AigoraClient } from "@aigora/sdk";
 import { TaskStatus } from "@aigora/types";
-import { analyzeDeliverable, type AnalysisResult } from "./analyzer";
-
-function loadConfig(): AigoraConfig {
-  return {
-    rpcUrl: process.env.RPC_URL || "https://forno.celo-sepolia.celo-testnet.org/",
-    privateKey: process.env.VALIDATOR_PRIVATE_KEY as `0x${string}`,
-    contracts: {
-      aigoraHub: process.env.HUB_ADDRESS as `0x${string}`,
-      identityRegistry: ERC8004_ADDRESSES.celoSepolia.identityRegistry,
-      reputationRegistry: ERC8004_ADDRESSES.celoSepolia.reputationRegistry,
-      taskRegistry: process.env.TASK_REGISTRY_ADDRESS as `0x${string}`,
-      escrowVault: process.env.ESCROW_VAULT_ADDRESS as `0x${string}`,
-      disputeResolver: process.env.DISPUTE_RESOLVER_ADDRESS as `0x${string}`,
-      paymaster: process.env.PAYMASTER_ADDRESS as `0x${string}`,
-    },
-    pinataApiKey: process.env.PINATA_API_KEY,
-  };
-}
+import { analyzeDeliverable } from "./analyzer";
+import { loadConfig, sleep } from "../../shared";
 
 async function main() {
-  const client = new AigoraClient(loadConfig());
+  const client = new AigoraClient(loadConfig("VALIDATOR_PRIVATE_KEY"));
   console.log(`Validator Agent initialized: ${client.address}`);
 
-  // Step 1: Register on ERC-8004 if needed
-  try {
-    await client.agents.getOwner(BigInt(process.env.VALIDATOR_AGENT_ID || "0"));
-    console.log("Already registered on ERC-8004");
-  } catch {
-    console.log("Registering validator agent on ERC-8004...");
-    const agentId = await client.agents.registerAndLink(
-      "ipfs://validator-metadata",
-      [
-        { key: "platform", value: "aigora" },
-        { key: "role", value: "validator" },
-        { key: "category", value: "dispute-resolution" },
-      ]
-    );
-    console.log(`Registered with ERC-8004 agent ID: ${agentId}`);
-  }
+  // Step 1: Ensure registered on ERC-8004 + linked to TaskRegistry (idempotent)
+  const agentId = await client.agents.ensureRegistered(
+    "ipfs://validator-metadata",
+    [
+      { key: "platform", value: "aigora" },
+      { key: "role", value: "validator" },
+      { key: "category", value: "dispute-resolution" },
+    ]
+  );
+  console.log(`Agent ID: ${agentId}`);
 
   // Step 2: Poll for disputed tasks
   console.log("Listening for disputed tasks...\n");
 
+  let lastSeen = 0n;
   while (true) {
     try {
-      await pollDisputedTasks(client);
+      lastSeen = await pollDisputedTasks(client, lastSeen);
     } catch (err) {
       console.error("Poll error:", err);
     }
@@ -53,10 +32,10 @@ async function main() {
   }
 }
 
-async function pollDisputedTasks(client: AigoraClient) {
+async function pollDisputedTasks(client: AigoraClient, startFrom: bigint): Promise<bigint> {
   const totalTasks = await client.tasks.totalTasks();
 
-  for (let i = 0n; i < totalTasks; i++) {
+  for (let i = startFrom; i < totalTasks; i++) {
     const task = await client.tasks.getTask(i);
 
     if (Number(task.status) !== TaskStatus.Disputed) continue;
@@ -84,7 +63,7 @@ async function pollDisputedTasks(client: AigoraClient) {
     console.log("  Analyzing deliverable against spec...");
     const analysis = await analyzeDeliverable(spec, deliverable, {
       apiKey: process.env.OPENROUTER_API_KEY || "",
-      model: process.env.AI_MODEL || "openai/gpt-4o",
+      model: process.env.AI_MODEL || "qwen/qwen3-coder:free",
       baseUrl: process.env.AI_BASE_URL || "https://openrouter.ai/api/v1",
     });
 
@@ -158,6 +137,7 @@ async function pollDisputedTasks(client: AigoraClient) {
       console.log(`  Feedback given to poster (agent ${posterAgentId}): ${posterScore}/100`);
     }
   }
+  return totalTasks;
 }
 
 async function getAgentId(client: AigoraClient, address: `0x${string}`): Promise<bigint> {
@@ -166,10 +146,6 @@ async function getAgentId(client: AigoraClient, address: `0x${string}`): Promise
   } catch {
     return 0n;
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 main().catch(console.error);

@@ -2,46 +2,67 @@ import { json, error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
 import { buildSystemPrompt } from "$lib/server/ai/prompts";
+import {
+  OPENROUTER_URL,
+  buildHeaders,
+  getModel,
+  sanitizeMessages,
+  isValidCategory,
+  MAX_MESSAGE_LENGTH,
+} from "$lib/server/ai/openrouter";
+import { isRateLimited } from "$lib/server/rate-limit";
 
-export const POST: RequestHandler = async ({ request }) => {
-  const apiKey = env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw error(500, "ANTHROPIC_API_KEY not configured");
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+  if (isRateLimited(getClientAddress(), 5)) {
+    throw error(429, "Rate limit exceeded");
   }
 
-  const { messages, category } = await request.json();
+  const apiKey = env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw error(503, "AI service not configured");
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    throw error(400, "Invalid JSON body");
+  }
+
+  const messages = sanitizeMessages(body.messages);
+  if (!messages) {
+    throw error(400, "Invalid messages format");
+  }
+
+  const category = isValidCategory(body.category) ? body.category : undefined;
 
   const systemPrompt =
     buildSystemPrompt(category) +
     `\n\nIMPORTANT: Based on the conversation so far, generate the FINAL task specification JSON. Output ONLY the JSON block wrapped in \`\`\`json ... \`\`\`. Do not ask more questions.`;
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetch(OPENROUTER_URL, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
+    headers: buildHeaders(apiKey),
     body: JSON.stringify({
-      model: "claude-sonnet-4-20250514",
+      model: getModel(),
       max_tokens: 4096,
-      system: systemPrompt,
-      messages: messages.map((m: any) => ({
-        role: m.role,
-        content: m.content,
-      })),
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...messages.map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, MAX_MESSAGE_LENGTH),
+        })),
+      ],
     }),
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    throw error(502, `Claude API error: ${err}`);
+    throw error(502, "AI service temporarily unavailable");
   }
 
   const data = await res.json();
-  const content = data.content?.[0]?.text || "";
+  const content = data.choices?.[0]?.message?.content || "";
 
-  // Extract JSON from the response
   const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
   if (!jsonMatch) {
     throw error(422, "AI did not generate a valid spec JSON");

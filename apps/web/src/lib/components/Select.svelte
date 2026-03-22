@@ -9,7 +9,7 @@
 <select
 	bind:value
 	{disabled}
-	class="w-full bg-surface-1 border border-border px-3 py-2 text-text text-sm focus:border-accent/50 focus:outline-none transition-colors disabled:opacity-50"
+	class="w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2 text-text text-sm focus:border-accent/40 focus:outline-none transition-colors disabled:opacity-50"
 >
 	{#each options as opt}
 		<option value={opt.value}>{opt.label}</option>

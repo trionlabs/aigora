@@ -61,77 +61,77 @@
 
 <div class="flex flex-col gap-2">
 	<div class="flex items-center justify-between">
-		<span class="text-[10px] uppercase tracking-wider text-text-dim">Quality Checklist</span>
+		<span class="text-[11px] font-medium text-text-dim">Quality Checklist</span>
 		<button
 			onclick={addItem}
-			class="text-[10px] text-accent hover:text-accent/80 border border-accent/30 px-2 py-0.5 hover:bg-accent/10 transition-colors"
+			class="text-[10px] text-accent hover:text-accent/80 border border-accent/30 rounded px-2.5 py-1 hover:bg-accent-dim transition-colors"
 		>
 			+ add item
 		</button>
 	</div>
 
 	{#each items as item, idx (item.id)}
-		<div class="border border-border p-3 flex flex-col gap-2 ani" style="animation-delay: {idx * 50}ms">
+		<div class="glass p-3 flex flex-col gap-2 ani" style="animation-delay: {idx * 50}ms">
 			<div class="flex items-start gap-2">
-				<span class="text-text-dim text-[10px] mt-1.5 shrink-0">{idx + 1}.</span>
+				<span class="text-text-muted text-[10px] mt-1.5 shrink-0">{idx + 1}.</span>
 				<div class="flex-1 flex flex-col gap-2">
 					<input
 						type="text"
 						bind:value={item.criterion}
 						placeholder="Describe the quality criterion..."
-						class="w-full bg-surface-1 border border-border px-2 py-1.5 text-sm text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none"
+						class="w-full bg-surface-2 border border-border-dim/40 rounded px-2 py-1.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 					/>
-					<div class="flex gap-2 flex-wrap">
+					<div class="flex gap-2 flex-wrap items-center">
 						<!-- Type selector -->
 						<div class="flex gap-1">
 							{#each types as t}
 								<button
 									onclick={() => (item.type = t.value)}
-									class="text-[10px] px-1.5 py-0.5 border transition-colors {item.type === t.value
-										? 'border-accent/50 text-accent bg-accent/10'
-										: 'border-border text-text-dim hover:text-text'}"
+									class="text-[10px] px-1.5 py-0.5 rounded border transition-colors {item.type === t.value
+										? 'border-accent/40 text-accent bg-accent-dim'
+										: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
 								>
 									{t.label}
 								</button>
 							{/each}
 						</div>
-						<span class="text-border">│</span>
+						<span class="text-border-dim/30">|</span>
 						<!-- Layer selector -->
 						<div class="flex gap-1">
 							{#each layers as l}
 								<button
 									onclick={() => updateLayer(item.id, l.value)}
-									class="text-[10px] px-1.5 py-0.5 border transition-colors {item.verification.layer === l.value
-										? 'border-accent/50 text-accent bg-accent/10'
-										: 'border-border text-text-dim hover:text-text'}"
+									class="text-[10px] px-1.5 py-0.5 rounded border transition-colors {item.verification.layer === l.value
+										? 'border-accent/40 text-accent bg-accent-dim'
+										: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
 								>
 									{l.label}
 								</button>
 							{/each}
 						</div>
-						<span class="text-border">│</span>
+						<span class="text-border-dim/30">|</span>
 						<!-- Weight -->
 						<div class="flex items-center gap-1">
-							<span class="text-[10px] text-text-dim">w:</span>
+							<span class="text-[10px] text-text-muted">w:</span>
 							<input
 								type="number"
 								bind:value={item.weight}
 								min="0"
 								max="1"
 								step="0.05"
-								class="w-14 bg-surface-1 border border-border px-1 py-0.5 text-[10px] text-text focus:border-accent/50 focus:outline-none"
+								class="w-14 bg-surface-2 border border-border-dim/40 rounded px-1 py-0.5 text-[10px] text-text focus:border-accent/40 focus:outline-none transition-colors"
 							/>
 						</div>
 						<!-- Threshold -->
 						<div class="flex items-center gap-1">
-							<span class="text-[10px] text-text-dim">pass:</span>
+							<span class="text-[10px] text-text-muted">pass:</span>
 							<input
 								type="number"
 								bind:value={item.passThreshold}
 								min="0"
 								max="1"
 								step="0.1"
-								class="w-14 bg-surface-1 border border-border px-1 py-0.5 text-[10px] text-text focus:border-accent/50 focus:outline-none"
+								class="w-14 bg-surface-2 border border-border-dim/40 rounded px-1 py-0.5 text-[10px] text-text focus:border-accent/40 focus:outline-none transition-colors"
 							/>
 						</div>
 					</div>
@@ -141,30 +141,30 @@
 						<div class="border-l-2 border-accent/30 pl-2 flex flex-col gap-1">
 							<span class="text-[10px] text-accent/70">BDD Criteria (required for L1)</span>
 							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-dim w-10 shrink-0">Given</span>
+								<span class="text-[10px] text-text-muted w-10 shrink-0">Given</span>
 								<input
 									type="text"
 									bind:value={item.bdd!.given}
 									placeholder="Initial context..."
-									class="flex-1 bg-surface-1 border border-border px-2 py-1 text-[11px] text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none"
+									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 								/>
 							</div>
 							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-dim w-10 shrink-0">When</span>
+								<span class="text-[10px] text-text-muted w-10 shrink-0">When</span>
 								<input
 									type="text"
 									bind:value={item.bdd!.when}
 									placeholder="Action or event..."
-									class="flex-1 bg-surface-1 border border-border px-2 py-1 text-[11px] text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none"
+									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 								/>
 							</div>
 							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-dim w-10 shrink-0">Then</span>
+								<span class="text-[10px] text-text-muted w-10 shrink-0">Then</span>
 								<input
 									type="text"
 									bind:value={item.bdd!.then}
 									placeholder="Expected outcome..."
-									class="flex-1 bg-surface-1 border border-border px-2 py-1 text-[11px] text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none"
+									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 								/>
 							</div>
 						</div>
@@ -178,23 +178,23 @@
 								type="text"
 								bind:value={item.verification.aiPrompt}
 								placeholder="How should AI evaluate this criterion..."
-								class="w-full bg-surface-1 border border-border px-2 py-1 text-[11px] text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none mt-1"
+								class="w-full bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none mt-1 transition-colors"
 							/>
 						</div>
 					{/if}
 				</div>
 				<button
 					onclick={() => removeItem(item.id)}
-					class="text-text-dim hover:text-red-400 text-sm shrink-0 transition-colors"
+					class="text-text-muted hover:text-rose-400 text-sm shrink-0 transition-colors"
 				>
-					x
+					&times;
 				</button>
 			</div>
 		</div>
 	{/each}
 
 	{#if items.length === 0}
-		<div class="border border-dashed border-border p-4 text-center text-text-dim text-sm">
+		<div class="glass p-4 text-center text-text-dim text-sm" style="border-style: dashed">
 			No checklist items. Add at least one quality criterion.
 		</div>
 	{/if}

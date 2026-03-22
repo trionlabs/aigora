@@ -4,9 +4,9 @@
 	let { items = $bindable([]) } = $props<{ items: RuleItem[] }>();
 
 	const severities: Array<{ value: RuleSeverity; label: string; color: string }> = [
-		{ value: 'must', label: 'must', color: 'text-red-400 border-red-400/50 bg-red-400/10' },
-		{ value: 'should', label: 'should', color: 'text-yellow-400 border-yellow-400/50 bg-yellow-400/10' },
-		{ value: 'nice-to-have', label: 'nice', color: 'text-green-400 border-green-400/50 bg-green-400/10' },
+		{ value: 'must', label: 'must', color: 'text-rose-400 border-rose-400/40 bg-rose-400/10' },
+		{ value: 'should', label: 'should', color: 'text-amber-400 border-amber-400/40 bg-amber-400/10' },
+		{ value: 'nice-to-have', label: 'nice', color: 'text-emerald-400 border-emerald-400/40 bg-emerald-400/10' },
 	];
 
 	function addRule() {
@@ -31,10 +31,10 @@
 
 <div class="flex flex-col gap-2">
 	<div class="flex items-center justify-between">
-		<span class="text-[10px] uppercase tracking-wider text-text-dim">Rules & Constraints</span>
+		<span class="text-[11px] font-medium text-text-dim">Rules & Constraints</span>
 		<button
 			onclick={addRule}
-			class="text-[10px] text-accent hover:text-accent/80 border border-accent/30 px-2 py-0.5 hover:bg-accent/10 transition-colors"
+			class="text-[10px] text-accent hover:text-accent/80 border border-accent/30 rounded px-2.5 py-1 hover:bg-accent-dim transition-colors"
 		>
 			+ add rule
 		</button>
@@ -47,9 +47,9 @@
 				{#each severities as s}
 					<button
 						onclick={() => (item.severity = s.value)}
-						class="text-[9px] px-1 py-0.5 border transition-colors {item.severity === s.value
+						class="text-[9px] px-1.5 py-0.5 rounded border transition-colors {item.severity === s.value
 							? s.color
-							: 'border-border text-text-dim hover:text-text'}"
+							: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
 					>
 						{s.label}
 					</button>
@@ -59,19 +59,19 @@
 				type="text"
 				bind:value={item.rule}
 				placeholder="Describe the rule or constraint..."
-				class="flex-1 bg-surface-1 border border-border px-2 py-1.5 text-sm text-text placeholder:text-text-dim/50 focus:border-accent/50 focus:outline-none"
+				class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 			/>
 			<button
 				onclick={() => removeRule(item.id)}
-				class="text-text-dim hover:text-red-400 text-sm shrink-0 transition-colors"
+				class="text-text-muted hover:text-rose-400 text-sm shrink-0 transition-colors"
 			>
-				x
+				&times;
 			</button>
 		</div>
 	{/each}
 
 	{#if items.length === 0}
-		<div class="border border-dashed border-border p-3 text-center text-text-dim text-sm">
+		<div class="glass p-3 text-center text-text-dim text-sm" style="border-style: dashed">
 			No rules defined. Rules help workers understand constraints.
 		</div>
 	{/if}

@@ -1,29 +1,12 @@
 import { createPublicClient, http, formatUnits, type Hex } from "viem";
-
-const CELO_SEPOLIA_RPC = "https://forno.celo-sepolia.celo-testnet.org/";
-const USDC_ADDRESS = "0x01C5C0122039549AD1493B8220cABEdD739BC44E" as Hex;
-
-// Deployed contract addresses
-const CONTRACTS = {
-  aigoraHub: "0xDd81a75CCF78f7b9d4022F5053cd03BcF3D13590" as Hex,
-  agentRegistry: "0xBC92b162f13064Bd2F9Ba17dBC4265150bAF3356" as Hex,
-  taskRegistry: "0x424145f81391B9E379d50cf41A07a94b94EeC8Bd" as Hex,
-  escrowVault: "0x38F424FEaa0DFf7fEeD255649dCb67D47856a263" as Hex,
-  reputationManager: "0xEc158d00ef1d510AA922ee16ca6390dBa14E788C" as Hex,
-  paymaster: "0xBabD637a37832eABb5b04b7D409d508A6D736E95" as Hex,
-};
+import { celoSepolia } from "viem/chains";
+import { CONTRACTS, USDC_ADDRESS } from "$lib/addresses";
 
 export { CONTRACTS, USDC_ADDRESS };
 
 const client = createPublicClient({
-  chain: {
-    id: 11142220,
-    name: "Celo Sepolia",
-    nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 },
-    rpcUrls: { default: { http: [CELO_SEPOLIA_RPC] } },
-    blockExplorers: { default: { name: "Blockscout", url: "https://celo-sepolia.blockscout.com" } },
-  },
-  transport: http(CELO_SEPOLIA_RPC),
+  chain: celoSepolia,
+  transport: http(celoSepolia.rpcUrls.default.http[0]),
 });
 
 export { client };
@@ -65,7 +48,7 @@ const TaskRegistryABI = [
         { name: "taskId", type: "uint256" }, { name: "bidder", type: "address" },
         { name: "proposedPrice", type: "uint256" }, { name: "estimatedTime", type: "uint256" },
         { name: "deposit", type: "uint256" }, { name: "expiresAt", type: "uint256" },
-        { name: "status", type: "uint8" },
+        { name: "status", type: "uint8" }, { name: "proposalIPFS", type: "string" },
       ],
     }],
     stateMutability: "view", type: "function",
@@ -98,85 +81,113 @@ const HubABI = [
   { inputs: [], name: "reviewTimeout", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
 ] as const;
 
+// ── TTL Cache ────────────────────────────────────────────────
+
+const cache = new Map<string, { data: any; expires: number }>();
+function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+  const entry = cache.get(key);
+  if (entry && Date.now() < entry.expires) return Promise.resolve(entry.data as T);
+  return fn().then((data) => {
+    cache.set(key, { data, expires: Date.now() + ttlMs });
+    return data;
+  });
+}
+
 // ── Data Fetchers ───────────────────────────────────────────
 
-export async function getStats() {
-  try {
-    const [totalAgents, totalTasks, feeBps, maxRevisions, reviewTimeout] = await Promise.all([
-      client.readContract({ address: CONTRACTS.agentRegistry, abi: AgentRegistryABI, functionName: "totalAgents" }),
-      client.readContract({ address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "totalTasks" }),
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "platformFeeBps" }),
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "maxRevisions" }),
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "reviewTimeout" }),
-    ]);
-    return {
-      totalAgents: Number(totalAgents),
-      totalTasks: Number(totalTasks),
-      platformFeeBps: Number(feeBps),
-      maxRevisions: Number(maxRevisions),
-      reviewTimeout: Number(reviewTimeout),
-    };
-  } catch (e) {
-    console.error("getStats error:", e);
-    return { totalAgents: 0, totalTasks: 0, platformFeeBps: 250, maxRevisions: 3, reviewTimeout: 86400 };
-  }
+export function getStats() {
+  return cached("stats", 15_000, async () => {
+    try {
+      const results = await client.multicall({
+        contracts: [
+          { address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "totalTasks" },
+          { address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "platformFeeBps" },
+          { address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "maxRevisions" },
+          { address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "reviewTimeout" },
+        ],
+      });
+      return {
+        totalAgents: 0,
+        totalTasks: Number(results[0].result ?? 0),
+        platformFeeBps: Number(results[1].result ?? 250),
+        maxRevisions: Number(results[2].result ?? 3),
+        reviewTimeout: Number(results[3].result ?? 86400),
+      };
+    } catch (e) {
+      console.error("getStats error:", e);
+      return { totalAgents: 0, totalTasks: 0, platformFeeBps: 250, maxRevisions: 3, reviewTimeout: 86400 };
+    }
+  });
 }
 
-export async function getAllTasks() {
-  const total = await client.readContract({ address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "totalTasks" });
-  const tasks = [];
-  for (let i = 0n; i < total; i++) {
-    const task = await client.readContract({ address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "getTask", args: [i] });
-    const bids = await client.readContract({ address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "getBids", args: [i] });
-    tasks.push({
-      id: Number(task.id),
-      poster: task.poster,
-      budget: formatUnits(task.budget, 6),
-      budgetRaw: task.budget.toString(),
-      paymentToken: task.paymentToken,
-      deadline: Number(task.deadline),
-      category: Number(task.category),
-      minReputation: Number(task.minReputation),
-      status: Number(task.status),
-      specIPFS: task.specIPFS,
-      acceptedBidder: task.acceptedBidder,
-      deliverableIPFS: task.deliverableIPFS,
-      revisionCount: Number(task.revisionCount),
-      reviewDeadline: Number(task.reviewDeadline),
-      bids: bids.map((b: any) => ({
-        bidder: b.bidder,
-        proposedPrice: formatUnits(b.proposedPrice, 6),
-        estimatedTime: Number(b.estimatedTime),
-        status: Number(b.status),
-      })),
-    });
-  }
-  return tasks;
+export function getAllTasks() {
+  return cached("tasks", 10_000, async () => {
+    const total = await client.readContract({ address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "totalTasks" });
+    const count = Number(total);
+    if (count === 0) return [];
+
+    // Use multicall to batch all getTask + getBids into minimal RPC calls
+    const BATCH = 50;
+    const tasks = [];
+
+    for (let b = 0; b < count; b += BATCH) {
+      const end = Math.min(b + BATCH, count);
+      const contracts: any[] = [];
+      for (let i = b; i < end; i++) {
+        contracts.push(
+          { address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "getTask", args: [BigInt(i)] },
+          { address: CONTRACTS.taskRegistry, abi: TaskRegistryABI, functionName: "getBids", args: [BigInt(i)] },
+        );
+      }
+
+      const results = await client.multicall({ contracts });
+
+      for (let j = 0; j < end - b; j++) {
+        const task = results[j * 2].result as any;
+        const bids = results[j * 2 + 1].result as any[] ?? [];
+        if (!task) continue;
+
+        tasks.push({
+          id: Number(task.id),
+          poster: task.poster,
+          budget: formatUnits(task.budget, 6),
+          budgetRaw: task.budget.toString(),
+          paymentToken: task.paymentToken,
+          deadline: Number(task.deadline),
+          category: Number(task.category),
+          minReputation: Number(task.minReputation),
+          status: Number(task.status),
+          specIPFS: task.specIPFS,
+          acceptedBidder: task.acceptedBidder,
+          deliverableIPFS: task.deliverableIPFS,
+          revisionCount: Number(task.revisionCount),
+          reviewDeadline: Number(task.reviewDeadline),
+          bids: bids.map((b: any) => ({
+            bidder: b.bidder,
+            proposedPrice: formatUnits(b.proposedPrice, 6),
+            estimatedTime: Number(b.estimatedTime),
+            status: Number(b.status),
+            proposalIPFS: b.proposalIPFS || "",
+          })),
+        });
+      }
+    }
+    return tasks;
+  });
 }
 
-export async function getAllAgents() {
-  const total = await client.readContract({ address: CONTRACTS.agentRegistry, abi: AgentRegistryABI, functionName: "totalAgents" });
-  const agents = [];
-  for (let i = 0n; i < total; i++) {
-    const [owner, wallet, uri] = await Promise.all([
-      client.readContract({ address: CONTRACTS.agentRegistry, abi: AgentRegistryABI, functionName: "ownerOf", args: [i] }),
-      client.readContract({ address: CONTRACTS.agentRegistry, abi: AgentRegistryABI, functionName: "agentWallets", args: [i] }),
-      client.readContract({ address: CONTRACTS.agentRegistry, abi: AgentRegistryABI, functionName: "tokenURI", args: [i] }),
-    ]);
-    const [reputation, feedbackCount] = await Promise.all([
-      client.readContract({ address: CONTRACTS.reputationManager, abi: ReputationABI, functionName: "getReputation", args: [owner] }),
-      client.readContract({ address: CONTRACTS.reputationManager, abi: ReputationABI, functionName: "getFeedbackCount", args: [owner] }),
-    ]);
-    agents.push({
-      id: Number(i),
-      owner,
-      wallet,
-      metadataURI: uri,
-      reputation: Number(reputation),
-      feedbackCount: Number(feedbackCount),
-    });
-  }
-  return agents;
+export async function getAllAgents(): Promise<Array<{
+  id: number;
+  owner: string;
+  wallet: string;
+  metadataURI: string;
+  reputation: number;
+  feedbackCount: number;
+}>> {
+  // ERC-8004 agents are registered on the external Identity Registry
+  // For now, return empty array — will be populated via indexer
+  // TODO: Query ERC-8004 IdentityRegistry events for registered agents
+  return [];
 }
 
 export async function getEscrowForTask(taskId: number) {

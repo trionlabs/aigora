@@ -152,7 +152,7 @@ contract TaskRegistry {
 
         uint256 agentId = getAgentId(agent);
         address[] memory clients = reputationRegistry.getClients(agentId);
-        if (clients.length == 0) return false;
+        if (clients.length == 0) return false; // No feedback = unproven, fails threshold
 
         (, int128 summaryValue, ) = reputationRegistry.getSummary(
             agentId,
@@ -210,6 +210,7 @@ contract TaskRegistry {
     ) external {
         Task storage t = tasks[taskId];
         require(t.status == TaskStatus.Open, "Not open");
+        require(hasAgentId(msg.sender), "Set agentId first");
         require(t.poster != msg.sender, "No self-bid");
         require(!hasBid[taskId][msg.sender], "Already bid");
         require(
@@ -433,19 +434,23 @@ contract TaskRegistry {
         Task storage t = tasks[taskId];
         require(t.status == TaskStatus.Disputed, "Not disputed");
 
-        if (resolution == Resolution.FavorWorker) {
-            t.status = TaskStatus.Completed;
-            escrowVault.resolveDispute(taskId, resolution);
-            _refundBidDeposit(taskId, t.acceptedBidder, t.paymentToken);
-        } else if (resolution == Resolution.FavorPoster) {
-            t.status = TaskStatus.Cancelled;
-            escrowVault.resolveDispute(taskId, resolution);
-            IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
-        } else if (resolution == Resolution.Split) {
-            t.status = TaskStatus.Completed;
-            escrowVault.resolveDispute(taskId, resolution);
-            _refundBidDeposit(taskId, t.acceptedBidder, t.paymentToken);
+        // Snapshot balance before escrow settlement — any funds sent to
+        // this contract (depositor) need to be forwarded to the poster.
+        uint256 balBefore = IERC20(t.paymentToken).balanceOf(address(this));
+        escrowVault.resolveDispute(taskId, resolution);
+        uint256 received = IERC20(t.paymentToken).balanceOf(address(this)) - balBefore;
+
+        // Forward poster's portion (FavorPoster=full, Split=half, FavorWorker=0)
+        if (received > 0) {
+            IERC20(t.paymentToken).safeTransfer(t.poster, received);
         }
+
+        t.status = resolution == Resolution.FavorPoster
+            ? TaskStatus.Cancelled
+            : TaskStatus.Completed;
+
+        // Bid deposit is anti-spam, not a penalty — always refund
+        _refundBidDeposit(taskId, t.acceptedBidder, t.paymentToken);
 
         emit DisputeResolved(taskId, resolution);
     }

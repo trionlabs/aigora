@@ -74,6 +74,51 @@ export class AgentManager {
     return agentId;
   }
 
+  /**
+   * Idempotent registration: checks if caller already has an agentId
+   * linked in TaskRegistry. If yes, returns it. If not, registers on
+   * ERC-8004 Identity Registry and links to TaskRegistry.
+   *
+   * This prevents duplicate NFT mints on agent restart.
+   */
+  async ensureRegistered(
+    uri: string,
+    metadata?: { key: string; value: string }[]
+  ): Promise<bigint> {
+    const callerAddress = this.ctx.account.address;
+    try {
+      // getAgentId reverts if not set — single RPC instead of hasAgentId + getAgentId
+      const agentId = await this.publicClient.readContract({
+        address: this.addresses.taskRegistry,
+        abi: TaskRegistryABI,
+        functionName: "getAgentId",
+        args: [callerAddress],
+      }) as bigint;
+
+      const owner = await this.getOwner(agentId);
+      if (owner.toLowerCase() === callerAddress.toLowerCase()) {
+        return agentId;
+      }
+    } catch {
+      // Not linked or reverted — proceed to register
+    }
+
+    const agentId = await this.register(uri, metadata);
+
+    try {
+      await this.linkToTaskRegistry(agentId);
+    } catch (err) {
+      // NFT is already minted — surfacing agentId so caller can retry link
+      throw new Error(
+        `ERC-8004 registered (agentId=${agentId}) but TaskRegistry link failed. ` +
+        `Retry with: client.agents.linkToTaskRegistry(${agentId}n). ` +
+        `Cause: ${err instanceof Error ? err.message : err}`
+      );
+    }
+
+    return agentId;
+  }
+
   async setMetadata(
     agentId: bigint,
     key: string,

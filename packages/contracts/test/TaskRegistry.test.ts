@@ -182,6 +182,17 @@ describe("TaskRegistry", () => {
         taskReg.connect(poster).bid(0, BUDGET / 2n, 3600, "")
       ).to.be.revertedWith("No self-bid");
     });
+
+    it("should reject bid without agentId", async () => {
+      await postDefaultTask();
+      // admin never called setAgentId
+      await usdc.mint(admin.address, BID_DEPOSIT);
+      const taskRegAddr = await taskReg.getAddress();
+      await usdc.connect(admin).approve(taskRegAddr, BID_DEPOSIT);
+      await expect(
+        taskReg.connect(admin).bid(0, BUDGET / 2n, 3600, "")
+      ).to.be.revertedWith("Set agentId first");
+    });
   });
 
   describe("withdrawBid", () => {
@@ -423,6 +434,99 @@ describe("TaskRegistry", () => {
       await expect(
         taskReg.connect(admin).disputeTask(0)
       ).to.be.revertedWith("Not poster or worker");
+    });
+  });
+
+  describe("resolveDispute (end-to-end)", () => {
+    let disputeResolver: any;
+
+    beforeEach(async () => {
+      // Deploy DisputeResolver and wire it through AigoraHub
+      const DRFactory = await ethers.getContractFactory("DisputeResolver");
+      disputeResolver = await DRFactory.deploy(await hub.getAddress());
+      await hub.connect(admin).setContract("disputeResolver", await disputeResolver.getAddress());
+      await hub.connect(admin).setContract("taskRegistry", await taskReg.getAddress());
+
+      // Grant VALIDATOR_ROLE to admin (acts as validator in tests)
+      const VALIDATOR_ROLE = await disputeResolver.VALIDATOR_ROLE();
+      await disputeResolver.connect(admin).grantRole(VALIDATOR_ROLE, admin.address);
+
+      // Create task → bid → accept → submit → dispute
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+      await taskReg.connect(worker).submitWork(0, "ipfs://result");
+      await taskReg.connect(poster).disputeTask(0);
+    });
+
+    it("FavorWorker: worker gets payout + deposit, poster gets nothing", async () => {
+      const fee = (BUDGET * FEE_BPS) / 10000n;
+      const expectedPayout = BUDGET - fee;
+
+      const workerBefore = await usdc.balanceOf(worker.address);
+      const posterBefore = await usdc.balanceOf(poster.address);
+
+      // DisputeResolver → TaskRegistry.resolveDispute → EscrowVault.resolveDispute
+      await disputeResolver.connect(admin).resolveDispute(1, 2); // disputeId=1, FavorWorker=2
+
+      const workerAfter = await usdc.balanceOf(worker.address);
+      const posterAfter = await usdc.balanceOf(poster.address);
+
+      // Worker gets payout + bid deposit refund
+      expect(workerAfter - workerBefore).to.equal(expectedPayout + BID_DEPOSIT);
+      // Poster gets nothing
+      expect(posterAfter - posterBefore).to.equal(0n);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(4); // Completed
+    });
+
+    it("FavorPoster: poster gets full budget, worker gets deposit back", async () => {
+      const workerBefore = await usdc.balanceOf(worker.address);
+      const posterBefore = await usdc.balanceOf(poster.address);
+
+      await disputeResolver.connect(admin).resolveDispute(1, 1); // FavorPoster=1
+
+      const workerAfter = await usdc.balanceOf(worker.address);
+      const posterAfter = await usdc.balanceOf(poster.address);
+
+      // Poster gets full budget back (no fee)
+      expect(posterAfter - posterBefore).to.equal(BUDGET);
+      // Worker gets bid deposit refund (not a penalty)
+      expect(workerAfter - workerBefore).to.equal(BID_DEPOSIT);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(6); // Cancelled
+    });
+
+    it("Split: poster gets half, worker gets half minus fee + deposit", async () => {
+      const halfAmount = BUDGET / 2n;
+      const halfFee = (BUDGET * FEE_BPS) / 10000n / 2n;
+      const workerExpected = halfAmount - halfFee;
+      const posterExpected = BUDGET - halfAmount; // other half
+
+      const workerBefore = await usdc.balanceOf(worker.address);
+      const posterBefore = await usdc.balanceOf(poster.address);
+
+      await disputeResolver.connect(admin).resolveDispute(1, 3); // Split=3
+
+      const workerAfter = await usdc.balanceOf(worker.address);
+      const posterAfter = await usdc.balanceOf(poster.address);
+
+      // Worker gets half minus fee + bid deposit
+      expect(workerAfter - workerBefore).to.equal(workerExpected + BID_DEPOSIT);
+      // Poster gets their half (no fee deducted)
+      expect(posterAfter - posterBefore).to.equal(posterExpected);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(4); // Completed
+    });
+
+    it("should leave zero balance in TaskRegistry after resolution", async () => {
+      await disputeResolver.connect(admin).resolveDispute(1, 3); // Split
+
+      const taskRegBalance = await usdc.balanceOf(await taskReg.getAddress());
+      expect(taskRegBalance).to.equal(0n);
     });
   });
 });

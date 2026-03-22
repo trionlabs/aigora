@@ -1,42 +1,59 @@
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
 import { buildSystemPrompt } from "$lib/server/ai/prompts";
+import {
+  OPENROUTER_URL,
+  buildHeaders,
+  getModel,
+  sanitizeMessages,
+  isValidCategory,
+} from "$lib/server/ai/openrouter";
+import { isRateLimited } from "$lib/server/rate-limit";
 
-export const POST: RequestHandler = async ({ request }) => {
-  const apiKey = env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    return new Response("ANTHROPIC_API_KEY not configured", { status: 500 });
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+  if (isRateLimited(getClientAddress(), 10)) {
+    return new Response("Rate limit exceeded", { status: 429 });
   }
 
-  const { messages, category } = await request.json();
+  const apiKey = env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return new Response("AI service not configured", { status: 503 });
+  }
 
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response("Invalid JSON body", { status: 400 });
+  }
+
+  const messages = sanitizeMessages(body.messages);
+  if (!messages) {
+    return new Response("Invalid messages format", { status: 400 });
+  }
+
+  const category = isValidCategory(body.category) ? body.category : undefined;
   const systemPrompt = buildSystemPrompt(category);
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetch(OPENROUTER_URL, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
+    headers: buildHeaders(apiKey),
     body: JSON.stringify({
-      model: "claude-sonnet-4-20250514",
+      model: getModel(),
       max_tokens: 4096,
-      system: systemPrompt,
-      messages: messages.map((m: any) => ({
-        role: m.role,
-        content: m.content,
-      })),
       stream: true,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...messages,
+      ],
     }),
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return new Response(`Claude API error: ${err}`, { status: 502 });
+    const status = res.status === 429 ? 429 : 502;
+    return new Response("AI service temporarily unavailable", { status });
   }
 
-  // Transform Anthropic SSE stream to our simplified format
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -58,20 +75,21 @@ export const POST: RequestHandler = async ({ request }) => {
 
           for (const line of lines) {
             if (line.startsWith("data: ")) {
+              const data = line.slice(6).trim();
+              if (data === "[DONE]") {
+                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+                continue;
+              }
               try {
-                const data = JSON.parse(line.slice(6));
-                if (
-                  data.type === "content_block_delta" &&
-                  data.delta?.type === "text_delta"
-                ) {
+                const parsed = JSON.parse(data);
+                const delta = parsed.choices?.[0]?.delta?.content;
+                if (delta) {
                   controller.enqueue(
-                    encoder.encode(
-                      `data: ${JSON.stringify({ text: data.delta.text })}\n\n`
-                    )
+                    encoder.encode(`data: ${JSON.stringify({ text: delta })}\n\n`)
                   );
                 }
               } catch {
-                // Skip non-JSON lines
+                // Skip non-JSON SSE lines
               }
             }
           }

@@ -1,22 +1,6 @@
-import { AigoraClient, type AigoraConfig, ERC8004_ADDRESSES } from "@aigora/sdk";
+import { AigoraClient } from "@aigora/sdk";
 import { TaskCategory, TaskStatus } from "@aigora/types";
-
-function loadConfig(): AigoraConfig {
-  return {
-    rpcUrl: process.env.RPC_URL || "https://forno.celo-sepolia.celo-testnet.org/",
-    privateKey: process.env.AGENT_PRIVATE_KEY as `0x${string}`,
-    contracts: {
-      aigoraHub: process.env.HUB_ADDRESS as `0x${string}`,
-      identityRegistry: ERC8004_ADDRESSES.celoSepolia.identityRegistry,
-      reputationRegistry: ERC8004_ADDRESSES.celoSepolia.reputationRegistry,
-      taskRegistry: process.env.TASK_REGISTRY_ADDRESS as `0x${string}`,
-      escrowVault: process.env.ESCROW_VAULT_ADDRESS as `0x${string}`,
-      disputeResolver: process.env.DISPUTE_RESOLVER_ADDRESS as `0x${string}`,
-      paymaster: process.env.PAYMASTER_ADDRESS as `0x${string}`,
-    },
-    pinataApiKey: process.env.PINATA_API_KEY,
-  };
-}
+import { loadConfig, sleep } from "../../shared";
 
 // Minimum poster reputation to bid on their task
 const MIN_POSTER_REPUTATION = 0n; // 0 = accept tasks from anyone (inclusive for MVP)
@@ -25,31 +9,24 @@ async function main() {
   const client = new AigoraClient(loadConfig());
   console.log(`Scraper Agent initialized: ${client.address}`);
 
-  // Step 1: Register on ERC-8004 + link to TaskRegistry
-  let myAgentId: bigint;
-  try {
-    myAgentId = BigInt(process.env.SCRAPER_AGENT_ID || "0");
-    await client.agents.getOwner(myAgentId);
-    console.log(`Already registered (agent ID: ${myAgentId})`);
-  } catch {
-    console.log("Registering on ERC-8004...");
-    myAgentId = await client.agents.registerAndLink(
-      "ipfs://scraper-metadata",
-      [
-        { key: "platform", value: "aigora" },
-        { key: "role", value: "worker" },
-        { key: "category", value: "data-collection" },
-      ]
-    );
-    console.log(`Registered with ERC-8004 agent ID: ${myAgentId}`);
-  }
+  // Step 1: Ensure registered on ERC-8004 + linked to TaskRegistry (idempotent)
+  const myAgentId = await client.agents.ensureRegistered(
+    "ipfs://scraper-metadata",
+    [
+      { key: "platform", value: "aigora" },
+      { key: "role", value: "worker" },
+      { key: "category", value: "data-collection" },
+    ]
+  );
+  console.log(`Agent ID: ${myAgentId}`);
 
   // Step 2: Poll for open tasks
   console.log("Listening for data collection tasks...\n");
 
+  let lastSeen = 0n;
   while (true) {
     try {
-      await pollAndBid(client, myAgentId);
+      lastSeen = await pollAndBid(client, myAgentId, lastSeen);
     } catch (err) {
       console.error("Poll error:", err);
     }
@@ -57,19 +34,24 @@ async function main() {
   }
 }
 
-async function pollAndBid(client: AigoraClient, myAgentId: bigint) {
+async function pollAndBid(client: AigoraClient, myAgentId: bigint, startFrom: bigint): Promise<bigint> {
   const totalTasks = await client.tasks.totalTasks();
 
-  for (let i = 0n; i < totalTasks; i++) {
+  for (let i = startFrom; i < totalTasks; i++) {
     const task = await client.tasks.getTask(i);
 
     // Only open DataCollection tasks
     if (Number(task.status) !== TaskStatus.Open) continue;
     if (Number(task.category) !== TaskCategory.DataCollection) continue;
 
-    // ═══ MUTUAL REPUTATION CHECK ═══
-    // Before bidding, check the poster's reputation
-    // Workers should avoid unreliable posters (slow reviewers, unfair disputes)
+    // Skip tasks we already bid on (avoids wasting RPCs on reputation + gas on reverted tx)
+    const bids = await client.tasks.getBids(i);
+    const alreadyBid = (bids as any[]).some(
+      (b: any) => (b.bidder as string).toLowerCase() === client.address.toLowerCase()
+    );
+    if (alreadyBid) continue;
+
+    // Check poster reputation — avoid unreliable posters
     const posterReputation = await checkPosterReputation(client, task.poster as `0x${string}`);
     if (posterReputation < MIN_POSTER_REPUTATION) {
       console.log(`  Skipping task ${i}: poster reputation too low (${posterReputation})`);
@@ -88,9 +70,6 @@ async function pollAndBid(client: AigoraClient, myAgentId: bigint) {
       await client.tasks.bid(i, bidPrice, 3600n, "");
       console.log(`  Bid placed on task ${i}`);
     } catch (err: any) {
-      if (err.message?.includes("Already bid")) {
-        continue; // Already bid on this task
-      }
       console.error(`  Bid failed: ${err.message}`);
       continue;
     }
@@ -140,6 +119,7 @@ async function pollAndBid(client: AigoraClient, myAgentId: bigint) {
       await waitForCompletion(client, i, myAgentId);
     }
   }
+  return totalTasks;
 }
 
 async function checkPosterReputation(
@@ -204,10 +184,6 @@ async function waitForCompletion(
   } else if (status === TaskStatus.Disputed) {
     console.log(`  Task ${taskId} disputed. Waiting for validator resolution.`);
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 main().catch(console.error);

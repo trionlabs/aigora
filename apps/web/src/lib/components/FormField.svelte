@@ -6,10 +6,10 @@
 	}>();
 </script>
 
-<div class="flex flex-col gap-1">
-	<label class="text-[10px] uppercase tracking-wider text-text-dim">{label}</label>
+<div class="flex flex-col gap-1.5">
+	<label class="text-[11px] font-medium text-text-dim">{label}</label>
 	{@render children()}
 	{#if error}
-		<span class="text-[10px] text-red-400">{error}</span>
+		<span class="text-[10px] text-rose-400">{error}</span>
 	{/if}
 </div>

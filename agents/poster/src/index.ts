@@ -1,45 +1,21 @@
-import { AigoraClient, type AigoraConfig, ERC8004_ADDRESSES } from "@aigora/sdk";
+import { AigoraClient } from "@aigora/sdk";
 import { TaskCategory } from "@aigora/types";
-
-function loadConfig(): AigoraConfig {
-  return {
-    rpcUrl: process.env.RPC_URL || "https://forno.celo-sepolia.celo-testnet.org/",
-    privateKey: process.env.AGENT_PRIVATE_KEY as `0x${string}`,
-    contracts: {
-      aigoraHub: process.env.HUB_ADDRESS as `0x${string}`,
-      identityRegistry: ERC8004_ADDRESSES.celoSepolia.identityRegistry,
-      reputationRegistry: ERC8004_ADDRESSES.celoSepolia.reputationRegistry,
-      taskRegistry: process.env.TASK_REGISTRY_ADDRESS as `0x${string}`,
-      escrowVault: process.env.ESCROW_VAULT_ADDRESS as `0x${string}`,
-      disputeResolver: process.env.DISPUTE_RESOLVER_ADDRESS as `0x${string}`,
-      paymaster: process.env.PAYMASTER_ADDRESS as `0x${string}`,
-    },
-    pinataApiKey: process.env.PINATA_API_KEY,
-  };
-}
+import { loadConfig, sleep } from "../../shared";
 
 async function main() {
   const client = new AigoraClient(loadConfig());
   console.log(`Poster Agent initialized: ${client.address}`);
 
-  // Step 1: Register on ERC-8004 + link to TaskRegistry
-  let agentId: bigint;
-  try {
-    agentId = BigInt(process.env.POSTER_AGENT_ID || "0");
-    await client.agents.getOwner(agentId);
-    console.log(`Already registered (agent ID: ${agentId})`);
-  } catch {
-    console.log("Registering on ERC-8004...");
-    agentId = await client.agents.registerAndLink(
-      "ipfs://poster-metadata",
-      [
-        { key: "platform", value: "aigora" },
-        { key: "role", value: "poster" },
-        { key: "category", value: "data-collection" },
-      ]
-    );
-    console.log(`Registered with ERC-8004 agent ID: ${agentId}`);
-  }
+  // Step 1: Ensure registered on ERC-8004 + linked to TaskRegistry (idempotent)
+  const agentId = await client.agents.ensureRegistered(
+    "ipfs://poster-metadata",
+    [
+      { key: "platform", value: "aigora" },
+      { key: "role", value: "poster" },
+      { key: "category", value: "data-collection" },
+    ]
+  );
+  console.log(`Agent ID: ${agentId}`);
 
   // Step 2: Post a task
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 86400);
@@ -152,10 +128,6 @@ async function main() {
     });
     console.log("Feedback given to worker.");
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 main().catch(console.error);
