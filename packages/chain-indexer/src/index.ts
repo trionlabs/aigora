@@ -1,33 +1,35 @@
 import 'dotenv/config';
 import { createPublicClient, http, type PublicClient, defineChain } from 'viem';
-import { RPC_URL, CHAIN_ID } from './config.js';
+import { RPC_URL, CHAIN_ID, IS_MAINNET } from './config.js';
 import { acquireAdvisoryLock, releaseAdvisoryLock } from './supabase.js';
 import { backfill } from './backfill.js';
 import { startWatchers, stopWatchers } from './watcher.js';
 import { startHealthServer, stopHealthServer } from './health.js';
 
 // ── Chain definition ─────────────────────────────────────────────────
-// Using defineChain instead of viem/chains celoSepolia to avoid Celo-specific
+// Using defineChain instead of viem/chains to avoid Celo-specific
 // transaction type serializers that cause generic PublicClient mismatch.
-const celoSepolia = defineChain({
+const chain = defineChain({
   id: CHAIN_ID,
-  name: 'Celo Sepolia',
+  name: IS_MAINNET ? 'Celo' : 'Celo Sepolia',
   nativeCurrency: { name: 'CELO', symbol: 'CELO', decimals: 18 },
   rpcUrls: {
-    default: { http: ['https://forno.celo-sepolia.celo-testnet.org'] },
+    default: { http: [RPC_URL] },
   },
   blockExplorers: {
     default: {
-      name: 'Celo Sepolia Blockscout',
-      url: 'https://celo-sepolia.blockscout.com',
+      name: IS_MAINNET ? 'Celoscan' : 'Celo Sepolia Blockscout',
+      url: IS_MAINNET
+        ? 'https://celoscan.io'
+        : 'https://celo-sepolia.blockscout.com',
     },
   },
-  testnet: true,
+  testnet: !IS_MAINNET,
 });
 
 // ── Viem client ──────────────────────────────────────────────────────
 const client: PublicClient = createPublicClient({
-  chain: celoSepolia,
+  chain,
   transport: http(RPC_URL),
   batch: { multicall: true },
 });
@@ -55,7 +57,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 // ── Main ─────────────────────────────────────────────────────────────
 async function main() {
-  console.log('[main] Aigora chain-indexer starting...');
+  console.log(`[main] Aigora chain-indexer starting on ${IS_MAINNET ? 'Celo Mainnet' : 'Celo Sepolia'}...`);
 
   // 1. Advisory lock (single-writer guarantee)
   const gotLock = await acquireAdvisoryLock();

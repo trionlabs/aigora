@@ -98,33 +98,56 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
   }
 }
 
+// ── ERC-8004 standard service name → Aigora type mapping ─────
+
+const STANDARD_NAME_MAP: Record<string, string> = {
+  'MCP': 'mcp', 'A2A': 'a2a', 'OASF': 'oasf',
+  'web': 'rest', 'ENS': 'ens', 'DID': 'did',
+  'email': 'email', 'agentWallet': 'wallet',
+};
+
+function mapStandardName(name: string): string {
+  return STANDARD_NAME_MAP[name] || name.toLowerCase();
+}
+
+// ── Metadata fetching helper ─────────────────────────────────
+
+async function fetchMetadata(metadataURI: string): Promise<any | null> {
+  if (metadataURI.startsWith('data:')) {
+    const base64 = metadataURI.split(',')[1];
+    return JSON.parse(Buffer.from(base64, 'base64').toString());
+  }
+
+  const url = metadataURI.startsWith('ipfs://')
+    ? `https://gateway.pinata.cloud/ipfs/${metadataURI.slice(7)}`
+    : metadataURI.startsWith('Qm') || metadataURI.startsWith('bafy')
+      ? `https://gateway.pinata.cloud/ipfs/${metadataURI}`
+      : metadataURI;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  const res = await fetch(url, { signal: controller.signal });
+  clearTimeout(timeout);
+  if (!res.ok) return null;
+  return res.json();
+}
+
 // ── Service extraction from ERC-8004 metadata ────────────────
 
 async function syncAgentServices(agentId: number, metadataURI: string): Promise<void> {
   if (!metadataURI) return;
 
   try {
-    let metadata: any;
-    if (metadataURI.startsWith('data:')) {
-      const base64 = metadataURI.split(',')[1];
-      metadata = JSON.parse(Buffer.from(base64, 'base64').toString());
-    } else {
-      const url = metadataURI.startsWith('ipfs://')
-        ? `https://gateway.pinata.cloud/ipfs/${metadataURI.slice(7)}`
-        : metadataURI.startsWith('Qm') || metadataURI.startsWith('bafy')
-          ? `https://gateway.pinata.cloud/ipfs/${metadataURI}`
-          : metadataURI;
+    const metadata = await fetchMetadata(metadataURI);
+    if (!metadata) return;
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5_000);
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-      if (!res.ok) return;
-      metadata = await res.json();
-    }
+    // Detect format: ERC-8004 registration-v1 vs legacy Aigora
+    const isStandard = typeof metadata.type === 'string' &&
+      (metadata.type.includes('eip-8004') || metadata.type.includes('registration-v1'));
 
-    const endpoints: any[] = metadata.endpoints || metadata.services || [];
-    if (endpoints.length === 0) return;
+    // Dual-format: standard uses services[], legacy uses endpoints[]
+    const rawServices: any[] = metadata.services || metadata.endpoints || [];
+    if (rawServices.length === 0) return;
 
     const sb = getSupabase();
 
@@ -133,28 +156,51 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       .eq('agent_id', agentId)
       .like('id', `${agentId}-%`);
 
-    for (const ep of endpoints) {
-      const urlHash = createHash('sha256').update(ep.url || ep.endpoint || '').digest('hex').slice(0, 12);
-      const serviceUrl = ep.url || ep.endpoint || '';
+    let synced = 0;
+    for (const svc of rawServices) {
+      // Standard: svc.endpoint, Legacy: svc.url
+      const serviceUrl = svc.endpoint || svc.url || '';
       if (!serviceUrl) continue;
+
+      // Standard: svc.name ("MCP", "A2A"), Legacy: svc.type ("mcp", "x402")
+      const type = isStandard
+        ? mapStandardName(svc.name || 'rest')
+        : (svc.type || 'rest');
+
+      // Skip wallet entries (CAIP-10 addresses, not callable endpoints)
+      if (type === 'wallet') continue;
+
+      const urlHash = createHash('sha256').update(serviceUrl).digest('hex').slice(0, 12);
 
       queueUpsert('services', {
         id: `${agentId}-${urlHash}`,
         agent_id: agentId,
-        type: ep.type || 'rest',
+        type,
         endpoint_url: serviceUrl,
-        title: ep.name || ep.description || null,
-        description: ep.description || null,
-        price_usdc: ep.price?.toString() || null,
-        pricing_model: ep.pricingModel || 'exact',
-        currency: ep.currency || 'USDC',
-        category: typeof ep.category === 'number' ? ep.category : null,
-        is_active: true,
+        title: svc.name || svc.title || svc.description || null,
+        description: svc.description || null,
+        protocol_version: svc.version || null,
+        price_usdc: svc.price?.toString() || null,
+        pricing_model: svc.pricingModel || 'exact',
+        currency: svc.currency || 'USDC',
+        category: typeof svc.category === 'number' ? svc.category : null,
+        is_active: metadata.active !== false,
         updated_at: new Date().toISOString(),
       }, 'id');
+      synced++;
     }
 
-    console.log(`[agent-registry] Synced ${endpoints.length} services for agent #${agentId}`);
+    // Cache x402Support flag and metadata format on agent record
+    const agentUpdate: Record<string, any> = {};
+    if (metadata.x402Support !== undefined) agentUpdate.x402_support = metadata.x402Support;
+    if (metadata.name) agentUpdate.metadata_name = metadata.name;
+    if (Object.keys(agentUpdate).length > 0) {
+      await sb.from('agents').update(agentUpdate).eq('id', agentId);
+    }
+
+    if (synced > 0) {
+      console.log(`[agent-registry] Synced ${synced} services for agent #${agentId} (${isStandard ? 'ERC-8004 standard' : 'Aigora legacy'} format)`);
+    }
   } catch (err) {
     console.warn(`[agent-registry] Failed to sync services for agent #${agentId}:`, (err as Error).message);
   }

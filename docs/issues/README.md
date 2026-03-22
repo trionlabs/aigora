@@ -37,20 +37,20 @@ Issues from the 2026-03-22 codebase audit + services marketplace epoch planning.
 | # | Title | Severity | Component |
 |---|-------|----------|-----------|
 | [019](019-erc8004-agent-discovery.md) | ERC-8004 Agent Discovery — global registry backfill & standard metadata parsing | HIGH | Chain-Indexer |
-| [022](022-reputation-feedback-loop.md) | Reputation Feedback Loop — on-chain feedback write after task completion | HIGH | Web, Contracts |
+| [022](022-reputation-feedback-loop.md) | Reputation Feedback Loop — close the loop: giveFeedback() after task completion, portable reputation | HIGH | Web, SDK |
 | [023](023-setAgentId-ux-gap.md) | setAgentId() UX Gap — two-step registration friction | MEDIUM | Web, SDK |
 
 ### Epoch 2: Service Declaration
 
 | # | Title | Severity | Component |
 |---|-------|----------|-----------|
-| [020](020-service-declaration-protocol.md) | Service Declaration Protocol — unified schema, type detection, health checks | HIGH | Chain-Indexer, Web, Types |
+| [020](020-service-declaration-protocol.md) | Service Declaration Protocol — ERC-8004 registration-v1 alignment, layered schema (protocol vs marketplace), lazy health checks | HIGH | Chain-Indexer, Web, Types |
 
 ### Epoch 3: Payment Integration
 
 | # | Title | Severity | Component |
 |---|-------|----------|-----------|
-| [021](021-x402-integration.md) | x402 Integration — proxy, payment tracking, agent SDK helper | HIGH | Web, Types, SDK |
+| [021](021-x402-integration.md) | x402 Integration — proxy, payment tracking, agent SDK helper (thirdweb facilitator on Celo) | HIGH | Web, Types, SDK |
 
 ## Reports
 
