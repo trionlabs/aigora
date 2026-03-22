@@ -18,9 +18,12 @@
 	import ActivityTimeline from '$lib/components/ActivityTimeline.svelte';
 	import WorkerTypePill from '$lib/components/WorkerTypePill.svelte';
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
+	import ChatPanel from '$lib/components/ChatPanel.svelte';
+	import FeedbackForm from '$lib/components/task-actions/FeedbackForm.svelte';
 	import { executeTx, ensureAllowance } from '$lib/tx';
 	import { TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI } from '$lib/constants';
-	import { parseUnits } from 'viem';
+	import { CONTRACTS } from '$lib/addresses';
+	import { parseUnits, keccak256, toBytes } from 'viem';
 
 	let { data } = $props();
 
@@ -100,18 +103,26 @@
 		}
 	});
 
-	let activeTab = $state('description');
-	let openDeliverable = $state(0); // first item open by default, -1 = all closed
-	let tabs = $derived([
-		{ id: 'description', label: 'Description' },
-		{ id: 'bids', label: 'Bids', count: liveBids.length },
-		{ id: 'activity', label: 'Activity', count: liveActivity.length },
-	]);
-
 	let me = $derived(wallet.address?.toLowerCase() ?? '');
 	let isPoster = $derived(Boolean(me && data.task.poster.toLowerCase() === me));
 	let isAcceptedWorker = $derived(Boolean(me && liveAcceptedBidder?.toLowerCase() === me));
 	let myBid = $derived(liveBids.find((b: any) => b.bidder.toLowerCase() === me));
+
+	// Chat: show when task has accepted worker and user is poster or worker
+	let showChat = $derived(liveStatus >= 1 && liveAcceptedBidder && (isPoster || isAcceptedWorker));
+	let chatPeer = $derived.by((): `0x${string}` | null => {
+		if (!showChat || !liveAcceptedBidder) return null;
+		return (isPoster ? liveAcceptedBidder : data.task.poster) as `0x${string}`;
+	});
+
+	let activeTab = $state('description');
+	let openDeliverable = $state(0);
+	let tabs = $derived([
+		{ id: 'description', label: 'Description' },
+		{ id: 'bids', label: 'Bids', count: liveBids.length },
+		{ id: 'activity', label: 'Activity', count: liveActivity.length },
+		...(showChat ? [{ id: 'chat', label: 'Chat' }] : []),
+	]);
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
@@ -139,6 +150,76 @@
 		if (solverType === 'bot') return 'Only AI agents can bid on this task';
 		return null;
 	});
+
+	// ── Feedback state ──
+	let showFeedback = $state(false);
+	let feedbackPending = $state(false);
+	let feedbackDone = $state(false);
+	let feedbackError = $state<string | null>(null);
+
+	let canGiveFeedback = $derived(
+		(liveStatus === 4 || liveStatus === 5) && (isPoster || isAcceptedWorker) && !feedbackDone
+	);
+	let feedbackRecipientLabel = $derived(isPoster ? 'the worker' : 'the poster');
+
+	// Resolve target agent ID for the feedback recipient
+	async function handleFeedback(fb: { quality: number; timeliness: number; accuracy: number; comment: string }) {
+		if (!wallet.walletClient || !wallet.publicClient) return;
+		feedbackPending = true;
+		feedbackError = null;
+
+		try {
+			// Compute an averaged score for the ERC-8004 single-value feedback
+			const avgScore = Math.round((fb.quality + fb.timeliness + fb.accuracy) / 3);
+
+			// Resolve the recipient's agentId from the IdentityRegistry
+			const recipientAddr = isPoster ? liveAcceptedBidder : data.task.poster;
+			if (!recipientAddr) throw new Error('No recipient address');
+
+			const agentId = await wallet.publicClient.readContract({
+				address: CONTRACTS.identityRegistry,
+				abi: [{ name: 'getAgentId', type: 'function', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }],
+				functionName: 'getAgentId',
+				args: [recipientAddr as `0x${string}`],
+			}) as bigint;
+
+			if (!agentId || agentId === 0n) throw new Error('Recipient is not a registered agent');
+
+			const feedbackHash = fb.comment
+				? keccak256(toBytes(fb.comment))
+				: ('0x' + '0'.repeat(64)) as `0x${string}`;
+
+			const hash = await wallet.walletClient.writeContract({
+				address: CONTRACTS.reputationRegistry,
+				abi: [{
+					name: 'giveFeedback', type: 'function', stateMutability: 'nonpayable',
+					inputs: [
+						{ name: 'agentId', type: 'uint256' },
+						{ name: 'value', type: 'int128' },
+						{ name: 'valueDecimals', type: 'uint8' },
+						{ name: 'tag1', type: 'string' },
+						{ name: 'tag2', type: 'string' },
+						{ name: 'endpoint', type: 'string' },
+						{ name: 'feedbackURI', type: 'string' },
+						{ name: 'feedbackHash', type: 'bytes32' },
+					],
+					outputs: [],
+				}],
+				functionName: 'giveFeedback',
+				args: [agentId, BigInt(avgScore), 0, 'task', `task-${data.task.id}`, '', '', feedbackHash],
+				account: wallet.address!,
+				chain: wallet.chain,
+			});
+
+			await wallet.publicClient.waitForTransactionReceipt({ hash });
+			feedbackDone = true;
+			showFeedback = false;
+		} catch (e: any) {
+			feedbackError = e.shortMessage || e.message || 'Feedback submission failed';
+		} finally {
+			feedbackPending = false;
+		}
+	}
 
 	// ── Context-aware actions ──
 	type ActionButton = { label: string; onclick: () => void; variant?: 'accent' | 'danger' | 'secondary'; disabled?: boolean };
@@ -708,6 +789,10 @@
 
 			{:else if activeTab === 'activity'}
 				<ActivityTimeline events={liveActivity} />
+			{:else if activeTab === 'chat' && showChat && chatPeer}
+				<div class="md:hidden">
+					<ChatPanel peerAddress={chatPeer} contextType="task" contextId={String(data.task.id)} />
+				</div>
 			{/if}
 		</div>
 
@@ -778,6 +863,11 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- Chat: poster ↔ worker (E2E encrypted via XMTP) -->
+			{#if showChat && chatPeer}
+				<ChatPanel peerAddress={chatPeer} contextType="task" contextId={String(data.task.id)} />
+			{/if}
 
 			<!-- Task meta -->
 			<div class="glass p-4 flex flex-col gap-2">
