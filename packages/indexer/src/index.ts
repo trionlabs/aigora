@@ -43,18 +43,18 @@ ponder.on("AgentRegistry:AgentMetadataUpdated", async ({ event, context }) => {
 // ── TaskRegistry Events ───────────────────────────────────────────
 
 ponder.on("TaskRegistry:TaskPosted", async ({ event, context }) => {
-  const { taskId, poster, category, budget } = event.args;
+  const { taskId, poster, category, budget, deadline, paymentToken, specIPFS, minReputation } = event.args;
 
   await context.db.insert(schema.tasks).values({
     id: taskId,
     poster,
     budget,
-    paymentToken: "0x0000000000000000000000000000000000000000",
-    deadline: 0n,
+    paymentToken,
+    deadline,
     category: Number(category),
-    minReputation: 0n,
+    minReputation,
     status: 0,
-    specIPFS: "",
+    specIPFS,
     createdAt: BigInt(event.block.timestamp),
   });
 
@@ -63,20 +63,21 @@ ponder.on("TaskRegistry:TaskPosted", async ({ event, context }) => {
     type: "TaskPosted",
     taskId,
     actor: poster,
-    data: JSON.stringify({ category: Number(category), budget: budget.toString() }),
+    data: JSON.stringify({ category: Number(category), budget: budget.toString(), specIPFS }),
     timestamp: BigInt(event.block.timestamp),
     blockNumber: BigInt(event.block.number),
   });
 });
 
 ponder.on("TaskRegistry:BidSubmitted", async ({ event, context }) => {
-  const { taskId, bidder, price } = event.args;
+  const { taskId, bidder, price, proposalIPFS } = event.args;
 
   await context.db.insert(schema.bids).values({
     id: `${taskId}-${bidder}`,
     taskId,
     bidder,
     proposedPrice: price,
+    proposalIPFS: proposalIPFS || "",
     status: 0,
     createdAt: BigInt(event.block.timestamp),
   });
@@ -86,7 +87,7 @@ ponder.on("TaskRegistry:BidSubmitted", async ({ event, context }) => {
     type: "BidSubmitted",
     taskId,
     actor: bidder,
-    data: JSON.stringify({ price: price.toString() }),
+    data: JSON.stringify({ price: price.toString(), proposalIPFS }),
     timestamp: BigInt(event.block.timestamp),
     blockNumber: BigInt(event.block.number),
   });
@@ -162,6 +163,105 @@ ponder.on("TaskRegistry:TaskCancelled", async ({ event, context }) => {
   await context.db
     .update(schema.tasks, { id: taskId })
     .set({ status: 6 });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "TaskCancelled",
+    taskId,
+    actor: event.transaction.from,
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("TaskRegistry:TaskAutoApproved", async ({ event, context }) => {
+  const { taskId } = event.args;
+
+  await context.db
+    .update(schema.tasks, { id: taskId })
+    .set({ status: 5, completedAt: BigInt(event.block.timestamp) });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "TaskAutoApproved",
+    taskId,
+    actor: event.transaction.from,
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("TaskRegistry:TaskExpired", async ({ event, context }) => {
+  const { taskId } = event.args;
+
+  await context.db
+    .update(schema.tasks, { id: taskId })
+    .set({ status: 7 });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "TaskExpired",
+    taskId,
+    actor: event.transaction.from,
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("TaskRegistry:TaskDisputed", async ({ event, context }) => {
+  const { taskId, disputedBy } = event.args;
+
+  await context.db
+    .update(schema.tasks, { id: taskId })
+    .set({ status: 8 });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "TaskDisputed",
+    taskId,
+    actor: disputedBy,
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("TaskRegistry:DisputeResolved", async ({ event, context }) => {
+  const { taskId, resolution } = event.args;
+
+  // Resolution: 0=FavorPoster, 1=FavorWorker, 2=Split
+  // FavorPoster → Cancelled(6), FavorWorker/Split → Completed(4)
+  const newStatus = Number(resolution) === 0 ? 6 : 4;
+
+  await context.db
+    .update(schema.tasks, { id: taskId })
+    .set({ status: newStatus, completedAt: BigInt(event.block.timestamp) });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "DisputeResolved",
+    taskId,
+    actor: event.transaction.from,
+    data: JSON.stringify({ resolution: Number(resolution) }),
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("TaskRegistry:BidWithdrawn", async ({ event, context }) => {
+  const { taskId, bidder } = event.args;
+
+  await context.db
+    .update(schema.bids, { id: `${taskId}-${bidder}` })
+    .set({ status: 3 }); // Withdrawn
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "BidWithdrawn",
+    taskId,
+    actor: bidder,
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
 });
 
 // ── EscrowVault Events ────────────────────────────────────────────
@@ -201,6 +301,53 @@ ponder.on("EscrowVault:Disputed", async ({ event, context }) => {
   await context.db
     .update(schema.escrows, { taskId })
     .set({ status: 3 });
+});
+
+// ── DisputeResolver Events ───────────────────────────────────────
+
+ponder.on("DisputeResolver:DisputeInitiated", async ({ event, context }) => {
+  const { disputeId, taskId } = event.args;
+
+  await context.db.insert(schema.disputes).values({
+    id: disputeId,
+    taskId,
+    status: 0, // Open
+    createdAt: BigInt(event.block.timestamp),
+  });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "DisputeInitiated",
+    taskId,
+    actor: event.transaction.from,
+    data: JSON.stringify({ disputeId: disputeId.toString() }),
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
+});
+
+ponder.on("DisputeResolver:DisputeResolved", async ({ event, context }) => {
+  const { disputeId, resolution } = event.args;
+
+  const dispute = await context.db.find(schema.disputes, { id: disputeId });
+
+  await context.db
+    .update(schema.disputes, { id: disputeId })
+    .set({
+      status: 1, // Resolved
+      resolution: Number(resolution),
+      resolvedAt: BigInt(event.block.timestamp),
+    });
+
+  await context.db.insert(schema.activityFeed).values({
+    id: `${event.transaction.hash}-${event.log.logIndex}`,
+    type: "DisputeResolverResolved",
+    taskId: dispute?.taskId,
+    actor: event.transaction.from,
+    data: JSON.stringify({ disputeId: disputeId.toString(), resolution: Number(resolution) }),
+    timestamp: BigInt(event.block.timestamp),
+    blockNumber: BigInt(event.block.number),
+  });
 });
 
 // ── ReputationManager Events ──────────────────────────────────────

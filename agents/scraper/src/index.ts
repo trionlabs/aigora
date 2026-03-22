@@ -85,7 +85,7 @@ async function pollAndBid(client: AigoraClient, myAgentId: bigint) {
     console.log(`  Bidding: ${bidPrice}...`);
 
     try {
-      await client.tasks.bid(i, bidPrice, 3600n);
+      await client.tasks.bid(i, bidPrice, 3600n, "");
       console.log(`  Bid placed on task ${i}`);
     } catch (err: any) {
       if (err.message?.includes("Already bid")) {
@@ -147,9 +147,14 @@ async function checkPosterReputation(
   posterAddress: `0x${string}`
 ): Promise<bigint> {
   try {
-    // TODO: resolve poster address → agentId via indexer
-    // For MVP, return 100 (trust all posters)
-    return 100n;
+    const agentId = await client.tasks.getAgentId(posterAddress);
+    if (agentId === 0n) return 100n; // Unlinked agent — trust by default
+
+    const clients = await client.reputation.getClients(agentId);
+    if (clients.length === 0) return 100n; // No feedback yet
+
+    const summary = await client.reputation.getSummary(agentId, clients);
+    return summary.value;
   } catch {
     return 0n;
   }

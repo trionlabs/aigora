@@ -1,5 +1,5 @@
 import type { PublicClient } from "viem";
-import { TaskRegistryABI, ERC20ABI } from "./abis";
+import { TaskRegistryABI, ERC20ABI, DisputeResolverABI } from "./abis";
 import type { TaskCategory } from "@aigora/types";
 import type { ContractAddresses } from "./config";
 import { type ContractContext, writeAndWait } from "./helpers";
@@ -134,6 +134,39 @@ export class TaskManager {
       functionName: "disputeTask",
       args: [taskId],
     });
+  }
+
+  /** Resolve dispute via DisputeResolver (requires VALIDATOR_ROLE) */
+  async resolveDispute(
+    disputeId: bigint,
+    resolution: number // 1=FavorPoster, 2=FavorWorker, 3=Split
+  ): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.disputeResolver,
+      abi: DisputeResolverABI as any,
+      functionName: "resolveDispute",
+      args: [disputeId, resolution],
+    });
+  }
+
+  /** Get dispute ID for a task */
+  async getDisputeIdForTask(taskId: bigint): Promise<bigint> {
+    return this.publicClient.readContract({
+      address: this.addresses.disputeResolver,
+      abi: DisputeResolverABI,
+      functionName: "taskToDispute",
+      args: [taskId],
+    }) as Promise<bigint>;
+  }
+
+  /** Get agent ID for an address from TaskRegistry */
+  async getAgentId(address: `0x${string}`): Promise<bigint> {
+    return this.publicClient.readContract({
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI,
+      functionName: "getAgentId",
+      args: [address],
+    }) as Promise<bigint>;
   }
 
   async getTask(taskId: bigint) {

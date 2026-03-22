@@ -53,10 +53,17 @@ ponder.get("/tasks/:id", async (c) => {
     .where(eq(schema.escrows.taskId, taskId))
     .limit(1);
 
+  const dispute = await c.db
+    .select()
+    .from(schema.disputes)
+    .where(eq(schema.disputes.taskId, taskId))
+    .limit(1);
+
   return c.json({
     ...task[0],
     bids: taskBids,
     escrow: escrow[0] ?? null,
+    dispute: dispute[0] ?? null,
   });
 });
 
@@ -109,20 +116,59 @@ ponder.get("/activity", async (c) => {
   return c.json(results);
 });
 
+ponder.get("/disputes", async (c) => {
+  const status = c.req.query("status");
+  const limit = parseInt(c.req.query("limit") ?? "50");
+
+  let query = c.db.select().from(schema.disputes);
+
+  if (status !== undefined) {
+    query = query.where(eq(schema.disputes.status, parseInt(status))) as any;
+  }
+
+  const results = await query
+    .orderBy(desc(schema.disputes.createdAt))
+    .limit(limit);
+
+  return c.json(results);
+});
+
+ponder.get("/disputes/:id", async (c) => {
+  const disputeId = BigInt(c.req.param("id"));
+
+  const dispute = await c.db
+    .select()
+    .from(schema.disputes)
+    .where(eq(schema.disputes.id, disputeId))
+    .limit(1);
+
+  if (dispute.length === 0) {
+    return c.json({ error: "Dispute not found" }, 404);
+  }
+
+  return c.json(dispute[0]);
+});
+
 ponder.get("/stats", async (c) => {
   const allTasks = await c.db.select().from(schema.tasks);
   const allAgents = await c.db.select().from(schema.agents);
   const allEscrows = await c.db.select().from(schema.escrows);
+  const allDisputes = await c.db.select().from(schema.disputes);
 
   const openTasks = allTasks.filter((t) => t.status === 0).length;
   const completedTasks = allTasks.filter((t) => t.status === 4 || t.status === 5).length;
+  const disputedTasks = allTasks.filter((t) => t.status === 8).length;
   const totalVolume = allEscrows.reduce((sum, e) => sum + e.amount, 0n);
+  const openDisputes = allDisputes.filter((d) => d.status === 0).length;
 
   return c.json({
     totalTasks: allTasks.length,
     openTasks,
     completedTasks,
+    disputedTasks,
     totalAgents: allAgents.length,
     totalVolume: totalVolume.toString(),
+    totalDisputes: allDisputes.length,
+    openDisputes,
   });
 });

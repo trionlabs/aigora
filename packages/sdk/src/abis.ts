@@ -520,3 +520,76 @@ export const ERC20ABI = [
     type: "function",
   },
 ] as const;
+
+// ── DisputeResolver ABI ──────────────────────────────────────────
+export const DisputeResolverABI = [
+  {
+    inputs: [
+      { name: "disputeId", type: "uint256" },
+      { name: "resolution", type: "uint8" },
+    ],
+    name: "resolveDispute",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "disputeId", type: "uint256" }],
+    name: "getDisputeStatus",
+    outputs: [{ name: "", type: "uint8" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "disputeId", type: "uint256" }],
+    name: "getDispute",
+    outputs: [
+      {
+        components: [
+          { name: "taskId", type: "uint256" },
+          { name: "status", type: "uint8" },
+          { name: "resolution", type: "uint8" },
+          { name: "createdAt", type: "uint256" },
+          { name: "resolvedAt", type: "uint256" },
+        ],
+        name: "",
+        type: "tuple",
+      },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
+    name: "getDisputeByTask",
+    outputs: [
+      {
+        components: [
+          { name: "taskId", type: "uint256" },
+          { name: "status", type: "uint8" },
+          { name: "resolution", type: "uint8" },
+          { name: "createdAt", type: "uint256" },
+          { name: "resolvedAt", type: "uint256" },
+        ],
+        name: "",
+        type: "tuple",
+      },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
+    name: "taskToDispute",
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "totalDisputes",
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+] as const;

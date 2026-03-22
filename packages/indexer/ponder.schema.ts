@@ -38,6 +38,7 @@ export const bids = onchainTable("bids", (t) => ({
   taskId: t.bigint().notNull(),
   bidder: t.hex().notNull(),
   proposedPrice: t.bigint().notNull(),
+  proposalIPFS: t.text().default(""),
   status: t.integer().notNull().default(0),
   createdAt: t.bigint().notNull(),
 }), (table) => ({
@@ -64,6 +65,18 @@ export const feedbacks = onchainTable("feedbacks", (t) => ({
   timestamp: t.bigint().notNull(),
 }), (table) => ({
   agentIdx: index().on(table.agent),
+}));
+
+export const disputes = onchainTable("disputes", (t) => ({
+  id: t.bigint().primaryKey(), // disputeId
+  taskId: t.bigint().notNull(),
+  status: t.integer().notNull().default(0), // 0=Open, 1=Resolved
+  resolution: t.integer(), // 0=FavorPoster, 1=FavorWorker, 2=Split
+  createdAt: t.bigint().notNull(),
+  resolvedAt: t.bigint(),
+}), (table) => ({
+  taskIdx: index().on(table.taskId),
+  statusIdx: index().on(table.status),
 }));
 
 export const activityFeed = onchainTable("activity_feed", (t) => ({

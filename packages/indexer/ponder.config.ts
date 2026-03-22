@@ -5,6 +5,7 @@ import AgentRegistryAbi from "./abis/AgentRegistry.json";
 import TaskRegistryAbi from "./abis/TaskRegistry.json";
 import EscrowVaultAbi from "./abis/EscrowVault.json";
 import ReputationManagerAbi from "./abis/ReputationManager.json";
+import DisputeResolverAbi from "./abis/DisputeResolver.json";
 
 // Default addresses - update with actual deployment
 const CONTRACTS = {
@@ -12,6 +13,7 @@ const CONTRACTS = {
   TaskRegistry: (process.env.TASK_REGISTRY_ADDRESS ?? "0x0000000000000000000000000000000000000000") as `0x${string}`,
   EscrowVault: (process.env.ESCROW_VAULT_ADDRESS ?? "0x0000000000000000000000000000000000000000") as `0x${string}`,
   ReputationManager: (process.env.REPUTATION_MANAGER_ADDRESS ?? "0x0000000000000000000000000000000000000000") as `0x${string}`,
+  DisputeResolver: (process.env.DISPUTE_RESOLVER_ADDRESS ?? "0x0000000000000000000000000000000000000000") as `0x${string}`,
 };
 
 export default createConfig({
@@ -44,6 +46,12 @@ export default createConfig({
       network: "celoSepolia",
       abi: ReputationManagerAbi,
       address: CONTRACTS.ReputationManager,
+      startBlock: 0,
+    },
+    DisputeResolver: {
+      network: "celoSepolia",
+      abi: DisputeResolverAbi,
+      address: CONTRACTS.DisputeResolver,
       startBlock: 0,
     },
   },

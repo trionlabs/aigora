@@ -83,10 +83,13 @@ async function main() {
     const bidderAddress = bid.bidder as `0x${string}`;
 
     // Check bidder's ERC-8004 reputation
-    const rep = await client.reputation.getSummary(
-      BigInt(0), // TODO: resolve bidder address → agentId via indexer
-      "starred"
-    );
+    let bidderAgentId: bigint;
+    try {
+      bidderAgentId = await client.tasks.getAgentId(bidderAddress);
+    } catch {
+      bidderAgentId = 0n;
+    }
+    const rep = await client.reputation.getSummary(bidderAgentId, "starred");
 
     console.log(`  Bidder: ${bidderAddress.slice(0, 10)}...`);
     console.log(`    Price: ${bid.proposedPrice} | Rep: ${rep.value} (${rep.count} reviews)`);

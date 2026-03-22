@@ -8,12 +8,12 @@
       },
       {
         "internalType": "address",
-        "name": "_agentRegistry",
+        "name": "_identityRegistry",
         "type": "address"
       },
       {
         "internalType": "address",
-        "name": "_reputationManager",
+        "name": "_reputationRegistry",
         "type": "address"
       },
       {
@@ -80,9 +80,53 @@
         "internalType": "uint256",
         "name": "price",
         "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "proposalIPFS",
+        "type": "string"
       }
     ],
     "name": "BidSubmitted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "bidder",
+        "type": "address"
+      }
+    ],
+    "name": "BidWithdrawn",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "enum Resolution",
+        "name": "resolution",
+        "type": "uint8"
+      }
+    ],
+    "name": "DisputeResolved",
     "type": "event"
   },
   {
@@ -148,6 +192,38 @@
       {
         "indexed": true,
         "internalType": "address",
+        "name": "disputedBy",
+        "type": "address"
+      }
+    ],
+    "name": "TaskDisputed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      }
+    ],
+    "name": "TaskExpired",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
         "name": "poster",
         "type": "address"
       },
@@ -161,6 +237,30 @@
         "indexed": false,
         "internalType": "uint256",
         "name": "budget",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "deadline",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "paymentToken",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "specIPFS",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "minReputation",
         "type": "uint256"
       }
     ],
@@ -205,19 +305,6 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "agentRegistry",
-    "outputs": [
-      {
-        "internalType": "contract AgentRegistry",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
     "inputs": [
       {
         "internalType": "uint256",
@@ -246,6 +333,11 @@
         "internalType": "uint256",
         "name": "estimatedTime",
         "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "proposalIPFS",
+        "type": "string"
       }
     ],
     "name": "bid",
@@ -280,6 +372,19 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      }
+    ],
+    "name": "disputeTask",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "escrowVault",
     "outputs": [
@@ -287,6 +392,38 @@
         "internalType": "contract EscrowVault",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      }
+    ],
+    "name": "expireTask",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "addr",
+        "type": "address"
+      }
+    ],
+    "name": "getAgentId",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -338,6 +475,11 @@
             "internalType": "enum TaskRegistry.BidStatus",
             "name": "status",
             "type": "uint8"
+          },
+          {
+            "internalType": "string",
+            "name": "proposalIPFS",
+            "type": "string"
           }
         ],
         "internalType": "struct TaskRegistry.Bid[]",
@@ -437,6 +579,25 @@
   {
     "inputs": [
       {
+        "internalType": "address",
+        "name": "addr",
+        "type": "address"
+      }
+    ],
+    "name": "hasAgentId",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint256",
         "name": "",
         "type": "uint256"
@@ -464,6 +625,19 @@
     "outputs": [
       {
         "internalType": "contract AigoraHub",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "identityRegistry",
+    "outputs": [
+      {
+        "internalType": "contract IERC8004Identity",
         "name": "",
         "type": "address"
       }
@@ -517,10 +691,10 @@
   },
   {
     "inputs": [],
-    "name": "reputationManager",
+    "name": "reputationRegistry",
     "outputs": [
       {
-        "internalType": "contract ReputationManager",
+        "internalType": "contract IERC8004Reputation",
         "name": "",
         "type": "address"
       }
@@ -542,6 +716,50 @@
       }
     ],
     "name": "requestRevision",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "enum Resolution",
+        "name": "resolution",
+        "type": "uint8"
+      }
+    ],
+    "name": "resolveDispute",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "agentId",
+        "type": "uint256"
+      }
+    ],
+    "name": "setAgentId",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "_amount",
+        "type": "uint256"
+      }
+    ],
+    "name": "setBidDepositAmount",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -665,6 +883,19 @@
       }
     ],
     "name": "triggerAutoApprove",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "taskId",
+        "type": "uint256"
+      }
+    ],
+    "name": "withdrawBid",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"

@@ -106,10 +106,28 @@ async function pollDisputedTasks(client: AigoraClient) {
       `dispute-report-task-${i}`
     );
 
-    // TODO: Call DisputeResolver.resolveDispute() when VALIDATOR_ROLE is granted
-    // For now, log the recommendation
     console.log(`  Report:     ${reportCID}`);
-    console.log(`  ➤ Recommended resolution: ${analysis.resolution}`);
+
+    // Resolve dispute on-chain via DisputeResolver (requires VALIDATOR_ROLE)
+    const resolutionMap: Record<string, number> = {
+      FavorPoster: 1,
+      FavorWorker: 2,
+      Split: 3,
+    };
+    const resolutionCode = resolutionMap[analysis.resolution] ?? 3;
+
+    try {
+      const disputeId = await client.tasks.getDisputeIdForTask(i);
+      if (disputeId > 0n) {
+        await client.tasks.resolveDispute(disputeId, resolutionCode);
+        console.log(`  ✓ Dispute #${disputeId} resolved on-chain: ${analysis.resolution}`);
+      } else {
+        console.log(`  ⚠ No dispute record found for task #${i}`);
+      }
+    } catch (err: any) {
+      console.error(`  ✗ Failed to resolve dispute on-chain: ${err.message}`);
+      console.log(`  ➤ Recommended resolution: ${analysis.resolution}`);
+    }
 
     // Give mutual reputation feedback
     const posterAgentId = await getAgentId(client, task.poster as `0x${string}`);
@@ -144,9 +162,7 @@ async function pollDisputedTasks(client: AigoraClient) {
 
 async function getAgentId(client: AigoraClient, address: `0x${string}`): Promise<bigint> {
   try {
-    // Read from TaskRegistry's addressToAgentId mapping
-    // This is a simplification — in production, use indexer or events
-    return 0n;
+    return await client.tasks.getAgentId(address);
   } catch {
     return 0n;
   }
