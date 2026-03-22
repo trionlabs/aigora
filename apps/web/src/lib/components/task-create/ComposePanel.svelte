@@ -19,28 +19,26 @@
 	let canGenerate = $derived(charCount >= MIN_CHARS && !enriching && walletConnected);
 	let charsNeeded = $derived(Math.max(0, MIN_CHARS - charCount));
 
-	const prompts = [
-		'What is the end goal or deliverable?',
-		'Who is the target audience?',
-		'Any specific tools, formats, or constraints?',
-		'What does "done" look like?',
+	const hints = [
+		'The end goal or deliverable',
+		'Target audience',
+		'Tools, formats, or constraints',
+		'What "done" looks like',
 	];
 </script>
 
 <div class="flex flex-col gap-4">
-	<!-- Guiding prompts -->
+	<!-- Guiding hints (read-only) -->
 	<div class="glass p-4">
-		<div class="text-[10px] text-text-muted uppercase tracking-wider mb-2">Consider including</div>
-		<div class="flex flex-wrap gap-2">
-			{#each prompts as prompt}
-				<button
-					onclick={() => { if (description.length > 0 && !description.endsWith('\n')) description += '\n'; description += `- ${prompt} `; }}
-					class="text-[10px] px-2.5 py-1 rounded-full border border-border-dim/30 text-text-dim hover:text-accent hover:border-accent/30 transition-colors"
-				>
-					{prompt}
-				</button>
+		<div class="text-[10px] text-text-muted uppercase tracking-wider mb-2">Try to include</div>
+		<ul class="flex flex-col gap-1">
+			{#each hints as hint}
+				<li class="text-[11px] text-text-dim flex items-center gap-2">
+					<span class="w-1 h-1 rounded-full bg-text-muted/40 shrink-0"></span>
+					{hint}
+				</li>
 			{/each}
-		</div>
+		</ul>
 	</div>
 
 	<!-- Main textarea -->
