@@ -3,14 +3,14 @@ import { env } from "$env/dynamic/private";
 import { json, error } from "@sveltejs/kit";
 import { buildPromptV2 } from "$lib/server/ai/prompts-v2";
 import { parseSpecResponse, sanitizeInput, sanitizeField } from "$lib/server/ai/spec-parser";
+import { VALID_SOLVER_TYPES } from "@aigora/types";
 import { OPENROUTER_URL, buildHeaders, getModel } from "$lib/server/ai/openrouter";
 import { isRateLimited } from "$lib/server/rate-limit";
-import { requireSession } from "$lib/server/auth";
+import { guardSession } from "$lib/server/auth";
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-  if (!requireSession(cookies)) {
-    return new Response("Authentication required", { status: 401 });
-  }
+  const auth = guardSession(cookies);
+  if (auth instanceof Response) return auth;
 
   if (isRateLimited(getClientAddress(), 5)) {
     return new Response("Rate limit exceeded", { status: 429 });
@@ -45,9 +45,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   if (body.budget) context.push(`Preferred budget: ${sanitizeField(String(body.budget), 20)} USDC`);
   if (body.deadline) context.push(`Deadline: ${sanitizeField(String(body.deadline), 30)}`);
   if (body.solverType) {
-    const valid = ['any', 'human', 'bot', 'human+bot'];
     const st = String(body.solverType).toLowerCase();
-    if (valid.includes(st)) context.push(`Solver type preference: ${st}`);
+    if ((VALID_SOLVER_TYPES as readonly string[]).includes(st)) context.push(`Solver type preference: ${st}`);
   }
   if (body.minReputation) {
     const rep = Number(body.minReputation);

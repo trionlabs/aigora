@@ -7,8 +7,9 @@
 		MAX_DESCRIPTION_LENGTH, BUDGET_REGEX,
 		ERC20_ABI, TASK_REGISTRY_ABI,
 	} from '$lib/constants';
-	import { defaultDraft, categoryNameToIndex } from '@aigora/types';
+	import { defaultDraft, categoryNameToIndex, SUPER_CATEGORY_NAMES } from '@aigora/types';
 	import type { TaskDraft, ChatMessage, TaskSpecV2, BudgetSuggestion } from '@aigora/types';
+	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import RegistrationBanner from '$lib/components/task-create/RegistrationBanner.svelte';
 	import ComposePanel from '$lib/components/task-create/ComposePanel.svelte';
 	import ChatPanel from '$lib/components/task-create/ChatPanel.svelte';
@@ -24,7 +25,6 @@
 
 	let enriching = $state(false);
 	let chatOpen = $state(false);
-	let agentRegistered = $state(false);
 	let budgetSuggestion = $state<BudgetSuggestion | null>(null);
 	let specWarnings = $state<string[]>([]);
 
@@ -84,7 +84,8 @@
 			const dec = new TextDecoder();
 			let content = '';
 			const assistantId = crypto.randomUUID();
-			messages = [...messages, { id: assistantId, role: 'assistant', content: '', timestamp: new Date().toISOString() }];
+			const assistantTs = new Date().toISOString();
+			messages = [...messages, { id: assistantId, role: 'assistant', content: '', timestamp: assistantTs }];
 
 			while (true) {
 				const { done, value } = await reader.read();
@@ -95,7 +96,7 @@
 							const p = JSON.parse(line.slice(6));
 							if (p.text) {
 								content += p.text;
-								messages = [...messages.slice(0, -1), { id: assistantId, role: 'assistant', content, timestamp: new Date().toISOString() }];
+								messages = [...messages.slice(0, -1), { id: assistantId, role: 'assistant', content, timestamp: assistantTs }];
 							}
 						} catch { /* skip */ }
 					}
@@ -162,7 +163,7 @@
 				title: draft.title,
 				description: draft.description,
 				category: draft.onChainCategory !== null
-					? (['Data', 'Content', 'Code', 'DeFi', 'Design', 'Research', 'Marketing', 'Other'][draft.onChainCategory] ?? 'Content')
+					? (SUPER_CATEGORY_NAMES[draft.onChainCategory] ?? 'Content')
 					: 'Content',
 				elasticTags: draft.elasticTags,
 				solverType: draft.solverType,
@@ -249,9 +250,14 @@
 	}
 </script>
 
+<Breadcrumb items={[
+	{ label: 'Tasks', href: '/tasks' },
+	{ label: 'Create Task' },
+]} />
+
 <!-- Registration gate (only in compose/review) -->
 {#if phase === 'compose' || phase === 'review'}
-	<RegistrationBanner {wallet} onRegistered={() => agentRegistered = true} />
+	<RegistrationBanner {wallet} onRegistered={() => {}} />
 {/if}
 
 {#if phase === 'done'}

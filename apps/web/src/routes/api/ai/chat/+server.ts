@@ -9,12 +9,11 @@ import {
   sanitizeMessages,
 } from "$lib/server/ai/openrouter";
 import { isRateLimited } from "$lib/server/rate-limit";
-import { requireSession } from "$lib/server/auth";
+import { guardSession } from "$lib/server/auth";
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-  if (!requireSession(cookies)) {
-    return new Response("Authentication required", { status: 401 });
-  }
+  const auth = guardSession(cookies);
+  if (auth instanceof Response) return auth;
 
   if (isRateLimited(getClientAddress(), 10)) {
     return new Response("Rate limit exceeded", { status: 429 });

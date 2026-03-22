@@ -61,7 +61,6 @@
 	}
 
 	let showChat = $state(false);
-	let removingTag = $state<string | null>(null);
 	let newTag = $state('');
 
 	function addTag() {

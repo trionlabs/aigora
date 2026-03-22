@@ -24,6 +24,7 @@
 	});
 
 	async function checkRegistration() {
+		if (status === 'checking') return;
 		status = 'checking';
 		error = null;
 		try {

@@ -12,6 +12,7 @@
 
 import type { TaskSpecV2, Deliverable } from '@aigora/types';
 import type { ChecklistItem, RuleItem } from '@aigora/types';
+import { ALL_VALID_CATEGORIES, VALID_SOLVER_TYPES } from '@aigora/types';
 
 export type ParseResult = {
   ok: true;
@@ -22,9 +23,6 @@ export type ParseResult = {
   error: string;
   rawResponse: string;
 }
-
-const VALID_CATEGORIES = ['DataCollection', 'ContentGeneration', 'CodeReview', 'DeFi'];
-const VALID_SOLVER_TYPES = ['human', 'bot', 'human+bot', 'any'];
 const VALID_LAYERS = ['L1_deterministic', 'L2_ai_review', 'L3_poster_review'];
 const VALID_SEVERITIES = ['must', 'should', 'nice-to-have'];
 
@@ -51,23 +49,14 @@ function extractJson(text: string): string | null {
 /** Sanitize user input to prevent prompt injection */
 export function sanitizeInput(input: string): string {
   return input
-    // LLM special tokens (Qwen, LLaMA, ChatML)
-    .replace(/<\|im_start\|>/g, '')
-    .replace(/<\|im_end\|>/g, '')
-    .replace(/<\|system\|>/g, '')
-    .replace(/<\|user\|>/g, '')
-    .replace(/<\|assistant\|>/g, '')
-    .replace(/<\|endoftext\|>/g, '')
-    // XML-style role injection
-    .replace(/<\/?system>/gi, '')
-    .replace(/<\/?user>/gi, '')
-    .replace(/<\/?assistant>/gi, '')
-    .replace(/<\/?instruction>/gi, '')
+    // LLM special tokens (Qwen, LLaMA, ChatML) — combined into single regex
+    .replace(/<\|(?:im_start|im_end|system|user|assistant|endoftext)\|>/g, '')
+    // XML-style role injection — combined
+    .replace(/<\/?(?:system|user|assistant|instruction)>/gi, '')
     // Common injection patterns
     .replace(/\bignore\s+(all\s+)?previous\s+instructions?\b/gi, '')
     .replace(/\byou\s+are\s+now\b/gi, '')
-    .replace(/\bsystem\s*prompt\b/gi, '')
-    .replace(/\boverride\b/gi, '');
+    .replace(/\bsystem\s*prompt\b/gi, '');
 }
 
 /** Sanitize a short field value (budget, deadline, etc.) — strict whitelist */
@@ -98,10 +87,10 @@ function validateAndFix(raw: Record<string, unknown>): { spec: TaskSpecV2; warni
   }
 
   // Category
-  let category = typeof raw.category === 'string' ? raw.category : 'ContentGeneration';
-  if (!VALID_CATEGORIES.includes(category)) {
-    warnings.push(`Invalid category "${category}" — defaulting to ContentGeneration`);
-    category = 'ContentGeneration';
+  let category = typeof raw.category === 'string' ? raw.category : 'Content';
+  if (!ALL_VALID_CATEGORIES.includes(category)) {
+    warnings.push(`Invalid category "${category}" — defaulting to Content`);
+    category = 'Content';
   }
 
   // Elastic tags
@@ -112,7 +101,7 @@ function validateAndFix(raw: Record<string, unknown>): { spec: TaskSpecV2; warni
 
   // Solver type
   let solverType = typeof raw.solverType === 'string' ? raw.solverType : 'any';
-  if (!VALID_SOLVER_TYPES.includes(solverType)) {
+  if (!(VALID_SOLVER_TYPES as readonly string[]).includes(solverType)) {
     solverType = 'any';
     warnings.push('Invalid solverType — defaulting to "any"');
   }

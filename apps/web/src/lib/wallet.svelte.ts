@@ -35,13 +35,13 @@ async function createAuthSession(addr: Hex, provider: any): Promise<void> {
       method: 'personal_sign',
       params: [message, addr],
     });
-    await fetch('/api/auth', {
+    const res = await fetch('/api/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ address: addr, signature, timestamp }),
     });
+    if (!res.ok) console.warn('Session creation returned', res.status);
   } catch (e: any) {
-    // Session creation failed — AI features will be unavailable but wallet still works
     console.warn('Session creation failed:', e.message);
   }
 }
@@ -126,7 +126,10 @@ async function connect(): Promise<void> {
 
     accountsHandler = (accs: Hex[]) => {
       if (accs.length === 0) disconnect();
-      else address = accs[0];
+      else {
+        address = accs[0];
+        createAuthSession(accs[0], provider);
+      }
     };
     chainHandler = () => window.location.reload();
 

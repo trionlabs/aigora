@@ -87,9 +87,11 @@ export function clearSession(cookies: Cookies) {
 }
 
 /**
- * Require a valid session or return 401.
- * Use in API endpoints: const session = requireSession(cookies); if (!session) return unauthorized();
+ * Guard: returns a 401 Response if no valid session, or the session if valid.
+ * Use: const auth = guardSession(cookies); if (auth instanceof Response) return auth;
  */
-export function requireSession(cookies: Cookies): Session | null {
-  return getSession(cookies);
+export function guardSession(cookies: Cookies): Session | Response {
+  const session = getSession(cookies);
+  if (!session) return new Response('Authentication required', { status: 401 });
+  return session;
 }

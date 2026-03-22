@@ -2,14 +2,14 @@ import { json, error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
 import { isRateLimited } from "$lib/server/rate-limit";
-import { requireSession } from "$lib/server/auth";
+import { guardSession } from "$lib/server/auth";
+import { ALL_VALID_CATEGORIES, VALID_SOLVER_TYPES } from "@aigora/types";
 
 const MAX_BODY_SIZE = 512 * 1024; // 512 KB max spec size
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-  if (!requireSession(cookies)) {
-    throw error(401, "Authentication required");
-  }
+  const auth = guardSession(cookies);
+  if (auth instanceof Response) return auth;
 
   if (isRateLimited(getClientAddress(), 5)) {
     throw error(429, "Rate limit exceeded");
@@ -70,25 +70,12 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
         throw error(400, `Checklist weights must sum to ~1.0, got ${totalWeight.toFixed(2)}`);
       }
     }
-    // Validate category
-    const validCategories = [
-      'Data', 'Content', 'Code', 'DeFi', 'Design', 'Research', 'Marketing', 'Other',
-      'DataScraping', 'DataCleaning', 'DataLabeling', 'APIIntegration', 'DataAnalysis',
-      'BlogPost', 'TechnicalDocs', 'Translation', 'Copywriting', 'SocialMedia', 'Newsletter',
-      'SecurityAudit', 'CodeReview', 'BugFix', 'SmartContract', 'Frontend', 'Backend',
-      'Swap', 'LiquidityProvision', 'YieldStrategy', 'BridgeOp', 'Staking',
-      'UIDesign', 'LogoDesign', 'Wireframing', 'Branding', 'Illustration',
-      'MarketResearch', 'CompetitorAnalysis', 'TechResearch', 'Benchmarking', 'Survey',
-      'SEO', 'CommunityManagement', 'GrowthHacking', 'Analytics', 'ContentDistribution',
-      'Custom', 'MultiCategory', 'Experimental',
-      // Legacy names
-      'DataCollection', 'ContentGeneration',
-    ];
-    if (body.category && !validCategories.includes(body.category)) {
+    // Validate category (uses canonical list from @aigora/types)
+    if (body.category && !ALL_VALID_CATEGORIES.includes(body.category)) {
       throw error(400, `Invalid category: ${String(body.category).slice(0, 50)}`);
     }
     // Validate solverType
-    if (body.solverType && !['any', 'human', 'bot', 'human+bot'].includes(body.solverType)) {
+    if (body.solverType && !(VALID_SOLVER_TYPES as readonly string[]).includes(body.solverType)) {
       throw error(400, "Invalid solverType");
     }
   } else {
