@@ -26,9 +26,14 @@
       ? `$${service.price} ${service.currency || 'USDC'} / call`
       : 'Free'
   );
+
+  // Sanitize URL — only allow https: to prevent javascript: XSS
+  let safeUrl = $derived(
+    service.url?.startsWith('https://') ? service.url : null
+  );
 </script>
 
-<a href="/agents/{service.agentId}" class="glass block group ani">
+<div class="glass block group ani">
   <div class="px-5 py-4 flex flex-col gap-2.5">
     <!-- Top row: type + category badges -->
     <div class="flex items-center gap-2 flex-wrap">
@@ -43,22 +48,21 @@
     </div>
 
     <!-- Description -->
-    <p class="text-xs text-text-200 line-clamp-2 min-h-[2.25rem]">
+    <a href="/agents/{service.agentId}" class="text-xs text-text-200 line-clamp-2 min-h-9 hover:text-white transition-colors">
       {service.description || 'No description'}
-    </p>
+    </a>
 
-    <!-- Price -->
+    <!-- Price + Try button -->
     <div class="flex items-center justify-between gap-2">
       <span class="text-sm font-bold font-data {service.price && parseFloat(service.price) > 0 ? 'text-accent' : 'text-text-muted'}">
         {priceDisplay}
       </span>
-      {#if service.type === 'x402' && service.url}
+      {#if service.type === 'x402' && safeUrl}
         <a
-          href={service.url}
+          href={safeUrl}
           target="_blank"
           rel="noopener noreferrer"
           class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-accent/15 text-accent border border-accent/25 hover:bg-accent/25 transition-colors"
-          onclick={(e) => e.stopPropagation()}
         >
           Try
         </a>
@@ -66,13 +70,13 @@
     </div>
 
     <!-- Agent info -->
-    <div class="flex items-center gap-2 pt-1 border-t border-border-dim/15">
+    <a href="/agents/{service.agentId}" class="flex items-center gap-2 pt-1 border-t border-border-dim/15 hover:opacity-80 transition-opacity">
       <span class="text-[10px] text-text-muted truncate">
         {service.agentName || `Agent #${service.agentId}`}
       </span>
       {#if service.agentReputation !== undefined}
         <span class="text-[10px] text-text-dim font-data ml-auto shrink-0">{service.agentReputation}/100</span>
       {/if}
-    </div>
+    </a>
   </div>
-</a>
+</div>
