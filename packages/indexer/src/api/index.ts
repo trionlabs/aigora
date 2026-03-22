@@ -1,6 +1,6 @@
 import { ponder } from "ponder:registry";
 import * as schema from "ponder:schema";
-import { desc, eq, and, gte, lte, inArray } from "ponder";
+import { desc, eq, and, inArray } from "ponder";
 
 ponder.get("/tasks", async (c) => {
   const category = c.req.query("category");
@@ -96,7 +96,8 @@ ponder.get("/agents/:id", async (c) => {
     .select()
     .from(schema.feedbacks)
     .where(eq(schema.feedbacks.agent, agent[0].owner))
-    .orderBy(desc(schema.feedbacks.timestamp));
+    .orderBy(desc(schema.feedbacks.timestamp))
+    .limit(100);
 
   return c.json({
     ...agent[0],
@@ -221,12 +222,14 @@ ponder.get("/agents/:id/tasks", async (c) => {
 
 ponder.get("/agents/:id/bids", async (c) => {
   const agentId = BigInt(c.req.param("id"));
+  const limit = parseInt(c.req.query("limit") ?? "50");
   const agent = await c.db.select().from(schema.agents)
     .where(eq(schema.agents.id, agentId)).limit(1);
   if (agent.length === 0) return c.json({ error: "Agent not found" }, 404);
 
   const bids = await c.db.select().from(schema.bids)
     .where(eq(schema.bids.bidder, agent[0].wallet))
-    .orderBy(desc(schema.bids.createdAt));
+    .orderBy(desc(schema.bids.createdAt))
+    .limit(limit);
   return c.json(bids);
 });
