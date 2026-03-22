@@ -2,7 +2,7 @@
 	import { Bell } from 'lucide-svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { fetchUnreadCount, subscribeToNotifications, fetchMyNotifications, markNotificationRead } from '$lib/data-client';
+	import { fetchUnreadCount, subscribeToNotifications, fetchMyNotifications, markNotificationRead, markAllNotificationsRead } from '$lib/data-client';
 	import type { UINotification } from '$lib/transforms';
 	import { timeAgo } from '$lib/utils';
 
@@ -43,15 +43,12 @@
 		return null;
 	}
 
-	async function handleClick(n: UINotification) {
-		// Mark as read
+	function handleClick(n: UINotification) {
 		if (!n.readAt) {
 			markNotificationRead(n.id);
 			n.readAt = new Date().toISOString();
 			unread = Math.max(0, unread - 1);
 		}
-
-		// Navigate if there's a related entity
 		const href = notificationHref(n);
 		if (href) {
 			close();
@@ -59,11 +56,10 @@
 		}
 	}
 
-	async function markAllRead() {
-		const unreadItems = items.filter(n => !n.readAt);
-		for (const n of unreadItems) {
-			markNotificationRead(n.id);
-			n.readAt = new Date().toISOString();
+	function markAllRead() {
+		markAllNotificationsRead(wallet);
+		for (const n of items) {
+			if (!n.readAt) n.readAt = new Date().toISOString();
 		}
 		unread = 0;
 	}

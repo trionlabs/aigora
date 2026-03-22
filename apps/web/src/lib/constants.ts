@@ -229,6 +229,37 @@ export const AGENT_PROFILE_ABI = [
   },
 ] as const;
 
+// ERC-8004 Identity Registry — address → agentId lookup
+export const IDENTITY_LOOKUP_ABI = [
+  {
+    name: "getAgentId",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "owner", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+] as const;
+
+// ERC-8004 Reputation Registry — giveFeedback
+export const REPUTATION_REGISTRY_ABI = [
+  {
+    name: "giveFeedback",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "value", type: "int128" },
+      { name: "valueDecimals", type: "uint8" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+      { name: "endpoint", type: "string" },
+      { name: "feedbackURI", type: "string" },
+      { name: "feedbackHash", type: "bytes32" },
+    ],
+    outputs: [],
+  },
+] as const;
+
 // TaskRegistry.setAgentId — link agent to task posting
 export const SET_AGENT_ID_ABI = [
   {

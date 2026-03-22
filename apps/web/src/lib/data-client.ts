@@ -259,6 +259,16 @@ export async function markNotificationRead(id: string): Promise<boolean> {
   return !error;
 }
 
+export async function markAllNotificationsRead(wallet: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from('notifications')
+    .update({ read_at: new Date().toISOString() })
+    .eq('wallet', wallet.toLowerCase())
+    .is('read_at', null);
+  return !error;
+}
+
 // ── Exported: Reputation ──
 
 const ZERO_REP: ReputationBreakdown = { quality: 0, timeliness: 0, accuracy: 0, overall: 0 };

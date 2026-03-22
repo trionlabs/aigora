@@ -21,7 +21,7 @@
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import FeedbackForm from '$lib/components/task-actions/FeedbackForm.svelte';
 	import { executeTx, ensureAllowance } from '$lib/tx';
-	import { TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI } from '$lib/constants';
+	import { TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
 	import { CONTRACTS } from '$lib/addresses';
 	import { parseUnits, keccak256, toBytes } from 'viem';
 
@@ -80,6 +80,19 @@
 		mount();
 		return destroy;
 	});
+
+	// Reactive clock for deadline checks (updates every 30s)
+	let now = $state(Date.now() / 1000);
+	$effect(() => {
+		const timer = setInterval(() => { now = Date.now() / 1000; }, 30_000);
+		return () => clearInterval(timer);
+	});
+
+	let isOverdue = $derived(
+		liveSubmissionDeadline > 0 &&
+		(liveStatus === 1 || liveStatus === 3) &&
+		now > liveSubmissionDeadline
+	);
 
 	// ── Action state ──
 	let showBidForm = $state(false);
@@ -165,23 +178,19 @@
 	);
 	let feedbackRecipientLabel = $derived(isPoster ? 'the worker' : 'the poster');
 
-	// Resolve target agent ID for the feedback recipient
 	async function handleFeedback(fb: { quality: number; timeliness: number; accuracy: number; comment: string }) {
 		if (!wallet.walletClient || !wallet.publicClient) return;
 		feedbackPending = true;
 		feedbackError = null;
 
 		try {
-			// Compute an averaged score for the ERC-8004 single-value feedback
 			const avgScore = Math.round((fb.quality + fb.timeliness + fb.accuracy) / 3);
-
-			// Resolve the recipient's agentId from the IdentityRegistry
 			const recipientAddr = isPoster ? liveAcceptedBidder : data.task.poster;
 			if (!recipientAddr) throw new Error('No recipient address');
 
 			const agentId = await wallet.publicClient.readContract({
 				address: CONTRACTS.identityRegistry,
-				abi: [{ name: 'getAgentId', type: 'function', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }],
+				abi: IDENTITY_LOOKUP_ABI,
 				functionName: 'getAgentId',
 				args: [recipientAddr as `0x${string}`],
 			}) as bigint;
@@ -192,29 +201,16 @@
 				? keccak256(toBytes(fb.comment))
 				: ('0x' + '0'.repeat(64)) as `0x${string}`;
 
-			const hash = await wallet.walletClient.writeContract({
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
 				address: CONTRACTS.reputationRegistry,
-				abi: [{
-					name: 'giveFeedback', type: 'function', stateMutability: 'nonpayable',
-					inputs: [
-						{ name: 'agentId', type: 'uint256' },
-						{ name: 'value', type: 'int128' },
-						{ name: 'valueDecimals', type: 'uint8' },
-						{ name: 'tag1', type: 'string' },
-						{ name: 'tag2', type: 'string' },
-						{ name: 'endpoint', type: 'string' },
-						{ name: 'feedbackURI', type: 'string' },
-						{ name: 'feedbackHash', type: 'bytes32' },
-					],
-					outputs: [],
-				}],
+				abi: REPUTATION_REGISTRY_ABI,
 				functionName: 'giveFeedback',
 				args: [agentId, BigInt(avgScore), 0, 'task', `task-${data.task.id}`, '', '', feedbackHash],
-				account: wallet.address!,
-				chain: wallet.chain,
 			});
-
-			await wallet.publicClient.waitForTransactionReceipt({ hash });
 			feedbackDone = true;
 			showFeedback = false;
 		} catch (e: any) {
@@ -252,8 +248,7 @@
 				secondaries: [],
 			};
 		}
-		// Status 1/3: Overdue — poster can expire
-		if ((s === 1 || s === 3) && isPoster && liveSubmissionDeadline > 0 && Date.now() / 1000 > liveSubmissionDeadline) {
+		if ((s === 1 || s === 3) && isPoster && isOverdue) {
 			return {
 				primary: {
 					label: 'Expire Overdue Task',
@@ -327,19 +322,55 @@
 		showConfirm = true;
 	}
 
+	// ── Shared tx lifecycle wrapper ──
+	async function taskAction(
+		stepLabel: string,
+		fn: string,
+		args: unknown[],
+		opts?: { closeModal?: () => void },
+	) {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = `${stepLabel} — confirm in wallet...`;
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: fn,
+				args,
+				onStep: (s) => txStep = s,
+			});
+			opts?.closeModal?.();
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function uploadToIPFS(type: string, text: string): Promise<string> {
+		const r = await fetch('/api/ipfs/upload', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ type, text }),
+		});
+		if (!r.ok) throw new Error('IPFS upload failed');
+		const { cid } = await r.json();
+		return cid;
+	}
+
 	// ── Action handlers ──
 	async function handleBid(bidData: { price: string; estimatedHours: number; proposal: string }) {
 		txPending = true;
 		txError = null;
 		try {
 			txStep = 'Uploading proposal...';
-			const r = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ type: 'proposal', text: bidData.proposal }),
-			});
-			if (!r.ok) throw new Error('IPFS upload failed');
-			const { cid } = await r.json();
+			const cid = await uploadToIPFS('proposal', bidData.proposal);
 
 			await ensureAllowance({
 				walletClient: wallet.walletClient!,
@@ -374,53 +405,12 @@
 		}
 	}
 
-	async function handleAcceptBid(bidder: string) {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Accepting bid — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'acceptBid',
-				args: [BigInt(data.task.id), bidder as `0x${string}`],
-				onStep: (s) => txStep = s,
-			});
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleAcceptBid(bidder: string) {
+		taskAction('Accepting bid', 'acceptBid', [BigInt(data.task.id), bidder as `0x${string}`]);
 	}
 
-	async function handleWithdrawBid() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Withdrawing bid — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'withdrawBid',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-			showConfirm = false;
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleWithdrawBid() {
+		taskAction('Withdrawing bid', 'withdrawBid', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
 	async function handleSubmitWork(text: string) {
@@ -428,14 +418,7 @@
 		txError = null;
 		try {
 			txStep = 'Uploading deliverable...';
-			const r = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ type: 'deliverable', text }),
-			});
-			if (!r.ok) throw new Error('IPFS upload failed');
-			const { cid } = await r.json();
-
+			const cid = await uploadToIPFS('deliverable', text);
 			txStep = 'Submitting work — confirm in wallet...';
 			await executeTx({
 				walletClient: wallet.walletClient!,
@@ -457,29 +440,8 @@
 		}
 	}
 
-	async function handleApprove() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Approving work — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'approve',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-			showConfirm = false;
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleApprove() {
+		taskAction('Approving work', 'approve', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
 	async function handleRequestRevision(feedback: string) {
@@ -487,14 +449,7 @@
 		txError = null;
 		try {
 			txStep = 'Uploading feedback...';
-			const r = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ type: 'feedback', text: feedback }),
-			});
-			if (!r.ok) throw new Error('IPFS upload failed');
-			const { cid } = await r.json();
-
+			const cid = await uploadToIPFS('feedback', feedback);
 			txStep = 'Requesting revision — confirm in wallet...';
 			await executeTx({
 				walletClient: wallet.walletClient!,
@@ -516,103 +471,20 @@
 		}
 	}
 
-	async function handleCancel() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Cancelling task — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'cancel',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-			showConfirm = false;
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleCancel() {
+		taskAction('Cancelling task', 'cancel', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	async function handleDispute() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Opening dispute — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'disputeTask',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-			showConfirm = false;
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleDispute() {
+		taskAction('Opening dispute', 'disputeTask', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	async function handleTriggerAutoApprove() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Triggering auto-approve — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'triggerAutoApprove',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleTriggerAutoApprove() {
+		taskAction('Triggering auto-approve', 'triggerAutoApprove', [BigInt(data.task.id)]);
 	}
 
-	async function handleExpireSubmission() {
-		txPending = true;
-		txError = null;
-		try {
-			txStep = 'Expiring overdue task — confirm in wallet...';
-			await executeTx({
-				walletClient: wallet.walletClient!,
-				publicClient: wallet.publicClient!,
-				chain: wallet.chain,
-				account: wallet.address!,
-				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'expireSubmission',
-				args: [BigInt(data.task.id)],
-				onStep: (s) => txStep = s,
-			});
-			showConfirm = false;
-		} catch (e: any) {
-			txError = e.shortMessage || e.message;
-		} finally {
-			txPending = false;
-			txStep = '';
-		}
+	function handleExpireSubmission() {
+		taskAction('Expiring overdue task', 'expireSubmission', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 </script>
 
@@ -668,7 +540,7 @@
 				<WorkerTypePill type={data.task.workerType} />
 			{/if}
 			<span class="text-xs text-text-muted font-data">#{data.task.id}</span>
-			{#if liveSubmissionDeadline > 0 && (liveStatus === 1 || liveStatus === 3) && Date.now() / 1000 > liveSubmissionDeadline}
+			{#if isOverdue}
 				<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-400/30">Overdue</span>
 			{/if}
 		</div>

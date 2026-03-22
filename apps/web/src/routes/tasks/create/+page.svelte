@@ -52,11 +52,12 @@
 	let submitState = $state({ step: '', error: null as string | null, txHash: null as string | null });
 	let hasSavedDraft = $state(browser && !!localStorage.getItem(DRAFT_KEY));
 
-	// Auto-save draft on changes (debounced via $effect)
+	// Auto-save draft on changes (debounced 500ms)
 	$effect(() => {
 		const d = draft;
 		if (phase === 'done') return;
-		saveDraft(d);
+		const timer = setTimeout(() => saveDraft(d), 500);
+		return () => clearTimeout(timer);
 	});
 
 	let enriching = $state(false);
@@ -168,16 +169,17 @@
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
+				let changed = false;
 				for (const line of dec.decode(value, { stream: true }).split('\n')) {
 					if (line.startsWith('data: ') && line.slice(6) !== '[DONE]') {
 						try {
 							const p = JSON.parse(line.slice(6));
-							if (p.text) {
-								content += p.text;
-								messages = [...messages.slice(0, -1), { id: assistantId, role: 'assistant', content, timestamp: assistantTs }];
-							}
+							if (p.text) { content += p.text; changed = true; }
 						} catch { /* skip */ }
 					}
+				}
+				if (changed) {
+					messages = [...messages.slice(0, -1), { id: assistantId, role: 'assistant', content, timestamp: assistantTs }];
 				}
 			}
 
