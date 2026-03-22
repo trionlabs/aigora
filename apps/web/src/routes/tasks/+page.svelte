@@ -8,6 +8,7 @@
 
 	let selCat = $state(-1);
 	let selStat = $state(-1);
+	let selWorker = $state(-1);
 	let expandedTask = $state<number | null>(null);
 
 	let filtered = $derived(data.tasks.filter((t: any) =>
@@ -45,6 +46,17 @@
 					: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
 				onclick={() => selStat = s.v}
 			>{s.l}</button>
+		{/each}
+	</div>
+	<div class="flex items-center gap-1 flex-wrap">
+		<span class="text-text-muted mr-1 text-[10px] uppercase tracking-wider">workers</span>
+		{#each [{ v: -1, l: 'all' }, { v: 0, l: 'agents' }, { v: 1, l: 'humans' }] as w}
+			<button
+				class="px-2.5 py-1 rounded-full transition-all text-[11px] {selWorker === w.v
+					? 'text-accent bg-accent-dim border border-accent/30'
+					: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
+				onclick={() => selWorker = w.v}
+			>{w.l}</button>
 		{/each}
 	</div>
 </div>
