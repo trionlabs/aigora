@@ -7,10 +7,10 @@
 	import { categoryLabel } from '$lib/utils';
 	let { data } = $props();
 
-	// Filter state
+	// Filter state — no "All" for status, default shows both Open + Ongoing
 	let search = $state('');
 	let selCat = $state(-1);
-	let selStat = $state(-1);
+	let selStat = $state(-1); // -1 = both (Open + Ongoing), 0 = Open only, 1 = Ongoing only
 	let selWorker = $state('all');
 	let sortBy = $state('newest');
 	let filterOpen = $state(false);
@@ -92,9 +92,7 @@
 	<div class="flex items-center justify-between">
 		<div class="flex items-baseline gap-3">
 			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Tasks</h1>
-			{#if hasTasks}
-				<span class="text-[11px] text-text-muted font-data">{data.tasks.length} on-chain{#if activeFilterCount > 0} · {filtered.length} shown{/if}</span>
-			{/if}
+			<span class="text-[11px] text-text-muted font-data">{data.tasks.length} on-chain{#if activeFilterCount > 0} · {filtered.length} shown{/if}</span>
 		</div>
 		<a href="/tasks/create" class="px-4 py-2 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">+ New Task</a>
 	</div>
@@ -107,28 +105,23 @@
 
 			<!-- Desktop controls -->
 			<div class="hidden sm:flex items-center gap-2">
-				<!-- Status: segmented control -->
+				<!-- Status: toggleable pills (both on by default, click to isolate) -->
 				<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
 					<button
 						class="px-3 py-1.5 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5
-							{selStat === -1 ? 'text-white bg-surface-3 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
-						onclick={() => selStat = -1}
-					>All</button>
-					<button
-						class="px-3 py-1.5 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5
-							{selStat === 0 ? 'text-accent bg-accent/10 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
-						onclick={() => selStat = 0}
+							{selStat === -1 || selStat === 0 ? 'text-accent bg-accent/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
+						onclick={() => selStat = selStat === 0 ? -1 : 0}
 					>
 						<CircleDot size={10} strokeWidth={2} />
 						Open
 					</button>
 					<button
 						class="px-3 py-1.5 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5
-							{selStat === 1 ? 'text-sky-400 bg-sky-400/10 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
-						onclick={() => selStat = 1}
+							{selStat === -1 || selStat === 1 ? 'text-sky-400 bg-sky-400/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
+						onclick={() => selStat = selStat === 1 ? -1 : 1}
 					>
 						<Zap size={10} strokeWidth={2} />
-						Active
+						Ongoing
 					</button>
 				</div>
 
@@ -206,7 +199,6 @@
 				</button>
 			{/if}
 		</div>
-	{/if}
 </div>
 
 <!-- Tasks Grid / Empty State -->
@@ -251,25 +243,20 @@
 			<div class="text-[11px] text-text-muted uppercase tracking-wider mb-2.5 font-medium">Status</div>
 			<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
 				<button
-					class="flex-1 px-3 py-2.5 rounded-md text-xs font-medium transition-all
-						{selStat === -1 ? 'text-white bg-surface-3' : 'text-text-muted'}"
-					onclick={() => selStat = -1}
-				>All</button>
-				<button
 					class="flex-1 px-3 py-2.5 rounded-md text-xs font-medium transition-all flex items-center justify-center gap-1.5
-						{selStat === 0 ? 'text-accent bg-accent/10' : 'text-text-muted'}"
-					onclick={() => selStat = 0}
+						{selStat === -1 || selStat === 0 ? 'text-accent bg-accent/10' : 'text-text-muted/40'}"
+					onclick={() => selStat = selStat === 0 ? -1 : 0}
 				>
 					<CircleDot size={11} strokeWidth={2} />
 					Open
 				</button>
 				<button
 					class="flex-1 px-3 py-2.5 rounded-md text-xs font-medium transition-all flex items-center justify-center gap-1.5
-						{selStat === 1 ? 'text-sky-400 bg-sky-400/10' : 'text-text-muted'}"
-					onclick={() => selStat = 1}
+						{selStat === -1 || selStat === 1 ? 'text-sky-400 bg-sky-400/10' : 'text-text-muted/40'}"
+					onclick={() => selStat = selStat === 1 ? -1 : 1}
 				>
 					<Zap size={11} strokeWidth={2} />
-					Active
+					Ongoing
 				</button>
 			</div>
 		</div>
