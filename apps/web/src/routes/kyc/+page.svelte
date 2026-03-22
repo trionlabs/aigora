@@ -1,4 +1,6 @@
 <script lang="ts">
+	import QRCode from 'qrcode';
+
 	let agentName = $state('');
 	let humanAddress = $state('');
 	let level = $state(2); // Standard by default
@@ -8,6 +10,7 @@
 	let error = $state('');
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
 	let resultAgentId = $state<string | null>(null);
+	let qrDataUrl = $state<string | null>(null);
 
 	const levelLabels: Record<number, string> = {
 		1: 'Basic (proof-of-human)',
@@ -38,6 +41,7 @@
 
 		session = await res.json();
 		status = 'pending';
+		qrDataUrl = await QRCode.toDataURL(session.deepLink, { width: 256, margin: 2 });
 		startPolling();
 	}
 
@@ -83,6 +87,7 @@
 		status = 'idle';
 		error = '';
 		resultAgentId = null;
+		qrDataUrl = null;
 	}
 </script>
 
@@ -140,12 +145,9 @@
 				<p class="text-xs text-accent font-bold">Scan with Self App</p>
 				<p class="text-[10px] text-text-dim">Open the Self app on your phone and scan this QR code, or tap the link below.</p>
 
-				<div class="bg-white p-4 inline-block">
-					<!-- QR code rendered as deep link URL (users can copy/tap) -->
-					<div class="text-black text-[8px] font-mono break-all max-w-[200px]">
-						{session.deepLink}
-					</div>
-				</div>
+				{#if qrDataUrl}
+					<img src={qrDataUrl} alt="Scan with Self App" class="inline-block" width="256" height="256" />
+				{/if}
 
 				<div>
 					<a href={session.deepLink} target="_blank" class="text-xs text-accent hover:underline">
