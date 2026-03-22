@@ -1,13 +1,10 @@
 <script lang="ts">
 	import type { RuleItem, RuleSeverity } from '@aigora/types';
+	import { SEVERITY_META } from '$lib/constants';
 
 	let { items = $bindable([]) } = $props<{ items: RuleItem[] }>();
 
-	const severities: Array<{ value: RuleSeverity; label: string; color: string }> = [
-		{ value: 'must', label: 'must', color: 'text-rose-400 border-rose-400/40 bg-rose-400/10' },
-		{ value: 'should', label: 'should', color: 'text-amber-400 border-amber-400/40 bg-amber-400/10' },
-		{ value: 'nice-to-have', label: 'nice', color: 'text-emerald-400 border-emerald-400/40 bg-emerald-400/10' },
-	];
+	const severities = Object.entries(SEVERITY_META).map(([value, m]) => ({ value: value as RuleSeverity, label: m.label, color: m.cls }));
 
 	function addRule() {
 		items = [
@@ -22,10 +19,6 @@
 
 	function removeRule(id: string) {
 		items = items.filter((i: RuleItem) => i.id !== id);
-	}
-
-	function severityClass(s: RuleSeverity): string {
-		return severities.find((sv) => sv.value === s)?.color ?? '';
 	}
 </script>
 

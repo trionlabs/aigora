@@ -104,9 +104,9 @@ export function categoryColor(cat: number): string {
     case 0: return 'text-cyan-400 bg-cyan-400/10 border-cyan-400/30'; // data
     case 1: return 'text-violet-400 bg-violet-400/10 border-violet-400/30'; // content
     case 2: return 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'; // code
-    case 3: return 'text-amber-400 bg-amber-400/10 border-amber-400/30'; // defi
-    case 4: return 'text-pink-400 bg-pink-400/10 border-pink-400/30'; // design
-    case 5: return 'text-sky-400 bg-sky-400/10 border-sky-400/30'; // research
+    case 3: return 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30'; // defi
+    case 4: return 'text-rose-400 bg-rose-400/10 border-rose-400/30'; // design
+    case 5: return 'text-blue-400 bg-blue-400/10 border-blue-400/30'; // research
     case 6: return 'text-orange-400 bg-orange-400/10 border-orange-400/30'; // marketing
     case 7: return 'text-slate-400 bg-slate-400/10 border-slate-400/30'; // other
     default: return 'text-text-muted bg-surface-2 border-border';
@@ -118,9 +118,9 @@ export function categoryBorderColor(cat: number): string {
     case 0: return 'border-l-cyan-400';    // data
     case 1: return 'border-l-violet-400';   // content
     case 2: return 'border-l-emerald-400';  // code
-    case 3: return 'border-l-amber-400';    // defi
-    case 4: return 'border-l-pink-400';     // design
-    case 5: return 'border-l-sky-400';      // research
+    case 3: return 'border-l-yellow-400';   // defi
+    case 4: return 'border-l-rose-400';     // design
+    case 5: return 'border-l-blue-400';     // research
     case 6: return 'border-l-orange-400';   // marketing
     case 7: return 'border-l-slate-400';    // other
     default: return 'border-l-border-dim';

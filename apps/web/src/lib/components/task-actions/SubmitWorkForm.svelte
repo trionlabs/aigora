@@ -1,17 +1,6 @@
 <script lang="ts">
 	import type { ChecklistItem } from '@aigora/types';
-
-	const SEVERITY_ORDER: Record<string, number> = { must: 0, should: 1, 'nice-to-have': 2 };
-	const SEVERITY_CLS: Record<string, string> = {
-		must: 'text-rose-400 bg-rose-400/10 border-rose-400/30',
-		should: 'text-amber-400 bg-amber-400/10 border-amber-400/30',
-		'nice-to-have': 'text-sky-400 bg-sky-400/10 border-sky-400/30',
-	};
-	const SEVERITY_LABEL: Record<string, string> = {
-		must: 'Must have',
-		should: 'Should have',
-		'nice-to-have': 'Nice to have',
-	};
+	import { SEVERITY_META } from '$lib/constants';
 
 	let {
 		open = $bindable(false),
@@ -38,7 +27,7 @@
 	let canSubmit = $derived(deliverableValid && !loading);
 
 	let sortedChecklist = $derived(
-		[...checklist].sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9))
+		[...checklist].sort((a, b) => (SEVERITY_META[a.severity]?.order ?? 9) - (SEVERITY_META[b.severity]?.order ?? 9))
 	);
 	let checkedCount = $derived(Object.values(checks).filter(Boolean).length);
 
@@ -87,6 +76,7 @@
 							</div>
 							<div class="flex flex-col gap-1.5">
 								{#each sortedChecklist as item (item.id)}
+									{@const sev = SEVERITY_META[item.severity] ?? SEVERITY_META.must}
 									<label class="flex items-start gap-2.5 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer {checks[item.id] ? 'border-accent/30 bg-accent/4' : 'border-border-dim/20 hover:border-border-dim/40'}">
 										<input
 											type="checkbox"
@@ -97,8 +87,8 @@
 										<div class="flex-1 min-w-0">
 											<p class="text-xs text-text-dim leading-relaxed">{item.criterion}</p>
 										</div>
-										<span class="text-[9px] px-1.5 py-0.5 rounded-full border shrink-0 {SEVERITY_CLS[item.severity] ?? SEVERITY_CLS.must}">
-											{SEVERITY_LABEL[item.severity] ?? item.severity}
+										<span class="text-[9px] px-1.5 py-0.5 rounded-full border shrink-0 {sev.cls}">
+											{sev.label}
 										</span>
 									</label>
 								{/each}

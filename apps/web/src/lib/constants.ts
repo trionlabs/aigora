@@ -285,6 +285,20 @@ export const SET_AGENT_ID_ABI = [
   },
 ] as const;
 
+// ── Severity display constants (shared across checklist/rules UI) ──
+
+import type { RuleSeverity } from '@aigora/types';
+
+export const SEVERITY_META: Record<RuleSeverity, { label: string; cls: string; order: number }> = {
+  must:            { label: 'Must have',    cls: 'text-rose-400 bg-rose-400/10 border-rose-400/30',  order: 0 },
+  should:          { label: 'Should have',  cls: 'text-amber-400 bg-amber-400/10 border-amber-400/30', order: 1 },
+  'nice-to-have':  { label: 'Nice to have', cls: 'text-sky-400 bg-sky-400/10 border-sky-400/30',   order: 2 },
+};
+
+export function passThresholdFor(severity: RuleSeverity): number {
+  return severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4;
+}
+
 export const KYC_GATEWAY_ABI = [
   {
     name: "linkSelfAgent",

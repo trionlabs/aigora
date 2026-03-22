@@ -10,7 +10,6 @@ export const load: PageServerLoad = async ({ params }) => {
   const task = await fetchTask(id);
   if (!task) error(404, 'Task not found');
 
-  // Resolve spec, deliverable, and activity in parallel
   const [spec, deliverable, activity] = await Promise.all([
     task.specIPFS ? resolveTaskSpec(task.specIPFS) : null,
     task.deliverableIPFS ? resolveDeliverable(task.deliverableIPFS) : null,

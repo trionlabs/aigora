@@ -23,8 +23,8 @@
 	</g>
 	<defs>
 		<linearGradient id="aigora-g" x1="5" y1="29" x2="23" y2="4" gradientUnits="userSpaceOnUse">
-			<stop offset="0%" stop-color="#7c3aed"/>
-			<stop offset="100%" stop-color="#a78bfa"/>
+			<stop offset="0%" stop-color="#a0b830"/>
+			<stop offset="100%" stop-color="#C8E640"/>
 		</linearGradient>
 	</defs>
 </svg>

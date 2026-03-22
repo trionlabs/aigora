@@ -164,40 +164,31 @@ async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
 
 // ── Public API ──
 
-export async function resolveMetadata(uri: string): Promise<AgentMetadata | null> {
+async function resolveFromIPFS<T>(uri: string, prefix: string): Promise<T | null> {
   if (!uri) return null;
-
-  const cached = await getCached(uri);
-  if (cached) return cached;
+  const cacheKey = prefix ? `${prefix}:${uri}` : uri;
+  const cached = await getCached(cacheKey);
+  if (cached) return cached as T;
 
   const data = await fetchFromIPFS(uri);
-  if (data) await setCache(uri, data);
-  return data;
+  if (data) {
+    await setCache(cacheKey, data);
+  } else {
+    // Negative cache: avoid repeated 3s timeouts for broken URIs
+    memCache.set(cacheKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
+  }
+  return data as T | null;
 }
 
-export async function resolveTaskSpec(specIPFS: string): Promise<TaskSpecV2 | null> {
-  if (!specIPFS) return null;
-
-  const cacheKey = `spec:${specIPFS}`;
-  const cached = await getCached(cacheKey);
-  if (cached) return cached;
-
-  const data = await fetchFromIPFS(specIPFS);
-  if (data) await setCache(cacheKey, data);
-  return data;
+export interface DeliverablePayload {
+  type: string;
+  text: string;
+  selfAssessment?: Record<string, boolean>;
 }
 
-export async function resolveDeliverable(uri: string): Promise<{ type: string; text: string; selfAssessment?: Record<string, boolean> } | null> {
-  if (!uri) return null;
-
-  const cacheKey = `deliverable:${uri}`;
-  const cached = await getCached(cacheKey);
-  if (cached) return cached;
-
-  const data = await fetchFromIPFS(uri);
-  if (data) await setCache(cacheKey, data);
-  return data;
-}
+export const resolveMetadata = (uri: string) => resolveFromIPFS<AgentMetadata>(uri, '');
+export const resolveTaskSpec = (uri: string) => resolveFromIPFS<TaskSpecV2>(uri, 'spec');
+export const resolveDeliverable = (uri: string) => resolveFromIPFS<DeliverablePayload>(uri, 'deliverable');
 
 /** Batch-resolve metadata — memory → DB → IPFS with concurrency limit */
 export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, AgentMetadata | null>> {
