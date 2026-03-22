@@ -76,8 +76,15 @@ export const taskRegistryAbi = [
     inputs: [
       { indexed: true, name: 'taskId', type: 'uint256' },
       { indexed: true, name: 'bidder', type: 'address' },
+      { indexed: false, name: 'submissionDeadline', type: 'uint256' },
     ],
     name: 'BidAccepted',
+    type: 'event',
+  },
+  {
+    anonymous: false,
+    inputs: [{ indexed: true, name: 'taskId', type: 'uint256' }],
+    name: 'TaskSubmissionExpired',
     type: 'event',
   },
   {

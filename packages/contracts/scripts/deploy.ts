@@ -13,17 +13,19 @@ async function main() {
   const FEE_BPS = 250; // 2.5%
   const MAX_REVISIONS = 3;
   const REVIEW_TIMEOUT = 86400; // 1 day
+  const SUBMISSION_TIMEOUT = 172800; // 2 days
+  const DISPUTE_TIMEOUT = 604800; // 7 days
   const BID_DEPOSIT = ethers.parseUnits("1", 6); // 1 USDC
   const MAX_SPONSORED = 5;
 
   // 1. Deploy AigoraHub
   const Hub = await ethers.getContractFactory("AigoraHub");
-  const hub = await Hub.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT);
+  const hub = await Hub.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT, SUBMISSION_TIMEOUT);
   await hub.waitForDeployment();
   const hubAddr = await hub.getAddress();
   console.log("AigoraHub:", hubAddr);
 
-  // 2. Deploy EscrowVault (no longer takes feeBps — reads from hub)
+  // 2. Deploy EscrowVault (reads fee from hub)
   const Escrow = await ethers.getContractFactory("EscrowVault");
   const escrow = await Escrow.deploy(hubAddr, deployer.address);
   await escrow.waitForDeployment();
@@ -43,9 +45,9 @@ async function main() {
   const taskRegAddr = await taskReg.getAddress();
   console.log("TaskRegistry:", taskRegAddr);
 
-  // 4. Deploy DisputeResolver
+  // 4. Deploy DisputeResolver (deployer gets VALIDATOR_ROLE)
   const Dispute = await ethers.getContractFactory("DisputeResolver");
-  const dispute = await Dispute.deploy(hubAddr);
+  const dispute = await Dispute.deploy(hubAddr, deployer.address, DISPUTE_TIMEOUT);
   await dispute.waitForDeployment();
   const disputeAddr = await dispute.getAddress();
   console.log("DisputeResolver:", disputeAddr);
@@ -91,6 +93,8 @@ async function main() {
       platformFeeBps: FEE_BPS,
       maxRevisions: MAX_REVISIONS,
       reviewTimeout: REVIEW_TIMEOUT,
+      submissionTimeout: SUBMISSION_TIMEOUT,
+      disputeTimeout: DISPUTE_TIMEOUT,
       bidDeposit: BID_DEPOSIT.toString(),
       maxSponsored: MAX_SPONSORED,
     },

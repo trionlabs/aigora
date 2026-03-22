@@ -12,6 +12,7 @@ const EVENT_NAMES = [
   'RevisionRequested',
   'TaskCancelled',
   'TaskExpired',
+  'TaskSubmissionExpired',
   'TaskDisputed',
   'DisputeResolved',
   'BidWithdrawn',
@@ -140,15 +141,20 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
 
     // ── BidAccepted ────────────────────────────────────────────────
     case 'BidAccepted': {
-      const { taskId, bidder } = decoded.args as {
+      const { taskId, bidder, submissionDeadline } = decoded.args as {
         taskId: bigint;
         bidder: Hex;
+        submissionDeadline: bigint;
       };
 
       // Conditional updates must remain direct — can't batch .eq() filters
       const { error: taskErr } = await sb
         .from('tasks')
-        .update({ status: 1, accepted_bidder: bidder.toLowerCase() })
+        .update({
+          status: 1,
+          accepted_bidder: bidder.toLowerCase(),
+          submission_deadline: Number(submissionDeadline),
+        })
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] BidAccepted tasks update failed (tx: ${txHash}):`, taskErr.message);
 
@@ -283,6 +289,30 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         type: 'TaskExpired',
         task_id: taskId.toString(),
         actor: txFrom.toLowerCase(),
+        timestamp: timestamp.toString(),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
+      break;
+    }
+
+    // ── TaskSubmissionExpired ────────────────────────────────────────
+    case 'TaskSubmissionExpired': {
+      const { taskId } = decoded.args as { taskId: bigint };
+
+      const { error: taskErr } = await sb
+        .from('tasks')
+        .update({ status: 7 }) // Expired
+        .eq('id', taskId.toString());
+      if (taskErr) console.error(`[task-registry] TaskSubmissionExpired tasks update failed (tx: ${txHash}):`, taskErr.message);
+
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskSubmissionExpired',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        description: 'Worker missed submission deadline — task expired',
         timestamp: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,

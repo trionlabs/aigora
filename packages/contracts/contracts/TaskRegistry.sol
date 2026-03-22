@@ -3,13 +3,14 @@ pragma solidity ^0.8.27;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./interfaces/IERC8004Identity.sol";
 import "./interfaces/IERC8004Reputation.sol";
 import "./interfaces/IDisputeResolver.sol";
 import "./EscrowVault.sol";
 import "./AigoraHub.sol";
 
-contract TaskRegistry {
+contract TaskRegistry is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     enum TaskCategory {
@@ -50,6 +51,7 @@ contract TaskRegistry {
         string deliverableIPFS;
         uint8 revisionCount;
         uint256 reviewDeadline;
+        uint256 submissionDeadline;
     }
 
     struct Bid {
@@ -95,7 +97,7 @@ contract TaskRegistry {
         uint256 price,
         string proposalIPFS
     );
-    event BidAccepted(uint256 indexed taskId, address indexed bidder);
+    event BidAccepted(uint256 indexed taskId, address indexed bidder, uint256 submissionDeadline);
     event BidWithdrawn(uint256 indexed taskId, address indexed bidder);
     event WorkSubmitted(uint256 indexed taskId, string deliverableIPFS);
     event TaskCompleted(uint256 indexed taskId);
@@ -106,6 +108,7 @@ contract TaskRegistry {
     );
     event TaskCancelled(uint256 indexed taskId);
     event TaskExpired(uint256 indexed taskId);
+    event TaskSubmissionExpired(uint256 indexed taskId);
     event TaskDisputed(uint256 indexed taskId, address indexed disputedBy);
     event DisputeResolved(uint256 indexed taskId, Resolution resolution);
 
@@ -172,9 +175,10 @@ contract TaskRegistry {
         TaskCategory category,
         uint256 minReputation,
         address paymentToken
-    ) external returns (uint256) {
+    ) external nonReentrant returns (uint256) {
         require(deadline > block.timestamp, "Invalid deadline");
         require(budget > 0, "Budget must be positive");
+        require(bytes(specIPFS).length > 0, "Empty spec IPFS");
 
         uint256 taskId = _nextTaskId++;
         tasks[taskId] = Task({
@@ -190,7 +194,8 @@ contract TaskRegistry {
             acceptedBidder: address(0),
             deliverableIPFS: "",
             revisionCount: 0,
-            reviewDeadline: 0
+            reviewDeadline: 0,
+            submissionDeadline: 0
         });
 
         IERC20(paymentToken).safeTransferFrom(msg.sender, address(this), budget);
@@ -206,7 +211,7 @@ contract TaskRegistry {
         uint256 proposedPrice,
         uint256 estimatedTime,
         string calldata proposalIPFS
-    ) external {
+    ) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.status == TaskStatus.Open, "Not open");
         require(hasAgentId(msg.sender), "Set agentId first");
@@ -243,7 +248,7 @@ contract TaskRegistry {
         emit BidSubmitted(taskId, msg.sender, proposedPrice, proposalIPFS);
     }
 
-    function withdrawBid(uint256 taskId) external {
+    function withdrawBid(uint256 taskId) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.status == TaskStatus.Open, "Not open");
         require(hasBid[taskId][msg.sender], "No bid");
@@ -264,7 +269,7 @@ contract TaskRegistry {
         revert("Bid not found");
     }
 
-    function acceptBid(uint256 taskId, address bidder) external {
+    function acceptBid(uint256 taskId, address bidder) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.poster == msg.sender, "Not poster");
         require(t.status == TaskStatus.Open, "Not open");
@@ -272,6 +277,7 @@ contract TaskRegistry {
 
         t.status = TaskStatus.InProgress;
         t.acceptedBidder = bidder;
+        t.submissionDeadline = block.timestamp + hub.submissionTimeout();
         escrowVault.setBeneficiary(taskId, bidder);
 
         Bid[] storage bids = _taskBids[taskId];
@@ -289,7 +295,7 @@ contract TaskRegistry {
             }
         }
 
-        emit BidAccepted(taskId, bidder);
+        emit BidAccepted(taskId, bidder, t.submissionDeadline);
     }
 
     function submitWork(
@@ -303,6 +309,7 @@ contract TaskRegistry {
                 t.status == TaskStatus.Revision,
             "Wrong status"
         );
+        require(block.timestamp <= t.submissionDeadline, "Submission deadline passed");
 
         t.status = TaskStatus.UnderReview;
         t.deliverableIPFS = deliverableIPFS;
@@ -311,7 +318,7 @@ contract TaskRegistry {
         emit WorkSubmitted(taskId, deliverableIPFS);
     }
 
-    function approve(uint256 taskId) external {
+    function approve(uint256 taskId) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.poster == msg.sender, "Not poster");
         require(t.status == TaskStatus.UnderReview, "Not under review");
@@ -334,11 +341,13 @@ contract TaskRegistry {
 
         t.status = TaskStatus.Revision;
         t.revisionCount++;
+        // Reset submission deadline so worker has full time to address revision
+        t.submissionDeadline = block.timestamp + hub.submissionTimeout();
 
         emit RevisionRequested(taskId, t.revisionCount, feedbackIPFS);
     }
 
-    function triggerAutoApprove(uint256 taskId) external {
+    function triggerAutoApprove(uint256 taskId) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.status == TaskStatus.UnderReview, "Not under review");
         require(
@@ -353,24 +362,35 @@ contract TaskRegistry {
         emit TaskCompleted(taskId);
     }
 
-    function cancel(uint256 taskId) external {
+    function cancel(uint256 taskId) external nonReentrant {
         Task storage t = tasks[taskId];
         require(t.poster == msg.sender, "Not poster");
-        require(t.status == TaskStatus.Open, "Can only cancel open tasks");
+        require(
+            t.status == TaskStatus.Open ||
+            ((t.status == TaskStatus.InProgress || t.status == TaskStatus.Revision) &&
+             t.submissionDeadline > 0 && block.timestamp > t.submissionDeadline),
+            "Cannot cancel"
+        );
 
+        bool isOverdue = t.status != TaskStatus.Open;
         t.status = TaskStatus.Cancelled;
         escrowVault.refund(taskId);
 
         // escrow refunds to depositor (this contract) — forward to poster
         IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
 
+        // Refund pending bidders' deposits (Open cancellation)
+        // For overdue cancellation: accepted worker forfeits deposit (abandonment penalty)
         Bid[] storage bids = _taskBids[taskId];
         for (uint256 i = 0; i < bids.length; i++) {
-            if (bids[i].deposit > 0 && bids[i].status == BidStatus.Pending) {
-                IERC20(t.paymentToken).safeTransfer(
-                    bids[i].bidder,
-                    bids[i].deposit
-                );
+            if (bids[i].deposit > 0) {
+                if (!isOverdue && bids[i].status == BidStatus.Pending) {
+                    // Open task: refund all pending bidders
+                    IERC20(t.paymentToken).safeTransfer(bids[i].bidder, bids[i].deposit);
+                    bids[i].deposit = 0;
+                }
+                // Overdue task: accepted worker's deposit stays in contract (penalty)
+                // It can be swept by admin via setBidDepositAmount or future governance
             }
         }
 
@@ -379,7 +399,7 @@ contract TaskRegistry {
 
     // ── Expiry ──────────────────────────────────────────────────────
 
-    function expireTask(uint256 taskId) external {
+    function expireTask(uint256 taskId) external nonReentrant {
         Task storage t = tasks[taskId];
         require(
             t.status == TaskStatus.InProgress ||
@@ -398,6 +418,23 @@ contract TaskRegistry {
         _refundBidDeposit(taskId, t.acceptedBidder, t.paymentToken);
 
         emit TaskExpired(taskId);
+    }
+
+    function expireSubmission(uint256 taskId) external nonReentrant {
+        Task storage t = tasks[taskId];
+        require(
+            t.status == TaskStatus.InProgress ||
+                t.status == TaskStatus.Revision,
+            "Wrong status"
+        );
+        require(t.submissionDeadline > 0 && block.timestamp > t.submissionDeadline, "Not overdue");
+
+        t.status = TaskStatus.Expired;
+        escrowVault.refund(taskId);
+        IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
+        // Worker bid deposit NOT refunded (abandonment penalty)
+
+        emit TaskSubmissionExpired(taskId);
     }
 
     // ── Dispute ─────────────────────────────────────────────────────
@@ -425,7 +462,7 @@ contract TaskRegistry {
     function resolveDispute(
         uint256 taskId,
         Resolution resolution
-    ) external {
+    ) external nonReentrant {
         require(
             msg.sender == hub.disputeResolver(),
             "Only dispute resolver"

@@ -152,6 +152,13 @@ export const TASK_REGISTRY_ABI = [
     outputs: [],
   },
   {
+    name: "expireSubmission",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
     name: "bidDepositAmount",
     type: "function",
     stateMutability: "view",

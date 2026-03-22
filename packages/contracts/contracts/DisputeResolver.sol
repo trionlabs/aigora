@@ -19,6 +19,7 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
 
     AigoraHub public hub;
     uint256 private _nextDisputeId;
+    uint256 public disputeTimeout;
 
     mapping(uint256 => Dispute) public disputes;
     mapping(uint256 => uint256) public taskToDispute;
@@ -30,9 +31,13 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
         Resolution resolution
     );
 
-    constructor(address _hub) {
+    constructor(address _hub, address _initialValidator, uint256 _disputeTimeout) {
         hub = AigoraHub(_hub);
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        require(_initialValidator != address(0), "Zero validator");
+        _grantRole(VALIDATOR_ROLE, _initialValidator);
+        require(_disputeTimeout >= 86400 && _disputeTimeout <= 2592000, "Dispute timeout OOB");
+        disputeTimeout = _disputeTimeout;
     }
 
     function initiateDispute(
@@ -67,13 +72,33 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
         d.resolution = resolution;
         d.resolvedAt = block.timestamp;
 
-        // Type-safe call to TaskRegistry via interface
         ITaskRegistryResolver(hub.taskRegistry()).resolveDispute(
             d.taskId,
             resolution
         );
 
         emit DisputeResolved(disputeId, d.taskId, resolution);
+    }
+
+    function timeoutDispute(uint256 disputeId) external {
+        Dispute storage d = disputes[disputeId];
+        require(d.status == DisputeStatus.Open, "Not open");
+        require(block.timestamp > d.createdAt + disputeTimeout, "Timeout not reached");
+
+        d.status = DisputeStatus.Resolved;
+        d.resolution = Resolution.Split;
+        d.resolvedAt = block.timestamp;
+
+        ITaskRegistryResolver(hub.taskRegistry()).resolveDispute(d.taskId, Resolution.Split);
+        emit DisputeResolved(disputeId, d.taskId, Resolution.Split);
+    }
+
+    event ConfigUpdated(string key, uint256 value);
+
+    function setDisputeTimeout(uint256 _timeout) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(_timeout >= 86400 && _timeout <= 2592000, "Dispute timeout OOB");
+        disputeTimeout = _timeout;
+        emit ConfigUpdated("disputeTimeout", _timeout);
     }
 
     function getDisputeStatus(

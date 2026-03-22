@@ -1,15 +1,15 @@
 import type { Hex } from 'viem';
 
-// Deployed contract addresses (Celo Sepolia — 2026-03-22, v2: agentId optional for postTask)
+// Deployed contract addresses (Celo Sepolia — 2026-03-22, v3: security hardening)
 // Single source of truth for both server and client code
 export const CONTRACTS = {
-  aigoraHub: '0xD4BCD5511f56997e9E9f9F420c6eEB128c4d61ae' as Hex,
+  aigoraHub: '0x23632DeAA735f40da5EEB922565f5699dC083284' as Hex,
   identityRegistry: '0x8004A818BFB912233c491871b3d84c89A494BD9e' as Hex,
   reputationRegistry: '0x8004B663056A597Dffe9eCcC1965A193B7388713' as Hex,
-  taskRegistry: '0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33' as Hex,
-  escrowVault: '0x84Da4172E05634da7Df97f455A2b3f752a33F06e' as Hex,
-  disputeResolver: '0x92AC613a543598548bCB426316F16e1a10a4Eba4' as Hex,
-  paymaster: '0xCc23b27102C55a20526B92F42AaB4f05F428D53A' as Hex,
+  taskRegistry: '0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6' as Hex,
+  escrowVault: '0xBc920203d911e5935a1E81D60F288e673BC2a1d7' as Hex,
+  disputeResolver: '0x95cFDf6AE970F807fadBee92622fDca8fB5d3C79' as Hex,
+  paymaster: '0xcad096bCC41B146F3e6Cf0E1B146904551Eb6529' as Hex,
 };
 
 export const USDC_ADDRESS = '0x01C5C0122039549AD1493B8220cABEdD739BC44E' as Hex;

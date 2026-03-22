@@ -24,6 +24,7 @@ export interface UITask {
   deliverableIPFS: string | null;
   revisionCount: number;
   reviewDeadline: number;
+  submissionDeadline: number;
   bids: UIBid[];
   workerType?: 'open' | 'agent_only' | 'human_only';
 }
@@ -81,6 +82,7 @@ export function transformTask(raw: TaskRow & { bids?: BidRow[] }): UITask {
     deliverableIPFS: raw.deliverable_ipfs ?? null,
     revisionCount: raw.revision_count ?? 0,
     reviewDeadline: raw.review_deadline ?? 0,
+    submissionDeadline: (raw as any).submission_deadline ?? 0,
     bids: (raw.bids || []).map(transformBid),
   };
 }

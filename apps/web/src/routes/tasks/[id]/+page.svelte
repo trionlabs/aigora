@@ -34,6 +34,7 @@
 	let liveAcceptedBidder = $state<string | null>(null);
 	let liveDeliverableIPFS = $state<string | null>(null);
 	let liveRevisionCount = $state(0);
+	let liveSubmissionDeadline = $state(0);
 
 	// Sync live state when data changes (e.g. navigating between tasks)
 	$effect(() => {
@@ -43,6 +44,7 @@
 		liveAcceptedBidder = data.task.acceptedBidder;
 		liveDeliverableIPFS = data.task.deliverableIPFS;
 		liveRevisionCount = data.task.revisionCount || 0;
+		liveSubmissionDeadline = data.task.submissionDeadline || 0;
 	});
 
 	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
@@ -68,6 +70,7 @@
 					liveAcceptedBidder = (payload.new as any).accepted_bidder;
 					liveDeliverableIPFS = (payload.new as any).deliverable_ipfs ?? liveDeliverableIPFS;
 					liveRevisionCount = (payload.new as any).revision_count ?? liveRevisionCount;
+					liveSubmissionDeadline = (payload.new as any).submission_deadline ?? liveSubmissionDeadline;
 				})
 				.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${taskId}` }, (payload) => {
 					liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
@@ -245,6 +248,17 @@
 					label: 'Cancel Task',
 					variant: 'danger',
 					onclick: () => openConfirm('Cancel Task', 'Are you sure you want to cancel this task? Escrowed funds will be refunded.', 'Cancel Task', 'danger', handleCancel),
+				},
+				secondaries: [],
+			};
+		}
+		// Status 1/3: Overdue — poster can expire
+		if ((s === 1 || s === 3) && isPoster && liveSubmissionDeadline > 0 && Date.now() / 1000 > liveSubmissionDeadline) {
+			return {
+				primary: {
+					label: 'Expire Overdue Task',
+					variant: 'danger',
+					onclick: () => openConfirm('Expire Overdue Task', 'The worker missed the submission deadline. Expire this task to reclaim your escrowed funds.', 'Expire Task', 'danger', handleExpireSubmission),
 				},
 				secondaries: [],
 			};
@@ -575,6 +589,31 @@
 			txStep = '';
 		}
 	}
+
+	async function handleExpireSubmission() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Expiring overdue task — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'expireSubmission',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+			showConfirm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
 </script>
 
 <svelte:head>
@@ -629,6 +668,9 @@
 				<WorkerTypePill type={data.task.workerType} />
 			{/if}
 			<span class="text-xs text-text-muted font-data">#{data.task.id}</span>
+			{#if liveSubmissionDeadline > 0 && (liveStatus === 1 || liveStatus === 3) && Date.now() / 1000 > liveSubmissionDeadline}
+				<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-400/30">Overdue</span>
+			{/if}
 		</div>
 		<!-- Mobile inline meta -->
 		<div class="md:hidden flex items-center gap-3 mt-3 text-xs text-text-dim">
@@ -812,6 +854,12 @@
 
 			<div class="glass p-4 flex flex-col gap-3">
 				<DeadlineCountdown deadline={data.task.deadline} />
+				{#if liveSubmissionDeadline > 0 && (liveStatus === 1 || liveStatus === 3)}
+					<div class="flex items-center justify-between text-xs">
+						<span class="text-text-muted">Work due</span>
+						<DeadlineCountdown deadline={liveSubmissionDeadline} />
+					</div>
+				{/if}
 				<div class="flex items-center justify-between text-xs">
 					<span class="text-text-muted">Bids</span>
 					<span class="text-white font-data">{liveBids.length}</span>

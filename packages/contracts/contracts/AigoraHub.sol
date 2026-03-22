@@ -16,6 +16,7 @@ contract AigoraHub is AccessControl {
     uint256 public platformFeeBps; // basis points (250 = 2.5%)
     uint256 public maxRevisions;
     uint256 public reviewTimeout; // seconds
+    uint256 public submissionTimeout; // seconds after bid acceptance for worker to submit
 
     event ContractUpdated(string name, address addr);
     event ConfigUpdated(string key, uint256 value);
@@ -23,13 +24,19 @@ contract AigoraHub is AccessControl {
     constructor(
         uint256 _feeBps,
         uint256 _maxRevisions,
-        uint256 _reviewTimeout
+        uint256 _reviewTimeout,
+        uint256 _submissionTimeout
     ) {
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
         _grantRole(OPERATOR_ROLE, msg.sender);
+        require(_feeBps <= 1000, "Fee too high");
         platformFeeBps = _feeBps;
+        require(_maxRevisions >= 1 && _maxRevisions <= 10, "Revisions OOB");
         maxRevisions = _maxRevisions;
+        require(_reviewTimeout >= 3600 && _reviewTimeout <= 604800, "Review timeout OOB");
         reviewTimeout = _reviewTimeout;
+        require(_submissionTimeout >= 3600 && _submissionTimeout <= 2592000, "Submission timeout OOB");
+        submissionTimeout = _submissionTimeout;
     }
 
     function setContract(
@@ -61,6 +68,7 @@ contract AigoraHub is AccessControl {
     function setMaxRevisions(
         uint256 _max
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(_max >= 1 && _max <= 10, "Revisions OOB");
         maxRevisions = _max;
         emit ConfigUpdated("maxRevisions", _max);
     }
@@ -68,7 +76,16 @@ contract AigoraHub is AccessControl {
     function setReviewTimeout(
         uint256 _timeout
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(_timeout >= 3600 && _timeout <= 604800, "Review timeout OOB");
         reviewTimeout = _timeout;
         emit ConfigUpdated("reviewTimeout", _timeout);
+    }
+
+    function setSubmissionTimeout(
+        uint256 _timeout
+    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(_timeout >= 3600 && _timeout <= 2592000, "Submission timeout OOB");
+        submissionTimeout = _timeout;
+        emit ConfigUpdated("submissionTimeout", _timeout);
     }
 }

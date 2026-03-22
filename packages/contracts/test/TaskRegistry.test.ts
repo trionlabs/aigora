@@ -43,6 +43,8 @@ describe("TaskRegistry", () => {
   const FEE_BPS = 250n;
   const MAX_REVISIONS = 3n;
   const REVIEW_TIMEOUT = 86400n; // 1 day
+  const SUBMISSION_TIMEOUT = 172800n; // 2 days
+  const DISPUTE_TIMEOUT = 604800n; // 7 days
   const BID_DEPOSIT = ethers.parseUnits("1", 6);
   const BUDGET = ethers.parseUnits("100", 6);
 
@@ -55,7 +57,7 @@ describe("TaskRegistry", () => {
 
     // Deploy hub
     const HubFactory = await ethers.getContractFactory("AigoraHub");
-    hub = await HubFactory.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT);
+    hub = await HubFactory.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT, SUBMISSION_TIMEOUT);
 
     // Deploy mock ERC-8004 registries
     mockIdentity = await deployMockIdentityRegistry();
@@ -367,13 +369,13 @@ describe("TaskRegistry", () => {
       expect(task.status).to.equal(6); // Cancelled
     });
 
-    it("should reject cancel on in-progress task", async () => {
+    it("should reject cancel on in-progress task before submission deadline", async () => {
       await postDefaultTask();
       await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
       await taskReg.connect(poster).acceptBid(0, worker.address);
       await expect(
         taskReg.connect(poster).cancel(0)
-      ).to.be.revertedWith("Can only cancel open tasks");
+      ).to.be.revertedWith("Cannot cancel");
     });
   });
 
@@ -454,13 +456,9 @@ describe("TaskRegistry", () => {
     beforeEach(async () => {
       // Deploy DisputeResolver and wire it through AigoraHub
       const DRFactory = await ethers.getContractFactory("DisputeResolver");
-      disputeResolver = await DRFactory.deploy(await hub.getAddress());
+      disputeResolver = await DRFactory.deploy(await hub.getAddress(), admin.address, DISPUTE_TIMEOUT);
       await hub.connect(admin).setContract("disputeResolver", await disputeResolver.getAddress());
       await hub.connect(admin).setContract("taskRegistry", await taskReg.getAddress());
-
-      // Grant VALIDATOR_ROLE to admin (acts as validator in tests)
-      const VALIDATOR_ROLE = await disputeResolver.VALIDATOR_ROLE();
-      await disputeResolver.connect(admin).grantRole(VALIDATOR_ROLE, admin.address);
 
       // Create task → bid → accept → submit → dispute
       await postDefaultTask();
@@ -538,6 +536,179 @@ describe("TaskRegistry", () => {
 
       const taskRegBalance = await usdc.balanceOf(await taskReg.getAddress());
       expect(taskRegBalance).to.equal(0n);
+    });
+
+    it("should auto-split after dispute timeout", async () => {
+      await time.increase(Number(DISPUTE_TIMEOUT) + 1);
+      await disputeResolver.timeoutDispute(1);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(4); // Completed (Split resolves as Completed)
+    });
+
+    it("should reject timeoutDispute before timeout", async () => {
+      await expect(
+        disputeResolver.timeoutDispute(1)
+      ).to.be.revertedWith("Timeout not reached");
+    });
+  });
+
+  describe("postTask IPFS validation", () => {
+    it("should reject empty specIPFS", async () => {
+      const deadline = BigInt(await time.latest()) + 86400n;
+      await expect(
+        taskReg.connect(poster).postTask("", BUDGET, deadline, 0, 0, await usdc.getAddress())
+      ).to.be.revertedWith("Empty spec IPFS");
+    });
+  });
+
+  describe("submissionDeadline", () => {
+    beforeEach(async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+    });
+
+    it("should set submissionDeadline on acceptBid", async () => {
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+      const task = await taskReg.getTask(0);
+      expect(task.submissionDeadline).to.be.greaterThan(0);
+    });
+
+    it("should allow submitWork before submissionDeadline", async () => {
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+      await expect(
+        taskReg.connect(worker).submitWork(0, "ipfs://result")
+      ).to.not.be.reverted;
+    });
+
+    it("should reject submitWork after submissionDeadline", async () => {
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+      await time.increase(Number(SUBMISSION_TIMEOUT) + 1);
+      await expect(
+        taskReg.connect(worker).submitWork(0, "ipfs://result")
+      ).to.be.revertedWith("Submission deadline passed");
+    });
+  });
+
+  describe("expireSubmission", () => {
+    beforeEach(async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+    });
+
+    it("should expire InProgress task after submission deadline", async () => {
+      await time.increase(Number(SUBMISSION_TIMEOUT) + 1);
+
+      const posterBefore = await usdc.balanceOf(poster.address);
+      await taskReg.expireSubmission(0);
+      const posterAfter = await usdc.balanceOf(poster.address);
+
+      expect(posterAfter - posterBefore).to.equal(BUDGET);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(7); // Expired
+    });
+
+    it("should NOT refund worker deposit on submission expiry (abandonment penalty)", async () => {
+      await time.increase(Number(SUBMISSION_TIMEOUT) + 1);
+
+      const workerBefore = await usdc.balanceOf(worker.address);
+      await taskReg.expireSubmission(0);
+      const workerAfter = await usdc.balanceOf(worker.address);
+
+      expect(workerAfter - workerBefore).to.equal(0n);
+    });
+
+    it("should reject expireSubmission before deadline", async () => {
+      await expect(taskReg.expireSubmission(0)).to.be.revertedWith("Not overdue");
+    });
+
+    it("should reject expireSubmission on Open task", async () => {
+      // Post a second task that stays Open
+      const deadline = BigInt(await time.latest()) + 86400n;
+      await taskReg.connect(poster).postTask("ipfs://spec2", BUDGET, deadline, 0, 0, await usdc.getAddress());
+      await time.increase(Number(SUBMISSION_TIMEOUT) + 1);
+      await expect(taskReg.expireSubmission(1)).to.be.revertedWith("Wrong status");
+    });
+  });
+
+  describe("cancel overdue InProgress task", () => {
+    beforeEach(async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+    });
+
+    it("should allow poster to cancel InProgress task after submission deadline", async () => {
+      await time.increase(Number(SUBMISSION_TIMEOUT) + 1);
+
+      const posterBefore = await usdc.balanceOf(poster.address);
+      await taskReg.connect(poster).cancel(0);
+      const posterAfter = await usdc.balanceOf(poster.address);
+
+      expect(posterAfter - posterBefore).to.equal(BUDGET);
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(6); // Cancelled
+    });
+
+    it("should reject cancel before submission deadline", async () => {
+      await expect(
+        taskReg.connect(poster).cancel(0)
+      ).to.be.revertedWith("Cannot cancel");
+    });
+  });
+
+  describe("AigoraHub bounds", () => {
+    it("should reject maxRevisions above 10", async () => {
+      const HubFactory = await ethers.getContractFactory("AigoraHub");
+      await expect(
+        HubFactory.deploy(FEE_BPS, 11, REVIEW_TIMEOUT, SUBMISSION_TIMEOUT)
+      ).to.be.revertedWith("Revisions OOB");
+    });
+
+    it("should reject maxRevisions below 1", async () => {
+      const HubFactory = await ethers.getContractFactory("AigoraHub");
+      await expect(
+        HubFactory.deploy(FEE_BPS, 0, REVIEW_TIMEOUT, SUBMISSION_TIMEOUT)
+      ).to.be.revertedWith("Revisions OOB");
+    });
+
+    it("should reject reviewTimeout below 1 hour", async () => {
+      const HubFactory = await ethers.getContractFactory("AigoraHub");
+      await expect(
+        HubFactory.deploy(FEE_BPS, MAX_REVISIONS, 100, SUBMISSION_TIMEOUT)
+      ).to.be.revertedWith("Review timeout OOB");
+    });
+
+    it("should reject submissionTimeout above 30 days", async () => {
+      const HubFactory = await ethers.getContractFactory("AigoraHub");
+      await expect(
+        HubFactory.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT, 2592001)
+      ).to.be.revertedWith("Submission timeout OOB");
+    });
+  });
+
+  describe("DisputeResolver constructor", () => {
+    it("should grant VALIDATOR_ROLE to initial validator", async () => {
+      const DRFactory = await ethers.getContractFactory("DisputeResolver");
+      const dr = await DRFactory.deploy(await hub.getAddress(), admin.address, DISPUTE_TIMEOUT);
+      const VALIDATOR_ROLE = await dr.VALIDATOR_ROLE();
+      expect(await dr.hasRole(VALIDATOR_ROLE, admin.address)).to.be.true;
+    });
+
+    it("should reject zero address validator", async () => {
+      const DRFactory = await ethers.getContractFactory("DisputeResolver");
+      await expect(
+        DRFactory.deploy(await hub.getAddress(), ethers.ZeroAddress, DISPUTE_TIMEOUT)
+      ).to.be.revertedWith("Zero validator");
+    });
+
+    it("should reject dispute timeout out of bounds", async () => {
+      const DRFactory = await ethers.getContractFactory("DisputeResolver");
+      await expect(
+        DRFactory.deploy(await hub.getAddress(), admin.address, 100)
+      ).to.be.revertedWith("Dispute timeout OOB");
     });
   });
 });

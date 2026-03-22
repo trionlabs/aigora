@@ -23,7 +23,7 @@ describe("EscrowVault", () => {
     usdc = await MockFactory.deploy("USD Coin", "USDC");
 
     const HubFactory = await ethers.getContractFactory("AigoraHub");
-    hubContract = await HubFactory.deploy(FEE_BPS, 3, 86400);
+    hubContract = await HubFactory.deploy(FEE_BPS, 3, 86400, 172800);
 
     const VaultFactory = await ethers.getContractFactory("EscrowVault");
     vault = await VaultFactory.deploy(
