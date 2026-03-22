@@ -8,6 +8,7 @@
 		deriveContributorActions,
 		type PendingAction as PendingActionType,
 	} from '$lib/dashboard';
+	import { TaskStatus, BidStatus, EscrowStatus } from '@aigora/types';
 	import { addr, escrowLabel, escrowColor, categoryLabel } from '$lib/utils';
 	import HeroStat from '$lib/components/HeroStat.svelte';
 	import PendingAction from '$lib/components/PendingAction.svelte';
@@ -26,9 +27,9 @@
 	let loading = $state(true);
 	let filter = $state('all');
 
-	const ACTIVE_STATUSES = [0, 1, 2, 3];
-	const DONE_STATUSES = [4, 5];
-	const WORKER_ACTIVE = [1, 2, 3];
+	const ACTIVE_STATUSES = [TaskStatus.Open, TaskStatus.InProgress, TaskStatus.UnderReview, TaskStatus.Revision];
+	const DONE_STATUSES = [TaskStatus.Completed, TaskStatus.AutoApproved];
+	const WORKER_ACTIVE = [TaskStatus.InProgress, TaskStatus.UnderReview, TaskStatus.Revision];
 
 	// ── Derived values ──
 	let activeBounties = $derived(myTasks.filter((t) => ACTIVE_STATUSES.includes(t.status)).length);
@@ -52,19 +53,19 @@
 
 	let totalReleased = $derived(
 		escrows
-			.filter((e) => e.status === 1)
+			.filter((e) => e.status === EscrowStatus.Released)
 			.reduce((s, e) => s + parseFloat(e.amount), 0)
 			.toFixed(2),
 	);
 	let totalRefunded = $derived(
 		escrows
-			.filter((e) => e.status === 2)
+			.filter((e) => e.status === EscrowStatus.Refunded)
 			.reduce((s, e) => s + parseFloat(e.amount), 0)
 			.toFixed(2),
 	);
 	let totalFees = $derived(
 		escrows
-			.filter((e) => e.status === 1)
+			.filter((e) => e.status === EscrowStatus.Released)
 			.reduce((s, e) => s + parseFloat(e.platformFee), 0)
 			.toFixed(4),
 	);
@@ -74,18 +75,18 @@
 	let filtered = $derived.by(() => {
 		if (filter === 'all') return myTasks;
 		if (filter === 'has bids')
-			return myTasks.filter((t) => t.status === 0 && t.bids?.length > 0);
+			return myTasks.filter((t) => t.status === TaskStatus.Open && t.bids?.length > 0);
 		const m: Record<string, number[]> = {
-			open: [0],
-			active: [1],
-			review: [2],
-			done: [4, 5],
+			open: [TaskStatus.Open],
+			active: [TaskStatus.InProgress],
+			review: [TaskStatus.UnderReview],
+			done: DONE_STATUSES,
 		};
 		return myTasks.filter((t) => m[filter]?.includes(t.status));
 	});
 
 	// Pending bids (bids I submitted that are still status 0 / pending)
-	let pendingBids = $derived(myBids.filter((b) => b.status === 0));
+	let pendingBids = $derived(myBids.filter((b) => b.status === BidStatus.Pending));
 
 	// ── Data loading ──
 	$effect(() => {
@@ -116,22 +117,22 @@
 				fetchReputationBreakdown(me),
 			]);
 
+			// Set task/bid/rep state immediately so UI can render while escrows load
 			rep = reputation;
 			myTasks = posted;
 			workerTasksDone = workerTasks.filter((t) => DONE_STATUSES.includes(t.status));
 			myActiveTasks = workerTasks.filter((t) => WORKER_ACTIVE.includes(t.status));
-
 			myBids = bidsData;
 
-			// Escrows for my posted tasks
-			const taskIds = myTasks.map((t) => t.id);
+			// Escrows depend on posted task IDs — fetch after
+			const taskIds = posted.map((t) => t.id);
 			escrows = await fetchEscrowsForTasks(taskIds);
 
-			// Combine pending actions from both roles
 			const now = Math.floor(Date.now() / 1000);
-			const requesterActions = deriveRequesterActions(myTasks, escrows, now);
-			const contributorActions = deriveContributorActions(myActiveTasks, myBids, now);
-			actions = [...requesterActions, ...contributorActions];
+			actions = [
+				...deriveRequesterActions(myTasks, escrows, now),
+				...deriveContributorActions(myActiveTasks, myBids, now),
+			];
 		} catch (e) {
 			console.error('Dashboard load error:', e);
 		} finally {

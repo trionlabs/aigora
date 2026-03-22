@@ -118,24 +118,37 @@ async function fetchFromIPFS(uri: string): Promise<any | null> {
   }
 }
 
-/** Fetch URIs from IPFS with concurrency limit, cache results */
+const NEGATIVE_TTL = 60 * 1000; // Cache failures for 1 minute to avoid hammering IPFS
+
+/** Fetch URIs from IPFS with concurrency limit, cache results (including failures) */
 async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
   const result = new Map<string, any>();
   if (uris.length === 0) return result;
 
-  // Process in batches of IPFS_CONCURRENCY
   for (let i = 0; i < uris.length; i += IPFS_CONCURRENCY) {
     const batch = uris.slice(i, i + IPFS_CONCURRENCY);
     const fetches = await Promise.allSettled(
       batch.map(async (uri) => {
         const data = await fetchFromIPFS(uri);
-        if (data) await setCache(uri, data);
+        if (data) {
+          await setCache(uri, data);
+        } else {
+          // Negative cache: remember failure briefly to avoid repeated retries
+          memCache.set(uri, { data: null, expires: Date.now() + NEGATIVE_TTL });
+        }
         return { uri, data };
       })
     );
     for (const f of fetches) {
       if (f.status === 'fulfilled') {
         result.set(f.value.uri, f.value.data);
+      } else {
+        // Promise rejected — still cache the failure
+        const uri = batch[fetches.indexOf(f)];
+        if (uri) {
+          memCache.set(uri, { data: null, expires: Date.now() + NEGATIVE_TTL });
+          result.set(uri, null);
+        }
       }
     }
   }
