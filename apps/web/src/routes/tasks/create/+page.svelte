@@ -152,8 +152,17 @@
 		if (spec.rules?.length) draft.rules = spec.rules;
 		if (spec.requirements) draft.context = spec.requirements;
 		draft.generatedBy = source;
+
+		// Auto-fill budget from AI suggestion if user hasn't set one
 		if (!draft.budget && spec.budgetSuggestion?.min) {
 			draft.budget = String(spec.budgetSuggestion.min);
+		}
+
+		// Auto-fill deadline if empty (default 48h from now)
+		if (!draft.deadline) {
+			const d = new Date(Date.now() + 48 * 3_600_000);
+			const p = (n: number) => n.toString().padStart(2, '0');
+			draft.deadline = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 		}
 	}
 
