@@ -3,6 +3,7 @@
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import BottomSheet from '$lib/components/BottomSheet.svelte';
 	import { SlidersHorizontal } from 'lucide-svelte';
+	import type { UIService } from '$lib/transforms';
 	let { data } = $props();
 
 	// Filter state
@@ -29,15 +30,15 @@
 		let result = data.services;
 
 		// Type filter
-		if (selType !== 'all') result = result.filter((s: any) => s.type === selType);
+		if (selType !== 'all') result = result.filter((s: UIService) => s.type === selType);
 
 		// Sort
-		result = [...result].sort((a: any, b: any) => {
+		result = [...result].sort((a: UIService, b: UIService) => {
 			switch (sortBy) {
 				case 'price-asc':
-					return (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0);
+					return (parseFloat(a.price ?? '0') || 0) - (parseFloat(b.price ?? '0') || 0);
 				case 'price-desc':
-					return (parseFloat(b.price) || 0) - (parseFloat(a.price) || 0);
+					return (parseFloat(b.price ?? '0') || 0) - (parseFloat(a.price ?? '0') || 0);
 				case 'reputation':
 					return (b.agentReputation ?? 0) - (a.agentReputation ?? 0);
 				default:

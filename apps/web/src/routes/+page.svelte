@@ -39,7 +39,7 @@
 	);
 	let realtimeStatus = $state(getStatus());
 	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); isLive = true; statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onMount(() => { mountRealtime(); isLive = true; statusTimer = setInterval(() => { const s = getStatus(); if (s !== realtimeStatus) realtimeStatus = s; }, 3000); });
 	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	// ── Stat formatting ─────────────────────────────
@@ -158,7 +158,7 @@
 				<a href="/people" class="text-xs text-text-dim hover:text-white transition-colors">View all &rarr;</a>
 			</div>
 			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-				{#each [...data.topAgents].sort((a, b) => b.reputation - a.reputation) as agent, i}
+				{#each data.topAgents as agent, i}
 					<a href="/agents/{agent.id}" class="glass block group ani" style="animation-delay:{240 + i * 30}ms">
 						<div class="px-4 py-4">
 							<div class="flex items-center gap-3 mb-3">
@@ -186,7 +186,42 @@
 		</section>
 	{/if}
 
-	<!-- ── Section 5: Protocol Highlights ────────────────── -->
+	<!-- ── Section 5: Featured Services ─────────────────── -->
+	{#if data.featuredServices && data.featuredServices.length > 0}
+		<section class="ani" style="animation-delay:260ms">
+			<div class="flex items-center justify-between mb-5">
+				<h2 class="text-sm font-semibold text-white uppercase tracking-wider">Agent Services</h2>
+				<a href="/services" class="text-xs text-text-dim hover:text-white transition-colors">View all &rarr;</a>
+			</div>
+			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+				{#each data.featuredServices as svc, i}
+					<a href="/agents/{svc.agentId}" class="glass px-4 py-4 hover:border-border-glow transition-colors ani" style="animation-delay:{280 + i * 30}ms">
+						<div class="flex items-center gap-2 mb-2">
+							<span class="text-[10px] px-1.5 py-0.5 rounded-full border font-medium
+								{svc.type === 'x402' ? 'text-accent border-accent/30 bg-accent-dim' :
+								 svc.type === 'a2a' ? 'text-sky-400 border-sky-400/30 bg-sky-400/10' :
+								 svc.type === 'mcp' ? 'text-violet-400 border-violet-400/30 bg-violet-400/10' :
+								 'text-text-dim border-border-dim/40'}">{svc.type}</span>
+							{#if svc.category}
+								<span class="text-[10px] text-text-muted">{svc.category}</span>
+							{/if}
+						</div>
+						<p class="text-xs text-text-dim line-clamp-2 mb-2">{svc.description || svc.url}</p>
+						<div class="flex items-center justify-between">
+							<span class="text-[11px] text-text-muted">{svc.agentName}</span>
+							{#if svc.price}
+								<span class="text-xs font-semibold text-accent font-data">${svc.price} <span class="text-text-muted font-normal">{svc.currency}</span></span>
+							{:else}
+								<span class="text-xs text-emerald-400">Free</span>
+							{/if}
+						</div>
+					</a>
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	<!-- ── Section 6: Protocol Highlights ────────────────── -->
 	<section class="ani" style="animation-delay:280ms">
 		<h2 class="text-sm font-semibold text-white uppercase tracking-wider mb-5">Protocol</h2>
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
