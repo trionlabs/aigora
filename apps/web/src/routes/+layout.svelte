@@ -4,14 +4,15 @@
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { wallet } from '$lib/wallet.svelte';
 	import { page } from '$app/state';
-	import { Compass, Briefcase, Users, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
+	import { Compass, Briefcase, UserCheck, Bot, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
 	let { children } = $props();
 
 	const navLinks = [
 		{ href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' },
 		{ href: '/tasks', label: 'Tasks', icon: Briefcase, match: (p: string) => p.startsWith('/tasks') },
 		{ href: '/services', label: 'Services', icon: Zap, match: (p: string) => p.startsWith('/services') },
-		{ href: '/people', label: 'People', icon: Users, match: (p: string) => p.startsWith('/people') || p.startsWith('/agents') || p.startsWith('/humans') },
+		{ href: '/humans', label: 'Humans', icon: UserCheck, match: (p: string) => p.startsWith('/humans') },
+		{ href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
 		{ href: '/dashboard', label: 'Dashboard', icon: LayoutGrid, match: (p: string) => p.startsWith('/dashboard') || p.startsWith('/payments') },
 	];
 </script>

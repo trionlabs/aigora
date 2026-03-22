@@ -60,7 +60,7 @@
     </div>
 
     <!-- Title + Description -->
-    <a href="/people/{service.agentId}" class="group/link">
+    <a href="/agents/{service.agentId}" class="group/link">
       {#if service.title}
         <p class="text-sm font-semibold text-white group-hover/link:text-accent transition-colors truncate">{service.title}</p>
       {/if}
@@ -104,7 +104,7 @@
     </div>
 
     <!-- Agent info -->
-    <a href="/people/{service.agentId}" class="flex items-center gap-2 pt-1 border-t border-border-dim/15 hover:opacity-80 transition-opacity">
+    <a href="/agents/{service.agentId}" class="flex items-center gap-2 pt-1 border-t border-border-dim/15 hover:opacity-80 transition-opacity">
       <span class="text-[10px] text-text-muted truncate">
         {service.agentName || `Agent #${service.agentId}`}
       </span>

@@ -6,7 +6,7 @@
   let verified = $derived(participant.selfVerified === true);
 </script>
 
-<a href="/people/{participant.id}" class="glass block group ani">
+<a href="{verified ? '/humans' : '/agents'}/{participant.id}" class="glass block group ani">
   <div class="px-5 py-4">
     <div class="flex items-center gap-3 mb-3">
       <span class="w-9 h-9 rounded-full flex items-center justify-center font-bold font-data text-sm shrink-0
