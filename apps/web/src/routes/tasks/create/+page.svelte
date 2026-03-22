@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { parseUnits, formatUnits } from 'viem';
+	import { beforeNavigate } from '$app/navigation';
 	import { wallet } from '$lib/wallet.svelte';
 	import {
 		TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS,
@@ -25,6 +26,33 @@
 	let enriching = $state(false);
 	let budgetSuggestion = $state<BudgetSuggestion | null>(null);
 	let specWarnings = $state<string[]>([]);
+
+	// ── Navigation guard ──
+	let hasUnsavedWork = $derived(phase === 'review' || phase === 'submitting');
+	let showLeaveModal = $state(false);
+	let pendingNavigation = $state<{ cancel: () => void; retry: () => void } | null>(null);
+
+	beforeNavigate(({ cancel, willUnload, to }) => {
+		if (!hasUnsavedWork) return;
+		if (willUnload) return; // browser handles beforeunload
+		cancel();
+		pendingNavigation = {
+			cancel: () => { showLeaveModal = false; pendingNavigation = null; },
+			retry: () => {
+				showLeaveModal = false;
+				phase = 'compose'; // clear unsaved state so guard doesn't re-trigger
+				if (to?.url) window.location.href = to.url.href;
+			},
+		};
+		showLeaveModal = true;
+	});
+
+	$effect(() => {
+		if (!hasUnsavedWork) return;
+		const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+		window.addEventListener('beforeunload', handler);
+		return () => window.removeEventListener('beforeunload', handler);
+	});
 
 	// ── Enrich (primary path) ──
 	async function handleEnrich() {
@@ -319,4 +347,52 @@
 		onEnrich={handleEnrich}
 		onConnect={() => { wallet.connect(); }}
 	/>
+{/if}
+
+<!-- Unsaved work modal -->
+{#if showLeaveModal && pendingNavigation}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="fixed inset-0 z-100 flex items-center justify-center p-4"
+		onkeydown={(e) => { if (e.key === 'Escape') pendingNavigation?.cancel(); }}
+	>
+		<!-- Backdrop -->
+		<div
+			class="absolute inset-0 bg-surface/80 backdrop-blur-sm"
+			onclick={() => pendingNavigation?.cancel()}
+			role="presentation"
+		></div>
+
+		<!-- Dialog -->
+		<div class="relative w-full max-w-sm" role="alertdialog" aria-labelledby="leave-title" aria-describedby="leave-desc">
+			<div class="glass p-6 rounded-xl" style="border-color: rgba(251,191,36,0.2); background: rgba(14,16,24,0.95);">
+				<!-- Warning icon -->
+				<div class="w-10 h-10 rounded-full bg-amber-400/10 border border-amber-400/20 flex items-center justify-center mb-4">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+						<path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+				</div>
+
+				<h3 id="leave-title" class="text-sm font-bold text-white mb-1">Unsaved task spec</h3>
+				<p id="leave-desc" class="text-text-dim text-xs leading-relaxed mb-5">
+					Your AI-generated spec hasn't been posted yet. Leaving now will discard all changes.
+				</p>
+
+				<div class="flex gap-2.5">
+					<button
+						onclick={() => pendingNavigation?.cancel()}
+						class="flex-1 px-4 py-2.5 rounded-lg bg-accent text-surface font-semibold text-xs hover:brightness-110 transition-all"
+					>
+						Stay & finish
+					</button>
+					<button
+						onclick={() => pendingNavigation?.retry()}
+						class="px-4 py-2.5 rounded-lg border border-border-dim/40 text-text-dim text-xs hover:text-rose-400 hover:border-rose-400/30 transition-colors"
+					>
+						Discard & leave
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
 {/if}
