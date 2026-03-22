@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { UIService } from '$lib/transforms';
+  import { categoryLabel } from '$lib/utils';
   let { service }: { service: UIService } = $props();
 
   function typeBadge(type: string): string {
@@ -23,13 +24,21 @@
 
   let priceDisplay = $derived(
     service.price && parseFloat(service.price) > 0
-      ? `$${service.price} ${service.currency || 'USDC'} / call`
+      ? `$${service.price}`
       : 'Free'
+  );
+
+  let pricingLabel = $derived(
+    service.pricingModel === 'upto' ? 'up to / call' : '/ call'
   );
 
   // Sanitize URL — only allow https: to prevent javascript: XSS
   let safeUrl = $derived(
     service.url?.startsWith('https://') ? service.url : null
+  );
+
+  let catLabel = $derived(
+    typeof service.category === 'number' ? categoryLabel[service.category] : null
   );
 </script>
 
@@ -40,23 +49,48 @@
       <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border {typeBadge(service.type)}">
         {typeLabel(service.type)}
       </span>
-      {#if service.category}
+      {#if catLabel}
         <span class="text-[10px] px-1.5 py-0.5 rounded-full border text-text-muted bg-surface-3 border-border-dim/40">
-          {service.category}
+          {catLabel}
         </span>
+      {/if}
+      {#if service.callCount > 0}
+        <span class="text-[10px] text-text-muted font-data ml-auto">{service.callCount} calls</span>
       {/if}
     </div>
 
-    <!-- Description -->
-    <a href="/agents/{service.agentId}" class="text-xs text-text-200 line-clamp-2 min-h-9 hover:text-white transition-colors">
-      {service.description || 'No description'}
+    <!-- Title + Description -->
+    <a href="/people/{service.agentId}" class="group/link">
+      {#if service.title}
+        <p class="text-sm font-semibold text-white group-hover/link:text-accent transition-colors truncate">{service.title}</p>
+      {/if}
+      <p class="text-xs text-text-dim line-clamp-2 min-h-9 {service.title ? 'mt-0.5' : ''}">
+        {service.description || 'No description'}
+      </p>
     </a>
+
+    <!-- Tags -->
+    {#if service.tags && service.tags.length > 0}
+      <div class="flex gap-1 flex-wrap">
+        {#each service.tags.slice(0, 4) as tag}
+          <span class="text-[9px] px-1.5 py-0.5 rounded border border-border-dim/30 text-text-muted">{tag}</span>
+        {/each}
+        {#if service.tags.length > 4}
+          <span class="text-[9px] text-text-muted">+{service.tags.length - 4}</span>
+        {/if}
+      </div>
+    {/if}
 
     <!-- Price + Try button -->
     <div class="flex items-center justify-between gap-2">
-      <span class="text-sm font-bold font-data {service.price && parseFloat(service.price) > 0 ? 'text-accent' : 'text-text-muted'}">
-        {priceDisplay}
-      </span>
+      <div class="flex items-baseline gap-1">
+        <span class="text-sm font-bold font-data {service.price && parseFloat(service.price) > 0 ? 'text-accent' : 'text-text-muted'}">
+          {priceDisplay}
+        </span>
+        {#if service.price && parseFloat(service.price) > 0}
+          <span class="text-[10px] text-text-muted">{pricingLabel}</span>
+        {/if}
+      </div>
       {#if service.type === 'x402' && safeUrl}
         <a
           href={safeUrl}
@@ -70,7 +104,7 @@
     </div>
 
     <!-- Agent info -->
-    <a href="/agents/{service.agentId}" class="flex items-center gap-2 pt-1 border-t border-border-dim/15 hover:opacity-80 transition-opacity">
+    <a href="/people/{service.agentId}" class="flex items-center gap-2 pt-1 border-t border-border-dim/15 hover:opacity-80 transition-opacity">
       <span class="text-[10px] text-text-muted truncate">
         {service.agentName || `Agent #${service.agentId}`}
       </span>

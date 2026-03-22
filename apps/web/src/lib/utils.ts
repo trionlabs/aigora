@@ -137,11 +137,19 @@ export function budgetRange(bids: any[]): string {
   return `$${min.toFixed(0)}–$${max.toFixed(0)}`;
 }
 
-export function timeAgo(ts: bigint | number): string {
-  const seconds = Math.floor(Date.now() / 1000) - Number(ts);
+export function timeAgo(ts: bigint | number | string): string {
+  const nowMs = Date.now();
+  let tsMs: number;
+  if (typeof ts === 'string') {
+    tsMs = new Date(ts).getTime();
+  } else {
+    const n = Number(ts);
+    tsMs = n < 1e12 ? n * 1000 : n;
+  }
+  const seconds = Math.floor((nowMs - tsMs) / 1000);
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
   if (seconds < 2592000) return `${Math.floor(seconds / 86400)}d ago`;
-  return new Date(Number(ts) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return new Date(tsMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

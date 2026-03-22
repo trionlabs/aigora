@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '../app.css';
 	import WalletButton from '$lib/components/WalletButton.svelte';
+	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import { wallet } from '$lib/wallet.svelte';
 	import { page } from '$app/state';
 	import { Compass, Briefcase, Users, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
 	let { children } = $props();
@@ -80,8 +82,13 @@
 			<a href="/" class="md:hidden text-base font-bold text-white tracking-tight hover:opacity-80 transition-opacity">Aigora</a>
 			<!-- Desktop: empty left (pages render their own breadcrumbs) -->
 			<div class="hidden md:block"></div>
-			<!-- Right: wallet -->
-			<WalletButton />
+			<!-- Right: notifications + wallet -->
+			<div class="flex items-center gap-1">
+				{#if wallet.isConnected && wallet.address}
+					<NotificationBell wallet={wallet.address} />
+				{/if}
+				<WalletButton />
+			</div>
 		</header>
 
 		<!-- Main content -->
