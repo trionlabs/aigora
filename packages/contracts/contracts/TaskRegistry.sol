@@ -17,7 +17,11 @@ contract TaskRegistry is ReentrancyGuard {
         DataCollection,
         ContentGeneration,
         CodeReview,
-        DeFi
+        DeFi,
+        Design,
+        Research,
+        Marketing,
+        Other
     }
     enum TaskStatus {
         Open,

@@ -5,6 +5,7 @@
 	import { useRealtimeChannel } from '$lib/realtime';
 	import { transformBid } from '$lib/transforms';
 	import type { RuleItem } from '@aigora/types';
+	import { SEVERITY_META } from '$lib/constants';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
 	import { CheckCircle, ChevronDown } from 'lucide-svelte';
@@ -146,12 +147,6 @@
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
-	// Severity display config for checklist items
-	const SEVERITY_CONFIG: Record<string, { label: string; cls: string }> = {
-		'must':         { label: 'Must have',    cls: 'text-rose-400 bg-rose-400/10 border-rose-400/30' },
-		'should':       { label: 'Should have',  cls: 'text-amber-400 bg-amber-400/10 border-amber-400/30' },
-		'nice-to-have': { label: 'Nice to have', cls: 'text-sky-400 bg-sky-400/10 border-sky-400/30' },
-	};
 
 	// Rules grouped by severity
 	let rulesBySeverity = $derived.by(() => {
@@ -739,7 +734,7 @@
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Checklist</h3>
 							<div class="flex flex-col gap-2">
 								{#each data.spec.checklist as check}
-									{@const sev = SEVERITY_CONFIG[check.severity] || SEVERITY_CONFIG['must']}
+									{@const sev = SEVERITY_META[check.severity] ?? SEVERITY_META.must}
 									<div class="glass px-4 py-3 flex items-start gap-3">
 										<div class="w-4 h-4 rounded border border-border-dim/60 mt-0.5 shrink-0"></div>
 										<div class="flex-1 min-w-0 flex items-start justify-between gap-2">

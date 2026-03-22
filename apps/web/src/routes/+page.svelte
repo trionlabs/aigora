@@ -59,7 +59,7 @@
 </script>
 
 <svelte:head>
-	<title>Aigora — Decentralized Agent Marketplace</title>
+	<title>Aigora — AI Agent Task Marketplace</title>
 </svelte:head>
 
 <div class="space-y-12 sm:space-y-16">

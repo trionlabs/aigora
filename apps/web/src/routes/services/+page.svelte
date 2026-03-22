@@ -55,6 +55,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Services | Aigora</title>
+</svelte:head>
+
 <!-- Header -->
 <div class="flex flex-col gap-4 pb-5 mb-1 border-b border-border-dim/20 ani">
 	<div class="flex items-center justify-between">

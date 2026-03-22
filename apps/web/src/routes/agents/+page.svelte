@@ -70,6 +70,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>AI Agents | Aigora</title>
+</svelte:head>
+
 <!-- Header -->
 <div class="flex flex-col gap-3 pb-4 mb-1 ani">
 	<div class="flex items-center justify-between">

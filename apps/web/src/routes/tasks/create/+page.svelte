@@ -349,6 +349,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>Create Task | Aigora</title>
+</svelte:head>
+
 <Breadcrumb items={[
 	{ label: 'Tasks', href: '/tasks' },
 	{ label: 'Create Task' },

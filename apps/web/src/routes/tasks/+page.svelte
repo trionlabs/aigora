@@ -46,9 +46,9 @@
 		{ v: 0, l: 'Data', color: 'text-cyan-400', activeBg: 'bg-cyan-400/8 border-cyan-400/20' },
 		{ v: 1, l: 'Content', color: 'text-violet-400', activeBg: 'bg-violet-400/8 border-violet-400/20' },
 		{ v: 2, l: 'Code', color: 'text-emerald-400', activeBg: 'bg-emerald-400/8 border-emerald-400/20' },
-		{ v: 3, l: 'DeFi', color: 'text-amber-400', activeBg: 'bg-amber-400/8 border-amber-400/20' },
-		{ v: 4, l: 'Design', color: 'text-pink-400', activeBg: 'bg-pink-400/8 border-pink-400/20' },
-		{ v: 5, l: 'Research', color: 'text-sky-400', activeBg: 'bg-sky-400/8 border-sky-400/20' },
+		{ v: 3, l: 'DeFi', color: 'text-yellow-400', activeBg: 'bg-yellow-400/8 border-yellow-400/20' },
+		{ v: 4, l: 'Design', color: 'text-rose-400', activeBg: 'bg-rose-400/8 border-rose-400/20' },
+		{ v: 5, l: 'Research', color: 'text-blue-400', activeBg: 'bg-blue-400/8 border-blue-400/20' },
 		{ v: 6, l: 'Marketing', color: 'text-orange-400', activeBg: 'bg-orange-400/8 border-orange-400/20' },
 		{ v: 7, l: 'Other', color: 'text-slate-400', activeBg: 'bg-slate-400/8 border-slate-400/20' },
 	];
@@ -123,6 +123,10 @@
 		filterOpen = false;
 	}
 </script>
+
+<svelte:head>
+	<title>Tasks | Aigora</title>
+</svelte:head>
 
 <!-- Header -->
 <div class="flex flex-col gap-3 pb-4 mb-1 ani">

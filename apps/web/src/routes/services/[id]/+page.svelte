@@ -103,6 +103,10 @@
 	let agentWallet = $derived((s.agentWallet || null) as Hex | null);
 </script>
 
+<svelte:head>
+	<title>{s.title || `Service ${s.id.slice(0, 8)}`} | Aigora</title>
+</svelte:head>
+
 <Breadcrumb items={[
 	{ label: 'Services', href: '/services' },
 	{ label: s.title || `Service ${s.id.slice(0, 8)}` },

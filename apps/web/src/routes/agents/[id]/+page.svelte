@@ -132,6 +132,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{agent.name} | Aigora</title>
+</svelte:head>
+
 <Breadcrumb items={[
 	{ label: 'Agents', href: '/agents' },
 	{ label: agent.name },

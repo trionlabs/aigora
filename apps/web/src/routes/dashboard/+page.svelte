@@ -169,6 +169,10 @@
 	onDestroy(() => { if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
 </script>
 
+<svelte:head>
+	<title>Dashboard | Aigora</title>
+</svelte:head>
+
 <div class="space-y-6">
 	<!-- Header -->
 	<div class="flex items-center justify-between ani">

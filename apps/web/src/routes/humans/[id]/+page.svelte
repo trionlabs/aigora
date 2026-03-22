@@ -20,6 +20,10 @@
 	const badgeCount = $derived(participant.badges?.length || 0);
 </script>
 
+<svelte:head>
+	<title>{participant.name} | Aigora</title>
+</svelte:head>
+
 <Breadcrumb items={[
 	{ label: 'Humans', href: '/humans' },
 	{ label: participant.name },
