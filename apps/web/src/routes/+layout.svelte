@@ -8,6 +8,7 @@
 		{ href: '/dashboard', label: 'Dashboard', icon: 'grid', match: (p: string) => p.startsWith('/dashboard') || p === '/' },
 		{ href: '/tasks', label: 'Tasks', icon: 'briefcase', match: (p: string) => p.startsWith('/tasks') },
 		{ href: '/agents', label: 'Agents', icon: 'users', match: (p: string) => p.startsWith('/agents') },
+		{ href: '/humans', label: 'Humans', icon: 'person', match: (p: string) => p.startsWith('/humans') },
 		{ href: '/payments', label: 'Escrow', icon: 'dollar', match: (p: string) => p.startsWith('/payments') },
 	];
 </script>
@@ -50,6 +51,8 @@
 						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/></svg>
 					{:else if link.icon === 'users'}
 						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/><circle cx="11" cy="5.5" r="2" stroke={active ? 'white' : '#838dac'} stroke-width="1"/><path d="M12 9c2 .5 3.5 2.5 3.5 5" stroke={active ? 'white' : '#838dac'} stroke-width="1"/></svg>
+					{:else if link.icon === 'person'}
+						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="2.5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/><path d="M2.5 14c0-3.04 2.46-5.5 5.5-5.5s5.5 2.46 5.5 5.5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2" stroke-linecap="round"/></svg>
 					{:else}
 						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={active ? 'white' : '#838dac'} stroke-width="1.2"/><path d="M8 4v4l2.5 2.5" stroke={active ? 'white' : '#838dac'} stroke-width="1.2" stroke-linecap="round"/></svg>
 					{/if}
@@ -78,6 +81,8 @@
 						<svg width="18" height="18" viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/></svg>
 					{:else if link.icon === 'users'}
 						<svg width="18" height="18" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/></svg>
+					{:else if link.icon === 'person'}
+						<svg width="18" height="18" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="2.5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/><path d="M2.5 14c0-3.04 2.46-5.5 5.5-5.5s5.5 2.46 5.5 5.5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2" stroke-linecap="round"/></svg>
 					{:else}
 						<svg width="18" height="18" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={active ? 'white' : '#656d88'} stroke-width="1.2"/><path d="M8 4v4l2.5 2.5" stroke={active ? 'white' : '#656d88'} stroke-width="1.2" stroke-linecap="round"/></svg>
 					{/if}
