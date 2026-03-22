@@ -76,8 +76,13 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress,
   });
 
   if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.error(`[enrich] OpenRouter ${res.status}: ${errBody.slice(0, 200)}`);
     const status = res.status === 429 ? 429 : 502;
-    return new Response("AI service temporarily unavailable", { status });
+    const msg = res.status === 429
+      ? 'AI rate limit — try again in a moment'
+      : `AI service error (${res.status})`;
+    return json({ ok: false, error: msg }, { status });
   }
 
   const data = await res.json();
@@ -90,7 +95,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress,
   const result = parseSpecResponse(content);
 
   if (!result.ok) {
-    return json({ ok: false, error: result.error, rawResponse: result.rawResponse }, { status: 422 });
+    console.error(`[enrich] Spec parse failed: ${result.error}`);
+    return json({ ok: false, error: 'AI generated an invalid spec — try again with more detail' }, { status: 422 });
   }
 
   return json({
