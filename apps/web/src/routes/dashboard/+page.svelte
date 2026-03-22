@@ -25,6 +25,8 @@
 	let actions = $state<PendingActionType[]>([]);
 	let rep = $state({ quality: 0, timeliness: 0, accuracy: 0, overall: 0 });
 	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let escrowError = $state<string | null>(null);
 	let filter = $state('all');
 
 	const ACTIVE_STATUSES = [TaskStatus.Open, TaskStatus.InProgress, TaskStatus.UnderReview, TaskStatus.Revision];
@@ -106,6 +108,8 @@
 
 	async function loadData() {
 		loading = true;
+		error = null;
+		escrowError = null;
 		try {
 			const me = wallet.address!;
 
@@ -125,8 +129,13 @@
 			myBids = bidsData;
 
 			// Escrows depend on posted task IDs — fetch after
-			const taskIds = posted.map((t) => t.id);
-			escrows = await fetchEscrowsForTasks(taskIds);
+			try {
+				const taskIds = posted.map((t) => t.id);
+				escrows = await fetchEscrowsForTasks(taskIds);
+			} catch (escrowErr) {
+				console.error('Escrow fetch error:', escrowErr);
+				escrowError = 'Failed to load escrow data. Financial stats may be incomplete.';
+			}
 
 			const now = Math.floor(Date.now() / 1000);
 			actions = [
@@ -135,6 +144,7 @@
 			];
 		} catch (e) {
 			console.error('Dashboard load error:', e);
+			error = e instanceof Error ? e.message : 'Failed to load dashboard data.';
 		} finally {
 			loading = false;
 		}
@@ -147,14 +157,16 @@
 		if (reloadTimer) clearTimeout(reloadTimer);
 		reloadTimer = setTimeout(() => { if (!loading) loadData(); }, 2000);
 	}
-	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
+	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
 		'dashboard',
 		(ch) => ch
 			.on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, debouncedReload)
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids' }, debouncedReload)
 	);
-	onMount(mountRealtime);
-	onDestroy(() => { if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
+	let realtimeStatus = $state(getStatus());
+	let statusTimer: ReturnType<typeof setInterval>;
+	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onDestroy(() => { clearInterval(statusTimer); if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
 </script>
 
 <div class="space-y-6">
@@ -174,6 +186,13 @@
 			>
 		</div>
 	</div>
+
+	{#if realtimeStatus === 'disconnected'}
+		<div class="flex items-center gap-2 px-3 py-2 rounded text-xs text-amber-400 bg-amber-400/10 border border-amber-400/20">
+			<span class="w-1.5 h-1.5 rounded-full bg-amber-400/60"></span>
+			Live updates paused
+		</div>
+	{/if}
 
 	{#if !wallet.isConnected}
 		<!-- Wallet not connected -->
@@ -205,7 +224,39 @@
 		</div>
 	{:else if loading}
 		<div class="text-text-dim text-sm animate-pulse">Loading dashboard...</div>
+	{:else if error}
+		<div class="glass border border-rose-400/30 px-6 py-5 ani">
+			<div class="flex items-start gap-3">
+				<div class="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_theme(colors.rose.400)] mt-1.5 shrink-0"></div>
+				<div class="flex-1 min-w-0">
+					<p class="text-rose-400 text-sm font-semibold mb-1">Failed to load dashboard</p>
+					<p class="text-text-dim text-xs">{error}</p>
+				</div>
+				<button
+					onclick={loadData}
+					class="px-3 py-1.5 rounded text-xs font-semibold border border-rose-400/40 text-rose-400 hover:bg-rose-400/10 transition-colors shrink-0"
+				>
+					Retry
+				</button>
+			</div>
+		</div>
 	{:else}
+		<!-- Escrow sub-error banner (non-blocking — rest of dashboard still shows) -->
+		{#if escrowError}
+			<div class="glass border border-rose-400/30 px-5 py-3 ani">
+				<div class="flex items-center gap-3">
+					<div class="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_theme(colors.rose.400)] shrink-0"></div>
+					<p class="text-rose-400 text-xs flex-1">{escrowError}</p>
+					<button
+						onclick={() => { escrowError = null; }}
+						class="text-text-dim hover:text-white text-xs transition-colors shrink-0"
+					>
+						Dismiss
+					</button>
+				</div>
+			</div>
+		{/if}
+
 		<!-- Section 1: Pending Actions -->
 		{#if actions.length > 0}
 			<div class="ani" style="animation-delay:50ms">

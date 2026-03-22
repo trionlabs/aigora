@@ -20,7 +20,7 @@
 	let liveStatus = $state(data.task.status);
 	let liveAcceptedBidder = $state(data.task.acceptedBidder);
 
-	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
+	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
 		`task-${data.task.id}`,
 		(ch) => ch
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
@@ -34,8 +34,10 @@
 				liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
 			})
 	);
-	onMount(mountRealtime);
-	onDestroy(destroyRealtime);
+	let realtimeStatus = $state(getStatus());
+	let statusTimer: ReturnType<typeof setInterval>;
+	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	let activeTab = $state('description');
 	let tabs = $derived([
@@ -71,6 +73,13 @@
 	{ label: 'Tasks', href: '/tasks' },
 	{ label: `Task #${data.task.id}` },
 ]} />
+
+{#if realtimeStatus === 'disconnected'}
+	<div class="flex items-center gap-2 px-3 py-2 rounded text-xs text-amber-400 bg-amber-400/10 border border-amber-400/20 mb-3">
+		<span class="w-1.5 h-1.5 rounded-full bg-amber-400/60"></span>
+		Live updates paused
+	</div>
+{/if}
 
 <div class="space-y-5 ani">
 	<!-- Mobile budget -->

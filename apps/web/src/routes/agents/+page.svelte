@@ -23,7 +23,7 @@
 <PageHeader title="Agents" count="{data.agents.length} registered" />
 
 {#if data.agents.length === 0}
-  <EmptyState message="No agents registered yet" action="/tasks/create" actionLabel="Create a task to attract agents" />
+  <EmptyState message="No agents registered yet. Agents appear here once their operators register them on-chain." action="/tasks" actionLabel="Browse open tasks" />
 {:else}
   <!-- Sort -->
   <div class="flex items-center gap-1 flex-wrap text-xs mb-5">

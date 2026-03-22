@@ -24,6 +24,8 @@
 	let submitState = $state({ step: '', error: null as string | null, txHash: null as string | null });
 
 	let enriching = $state(false);
+	let enrichAbort = $state<AbortController | null>(null);
+	let chatAbort = $state<AbortController | null>(null);
 	let budgetSuggestion = $state<BudgetSuggestion | null>(null);
 	let specWarnings = $state<string[]>([]);
 
@@ -60,11 +62,15 @@
 		if (draft.description.length < 10 || enriching) return;
 		enriching = true;
 		submitState.error = null;
+		const abort = new AbortController();
+		enrichAbort = abort;
+		const timeout = setTimeout(() => abort.abort(), 30_000);
 		try {
 			const res = await fetch('/api/ai/enrich', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ description: draft.description }),
+				signal: abort.signal,
 			});
 			const data = await res.json();
 			if (!data.ok) {
@@ -77,10 +83,22 @@
 			else specWarnings = [];
 			phase = 'review';
 		} catch (e: any) {
-			submitState.error = e.message || 'Failed to enrich';
+			if (e.name === 'AbortError') {
+				submitState.error = abort.signal.reason === 'user-cancelled'
+					? 'Generation cancelled'
+					: 'AI request timed out — try again or simplify your description';
+			} else {
+				submitState.error = e.message || 'Failed to enrich';
+			}
 		} finally {
+			clearTimeout(timeout);
+			enrichAbort = null;
 			enriching = false;
 		}
+	}
+
+	function cancelEnrich() {
+		enrichAbort?.abort('user-cancelled');
 	}
 
 	// ── Chat (secondary path) ──
@@ -90,6 +108,9 @@
 		const msg: ChatMessage = { id: crypto.randomUUID(), role: 'user', content: text, timestamp: new Date().toISOString() };
 		messages = [...messages, msg];
 		streaming = true;
+		const abort = new AbortController();
+		chatAbort = abort;
+		const timeout = setTimeout(() => abort.abort(), 60_000);
 		try {
 			const res = await fetch('/api/ai/chat', {
 				method: 'POST',
@@ -98,6 +119,7 @@
 					messages: messages.map(m => ({ role: m.role, content: m.content })),
 					draft: phase === 'review' ? draft : undefined,
 				}),
+				signal: abort.signal,
 			});
 			if (!res.ok) throw new Error('AI chat failed');
 			const reader = res.body!.getReader();
@@ -134,8 +156,13 @@
 				} catch { /* invalid JSON, user can still chat */ }
 			}
 		} catch (e: any) {
-			messages = [...messages, { id: crypto.randomUUID(), role: 'assistant', content: `Error: ${e.message}`, timestamp: new Date().toISOString() }];
+			const errMsg = e.name === 'AbortError'
+				? 'Chat request timed out. Please try again.'
+				: `Error: ${e.message}`;
+			messages = [...messages, { id: crypto.randomUUID(), role: 'assistant', content: errMsg, timestamp: new Date().toISOString() }];
 		} finally {
+			clearTimeout(timeout);
+			chatAbort = null;
 			streaming = false;
 		}
 	}
@@ -267,11 +294,15 @@
 	}
 
 	function resetAll() {
+		enrichAbort?.abort('user-cancelled');
+		chatAbort?.abort();
 		draft = defaultDraft();
 		messages = [];
 		streaming = false;
 		submitState = { step: '', error: null, txHash: null };
 		enriching = false;
+		enrichAbort = null;
+		chatAbort = null;
 		budgetSuggestion = null;
 		specWarnings = [];
 		phase = 'compose';
@@ -354,6 +385,7 @@
 		{enriching}
 		walletConnected={wallet.isConnected}
 		onEnrich={handleEnrich}
+		onCancel={cancelEnrich}
 		onConnect={() => { wallet.connect(); }}
 	/>
 {/if}

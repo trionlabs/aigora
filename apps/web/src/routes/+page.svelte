@@ -31,14 +31,16 @@
 		DisputeInitiated: 'Dispute',
 	};
 
-	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
+	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
 		'home-activity',
 		(ch) => ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed' }, (payload: any) => {
 			activityItems = [payload.new, ...activityItems].slice(0, 15);
 		})
 	);
-	onMount(() => { mountRealtime(); isLive = true; });
-	onDestroy(destroyRealtime);
+	let realtimeStatus = $state(getStatus());
+	let statusTimer: ReturnType<typeof setInterval>;
+	onMount(() => { mountRealtime(); isLive = true; statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	// ── Stat formatting ─────────────────────────────
 	function fmtVolume(v: string | number | undefined): string {
@@ -94,7 +96,9 @@
 	<section class="ani" style="animation-delay:100ms">
 		<div class="flex items-center gap-2 mb-5">
 			<h2 class="text-sm font-semibold text-white uppercase tracking-wider">Recent Activity</h2>
-			{#if isLive}
+			{#if realtimeStatus === 'disconnected'}
+				<span class="text-[11px] text-amber-400 bg-amber-400/10 border border-amber-400/20 px-2 py-0.5 rounded-full">paused</span>
+			{:else if isLive}
 				<span class="w-1.5 h-1.5 rounded-full bg-accent dot-live"></span>
 			{/if}
 		</div>

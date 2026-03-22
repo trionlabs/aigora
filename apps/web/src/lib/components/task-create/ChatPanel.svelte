@@ -23,7 +23,9 @@
 
 	let input = $state('');
 	let scrollRef: HTMLDivElement | undefined = $state();
-	let atLimit = $derived(messages.filter(m => m.role === 'user').length >= MAX_WIZARD_MESSAGES);
+	let userMsgCount = $derived(messages.filter(m => m.role === 'user').length);
+	let atLimit = $derived(userMsgCount >= MAX_WIZARD_MESSAGES);
+	let remainingMessages = $derived(MAX_WIZARD_MESSAGES - userMsgCount);
 
 	$effect(() => {
 		// scroll to bottom whenever messages change
@@ -79,27 +81,28 @@
 	</div>
 
 	<!-- Input -->
-	<div class="border-t border-border-dim/30 p-3 flex gap-2">
-		<textarea
-			bind:value={input}
-			onkeydown={handleKeydown}
-			placeholder={walletConnected ? placeholder : 'Connect wallet to chat...'}
-			rows={1}
-			disabled={inputDisabled}
-			class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-3 py-2 text-xs text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors resize-none disabled:opacity-50"
-		></textarea>
-		<button
-			onclick={send}
-			disabled={!input.trim() || inputDisabled}
-			class="px-3 py-2 rounded bg-accent text-surface text-xs font-semibold hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-		>
-			Send
-		</button>
-	</div>
-
-	{#if atLimit}
-		<div class="px-3 pb-2 text-[10px] text-text-muted text-center">
-			Message limit reached ({MAX_WIZARD_MESSAGES} messages)
+	<div class="border-t border-border-dim/30 p-3 flex flex-col gap-1.5">
+		<div class="flex gap-2">
+			<textarea
+				bind:value={input}
+				onkeydown={handleKeydown}
+				placeholder={!walletConnected ? 'Connect wallet to chat...' : atLimit ? 'Message limit reached' : placeholder}
+				rows={1}
+				disabled={inputDisabled}
+				class="flex-1 bg-surface-2 border rounded px-3 py-2 text-xs text-text focus:outline-none transition-colors resize-none disabled:opacity-50 {atLimit ? 'border-amber-400/30 placeholder:text-amber-400/60' : 'border-border-dim/40 placeholder:text-text-muted/50 focus:border-accent/40'}"
+			></textarea>
+			<button
+				onclick={send}
+				disabled={!input.trim() || inputDisabled}
+				class="px-3 py-2 rounded bg-accent text-surface text-xs font-semibold hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+			>
+				Send
+			</button>
 		</div>
-	{/if}
+		{#if walletConnected && messages.length > 0}
+			<div class="text-[10px] font-data text-right {atLimit ? 'text-amber-400/70' : 'text-text-muted/60'}">
+				{userMsgCount}/{MAX_WIZARD_MESSAGES} messages
+			</div>
+		{/if}
+	</div>
 </div>

@@ -8,12 +8,14 @@
 		enriching,
 		walletConnected = false,
 		onEnrich,
+		onCancel,
 		onConnect,
 	}: {
 		description: string;
 		enriching: boolean;
 		walletConnected: boolean;
 		onEnrich: () => void;
+		onCancel?: () => void;
 		onConnect: () => void;
 	} = $props();
 
@@ -81,6 +83,12 @@
 					Generate Spec
 				{/if}
 			</button>
+			{#if enriching && onCancel}
+				<button onclick={onCancel}
+					class="px-4 py-2.5 rounded border border-border-dim/40 text-text-dim text-sm hover:text-rose-400 hover:border-rose-400/30 transition-colors">
+					Cancel
+				</button>
+			{/if}
 		{/if}
 	</div>
 </div>
