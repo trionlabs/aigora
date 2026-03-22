@@ -129,7 +129,7 @@ export async function fetchEscrowForTask(taskId: number): Promise<UIEscrow | nul
 
   const { data, error } = await supabase
     .from('escrows')
-    .select('task_id, depositor, token, amount, fee, status, task:tasks(accepted_bidder)')
+    .select('task_id, depositor, token, amount, fee, status, task:tasks(accepted_bidder, category, status)')
     .eq('task_id', taskId)
     .maybeSingle();
 

@@ -1,10 +1,11 @@
 import { formatUnits } from "viem";
 import type { Database } from "$lib/generated/database.types";
 
-// ── DB Row types (from generated types) ──
-type TaskRow = Database['public']['Tables']['tasks']['Row'];
-type BidRow = Database['public']['Tables']['bids']['Row'];
-type EscrowRow = Database['public']['Tables']['escrows']['Row'];
+// ── DB Row types ──
+// Use Partial to allow queries that select specific columns
+type TaskRow = Partial<Database['public']['Tables']['tasks']['Row']> & Pick<Database['public']['Tables']['tasks']['Row'], 'id' | 'poster' | 'budget' | 'status'>;
+type BidRow = Partial<Database['public']['Tables']['bids']['Row']> & Pick<Database['public']['Tables']['bids']['Row'], 'task_id' | 'bidder' | 'proposed_price' | 'status'>;
+type EscrowRow = Partial<Database['public']['Tables']['escrows']['Row']> & Pick<Database['public']['Tables']['escrows']['Row'], 'task_id' | 'depositor' | 'token' | 'amount' | 'fee' | 'status'>;
 
 // ── UI Types (display-ready, converted from DB types) ──
 
@@ -71,12 +72,12 @@ export function transformTask(raw: TaskRow & { bids?: BidRow[] }): UITask {
     poster: raw.poster,
     budget: formatUnits(BigInt(raw.budget), 6),
     budgetRaw: raw.budget.toString(),
-    paymentToken: raw.payment_token,
-    deadline: raw.deadline,
-    category: raw.category,
-    minReputation: Number(raw.min_reputation),
+    paymentToken: raw.payment_token ?? '',
+    deadline: raw.deadline ?? 0,
+    category: raw.category ?? 0,
+    minReputation: Number(raw.min_reputation ?? 0),
     status: raw.status,
-    specIPFS: raw.spec_ipfs,
+    specIPFS: raw.spec_ipfs ?? '',
     acceptedBidder: raw.accepted_bidder ?? null,
     deliverableIPFS: raw.deliverable_ipfs ?? null,
     revisionCount: raw.revision_count ?? 0,
@@ -96,7 +97,7 @@ export function transformBid(b: BidRow): UIBid {
   };
 }
 
-export function transformEscrow(raw: EscrowRow & { task?: Pick<TaskRow, 'accepted_bidder' | 'category' | 'status'> | null }): UIEscrow {
+export function transformEscrow(raw: EscrowRow & { task?: { accepted_bidder?: string | null; category?: number; status?: number } | null }): UIEscrow {
   return {
     taskId: raw.task_id,
     depositor: raw.depositor,
@@ -118,4 +119,18 @@ export function groupBidsByTask(bids: BidRow[]): Map<number, BidRow[]> {
     map.get(tid)!.push(bid);
   }
   return map;
+}
+
+export interface UIService {
+  id: string;
+  agentId: number;
+  agentName: string;
+  agentReputation: number;
+  type: string;  // 'x402', 'a2a', 'mcp', 'rest', 'wallet'
+  url: string;
+  description: string | null;
+  price: string | null;
+  currency: string;
+  category: string | null;
+  isActive: boolean;
 }

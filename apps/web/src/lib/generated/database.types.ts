@@ -1,4 +1,3 @@
-Connecting to db 5432
 export type Json =
   | string
   | number
@@ -70,6 +69,56 @@ export type Database = {
           type?: string
         }
         Relationships: []
+      }
+      agent_services: {
+        Row: {
+          agent_id: number
+          category: string | null
+          created_at: string | null
+          currency: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          price: string | null
+          type: string
+          updated_at: string | null
+          url: string
+        }
+        Insert: {
+          agent_id: number
+          category?: string | null
+          created_at?: string | null
+          currency?: string | null
+          description?: string | null
+          id: string
+          is_active?: boolean | null
+          price?: string | null
+          type: string
+          updated_at?: string | null
+          url: string
+        }
+        Update: {
+          agent_id?: number
+          category?: string | null
+          created_at?: string | null
+          currency?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          price?: string | null
+          type?: string
+          updated_at?: string | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_services_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       agents: {
         Row: {
@@ -435,6 +484,10 @@ export type Database = {
     Functions: {
       get_dashboard: { Args: { wallet_addr: string }; Returns: Json }
       get_stats: { Args: never; Returns: Json }
+      increment_feedback_count: {
+        Args: { p_agent_id: number }
+        Returns: undefined
+      }
       release_indexer_lock: { Args: never; Returns: undefined }
       try_acquire_indexer_lock: { Args: never; Returns: boolean }
     }

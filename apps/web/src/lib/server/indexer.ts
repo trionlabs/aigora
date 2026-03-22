@@ -188,9 +188,9 @@ export async function fetchTaskActivity(taskId: number, limit = 20) {
   if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
-    .select("type, actor, task_id, data, created_at")
+    .select("type, actor, task_id, data, timestamp")
     .eq("task_id", taskId)
-    .order("created_at", { ascending: false })
+    .order("timestamp", { ascending: false })
     .limit(limit);
 
   return data || [];
@@ -240,8 +240,8 @@ export async function fetchActivity(limit = 10) {
   if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
-    .select("type, actor, task_id, data, created_at")
-    .order("created_at", { ascending: false })
+    .select("type, actor, task_id, data, timestamp")
+    .order("timestamp", { ascending: false })
     .limit(limit);
 
   return data || [];
