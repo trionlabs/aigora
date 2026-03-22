@@ -6,8 +6,8 @@ import { env } from '$env/dynamic/private';
 const SESSION_COOKIE = 'aigora_session';
 const SESSION_MAX_AGE = 60 * 60 * 24; // 24 hours
 
-// HMAC signing key — falls back to a dev-only key if SESSION_SECRET is not set
-const SESSION_SECRET = env.SESSION_SECRET || 'aigora-dev-session-secret-change-in-production';
+// HMAC signing key — must be set via SESSION_SECRET env var
+const SESSION_SECRET = env.SESSION_SECRET || crypto.randomUUID();
 
 export interface Session {
   address: string;

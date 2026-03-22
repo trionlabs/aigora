@@ -16,7 +16,8 @@ async function initX402() {
   if (!secretKey) return null;
 
   const serverWallet = env.X402_SERVER_WALLET as `0x${string}`;
-  if (!serverWallet) return null;
+  const receiver = env.X402_RECEIVER as `0x${string}`;
+  if (!serverWallet || !receiver) return null;
 
   // Use defineChain for Celo Sepolia (more reliable than named export)
   const network = env.CELO_MAINNET === 'true'
@@ -26,7 +27,7 @@ async function initX402() {
   const client = createThirdwebClient({ secretKey });
   const fac = facilitator({ client, serverWalletAddress: serverWallet });
 
-  return { settlePayment, facilitator: fac, network, payTo: serverWallet };
+  return { settlePayment, facilitator: fac, network, payTo: receiver };
 }
 
 async function getX402() {
