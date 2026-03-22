@@ -37,18 +37,21 @@
 	let fee = $derived(budgetNum > 0 ? (budgetNum * 0.025).toFixed(4) : '0');
 	let workerReceives = $derived(budgetNum > 0 ? (budgetNum * 0.975).toFixed(4) : '0');
 
-	let canSubmit = $derived.by(() => {
-		if (!draft.title || draft.title.length < 3) return false;
-		if (!draft.description || draft.description.length < 10) return false;
-		if (draft.deliverables.length === 0) return false;
-		if (!draft.budget || !budgetValid || budgetNum < MIN_BUDGET_USDC || budgetNum > MAX_BUDGET_USDC) return false;
-		if (!draft.deadline) return false;
+	let submitBlocker = $derived.by(() => {
+		if (!draft.title || draft.title.length < 3) return 'Title is too short';
+		if (!draft.description || draft.description.length < 10) return 'Description is too short';
+		if (draft.deliverables.length === 0) return 'Add at least one deliverable';
+		if (!draft.budget || !budgetValid) return 'Enter a valid budget';
+		if (budgetNum < MIN_BUDGET_USDC) return `Min budget: ${MIN_BUDGET_USDC} USDC`;
+		if (budgetNum > MAX_BUDGET_USDC) return `Max budget: ${MAX_BUDGET_USDC} USDC`;
+		if (!draft.deadline) return 'Set a deadline';
 		if (draft.checklist.length > 0) {
 			const w = draft.checklist.reduce((s: number, i: ChecklistItem) => s + i.weight, 0);
-			if (w < 0.9 || w > 1.1) return false;
+			if (w < 0.9 || w > 1.1) return 'Checklist weights must sum to ~1.0';
 		}
-		return true;
+		return null;
 	});
+	let canSubmit = $derived(!submitBlocker);
 
 	const categoryOptions = CATEGORY_NAMES.map((name, i) => ({ value: i, label: name }));
 	const presets = [{ label: '24h', h: 24 }, { label: '48h', h: 48 }, { label: '1w', h: 168 }, { label: '30d', h: 720 }];
@@ -252,14 +255,22 @@
 	</div>
 
 	<!-- Actions -->
-	<div class="flex gap-3">
-		<button onclick={onBack} disabled={submitting}
-			class="px-5 py-3 rounded border border-border-dim/40 text-text-dim text-sm hover:text-white hover:border-border-glow transition-colors disabled:opacity-30">
-			Back
-		</button>
-		<button onclick={onSubmit} disabled={!canSubmit || submitting}
-			class="flex-1 py-3 rounded bg-accent text-surface font-bold text-sm hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-			{#if submitting}Submitting...{:else}Post Task{#if budgetNum > 0} — {draft.budget} USDC{/if}{/if}
-		</button>
+	<div class="flex flex-col gap-2">
+		{#if submitBlocker}
+			<div class="flex items-center gap-2 text-amber-400 text-xs">
+				<span class="w-1.5 h-1.5 rounded-full bg-amber-400/60 shrink-0"></span>
+				{submitBlocker}
+			</div>
+		{/if}
+		<div class="flex gap-3">
+			<button onclick={onBack} disabled={submitting}
+				class="px-5 py-3 rounded border border-border-dim/40 text-text-dim text-sm hover:text-white hover:border-border-glow transition-colors disabled:opacity-30">
+				Back
+			</button>
+			<button onclick={onSubmit} disabled={!canSubmit || submitting}
+				class="flex-1 py-3 rounded bg-accent text-surface font-bold text-sm hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+				{#if submitting}Submitting...{:else}Post Task{#if budgetNum > 0} — {draft.budget} USDC{/if}{/if}
+			</button>
+		</div>
 	</div>
 </div>
