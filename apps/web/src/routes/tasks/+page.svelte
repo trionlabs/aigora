@@ -6,8 +6,8 @@
 	import { SlidersHorizontal, X, Users, Bot, Globe, Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, CircleDot, Zap, ListFilter } from 'lucide-svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
 	import SkeletonGrid from '$lib/components/SkeletonGrid.svelte';
-	import { Loader2 } from 'lucide-svelte';
 	import { categoryLabel } from '$lib/utils';
+	import { CATEGORY_FILTERS, TASKS_PAGE_SIZE } from '$lib/constants';
 	let { data } = $props();
 
 	// Pagination
@@ -15,17 +15,25 @@
 	let hasMore = $state(data.hasMore);
 	let loadingMore = $state(false);
 
-	$effect(() => { allTasks = [...data.tasks]; hasMore = data.hasMore; });
+	// Reset only when SSR data actually changes (e.g. navigation), not on every reactivity tick
+	let lastDataRef = data.tasks;
+	$effect(() => {
+		if (data.tasks !== lastDataRef) {
+			lastDataRef = data.tasks;
+			allTasks = [...data.tasks];
+			hasMore = data.hasMore;
+		}
+	});
 
 	async function loadMore() {
 		if (loadingMore || !hasMore) return;
 		loadingMore = true;
 		try {
-			const res = await fetch(`/api/tasks?offset=${allTasks.length}&limit=30`);
+			const res = await fetch(`/api/tasks?offset=${allTasks.length}&limit=${TASKS_PAGE_SIZE}`);
 			const json = await res.json();
 			allTasks = [...allTasks, ...json.tasks];
 			hasMore = json.hasMore;
-		} catch {} finally { loadingMore = false; }
+		} catch (e) { console.error('[tasks] loadMore failed:', e); } finally { loadingMore = false; }
 	}
 
 	// Filter state
@@ -39,19 +47,9 @@
 
 	const hasTasks = $derived(allTasks.length > 0);
 
-	// Category definitions
+	// Category definitions (from shared constants)
 	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
-	const cats = [
-		{ v: -1, l: 'All', color: '', activeBg: '' },
-		{ v: 0, l: 'Data', color: 'text-cyan-400', activeBg: 'bg-cyan-400/8 border-cyan-400/20' },
-		{ v: 1, l: 'Content', color: 'text-violet-400', activeBg: 'bg-violet-400/8 border-violet-400/20' },
-		{ v: 2, l: 'Code', color: 'text-emerald-400', activeBg: 'bg-emerald-400/8 border-emerald-400/20' },
-		{ v: 3, l: 'DeFi', color: 'text-yellow-400', activeBg: 'bg-yellow-400/8 border-yellow-400/20' },
-		{ v: 4, l: 'Design', color: 'text-rose-400', activeBg: 'bg-rose-400/8 border-rose-400/20' },
-		{ v: 5, l: 'Research', color: 'text-blue-400', activeBg: 'bg-blue-400/8 border-blue-400/20' },
-		{ v: 6, l: 'Marketing', color: 'text-orange-400', activeBg: 'bg-orange-400/8 border-orange-400/20' },
-		{ v: 7, l: 'Other', color: 'text-slate-400', activeBg: 'bg-slate-400/8 border-slate-400/20' },
-	];
+	const cats = CATEGORY_FILTERS;
 
 	const sortOptions = [
 		{ value: 'newest', label: 'Newest' },

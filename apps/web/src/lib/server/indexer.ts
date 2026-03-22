@@ -1,5 +1,5 @@
 import { supabaseAdmin as _sb } from "./supabase.server";
-import { resolveMetadata, resolveMetadataBatch, type AgentMetadata } from "./metadata";
+import { resolveMetadata, resolveMetadataBatch, resolveTaskSpec, type AgentMetadata } from "./metadata";
 import { transformTask, transformEscrow, groupBidsByTask, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
 
 // Non-null accessor — all exported functions guard with early return before calling this
@@ -198,6 +198,18 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
   const tasks = raw || [];
   const bidMap = await fetchBidsForTasks(tasks.map((t: any) => Number(t.id)));
   return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
+}
+
+/** Attach specTitle/specDescription from IPFS to each task (best-effort) */
+export async function enrichTasksWithSpec(tasks: any[]): Promise<any[]> {
+  const enriched = await Promise.allSettled(
+    tasks.map(async (t) => {
+      if (!t.specIPFS) return t;
+      const spec = await resolveTaskSpec(t.specIPFS);
+      return { ...t, specTitle: spec?.title || null, specDescription: spec?.description || null };
+    })
+  );
+  return enriched.map((r, i) => r.status === 'fulfilled' ? r.value : tasks[i]);
 }
 
 export async function fetchTask(id: number) {

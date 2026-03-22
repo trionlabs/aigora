@@ -112,8 +112,8 @@
 	$effect(() => {
 		if (status === 'ready' && conversation) {
 			stopStream = xmtp.streamMessages((msg: any) => {
-				// Only add if it's for this conversation
-				if (msg.conversationId === conversation?.id) {
+				// Only add if for this conversation and not already present (dedup)
+				if (msg.conversationId === conversation?.id && !messages.some((m: any) => m.id === msg.id)) {
 					messages = [...messages, msg];
 					scrollToBottom();
 				}

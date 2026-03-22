@@ -93,10 +93,9 @@
 
 		<!-- Header -->
 		<header class="sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 backdrop-blur-xl bg-surface/70 border-b border-border-dim/30">
-			<!-- Mobile: logo -->
-			<a href="/" class="md:hidden flex items-center gap-2 hover:opacity-80 transition-opacity">
+			<!-- Mobile: icon only -->
+			<a href="/" class="md:hidden flex items-center hover:opacity-80 transition-opacity">
 				<AigoraLogo size={22} />
-				<span class="text-base font-bold text-white tracking-tight">Aigora</span>
 			</a>
 			<!-- Desktop: empty left (pages render their own breadcrumbs) -->
 			<div class="hidden md:block"></div>

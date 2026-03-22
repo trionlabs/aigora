@@ -127,8 +127,9 @@ async function fetchFromIPFS(uri: string): Promise<any | null> {
 
 const NEGATIVE_TTL = 60 * 1000; // Cache failures for 1 minute to avoid hammering IPFS
 
-/** Fetch URIs from IPFS with concurrency limit, cache results (including failures) */
-async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
+/** Fetch URIs from IPFS with concurrency limit, cache results (including failures).
+ *  memCachePrefix is prepended to memCache keys to namespace by resolver type. */
+async function fetchAndCacheMisses(uris: string[], memCachePrefix = 'agent'): Promise<Map<string, any>> {
   const result = new Map<string, any>();
   if (uris.length === 0) return result;
 
@@ -137,11 +138,12 @@ async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
     const fetches = await Promise.allSettled(
       batch.map(async (uri) => {
         const data = await fetchFromIPFS(uri);
+        const memKey = `${memCachePrefix}:${uri}`;
         if (data) {
           await setCache(uri, data);
+          memCache.set(memKey, { data, expires: Date.now() + MEM_TTL });
         } else {
-          // Negative cache: remember failure briefly to avoid repeated retries
-          memCache.set(uri, { data: null, expires: Date.now() + NEGATIVE_TTL });
+          memCache.set(memKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
         }
         return { uri, data };
       })
@@ -150,10 +152,9 @@ async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
       if (f.status === 'fulfilled') {
         result.set(f.value.uri, f.value.data);
       } else {
-        // Promise rejected — still cache the failure
         const uri = batch[fetches.indexOf(f)];
         if (uri) {
-          memCache.set(uri, { data: null, expires: Date.now() + NEGATIVE_TTL });
+          memCache.set(`${memCachePrefix}:${uri}`, { data: null, expires: Date.now() + NEGATIVE_TTL });
           result.set(uri, null);
         }
       }
@@ -186,7 +187,7 @@ export interface DeliverablePayload {
   selfAssessment?: Record<string, boolean>;
 }
 
-export const resolveMetadata = (uri: string) => resolveFromIPFS<AgentMetadata>(uri, '');
+export const resolveMetadata = (uri: string) => resolveFromIPFS<AgentMetadata>(uri, 'agent');
 export const resolveTaskSpec = (uri: string) => resolveFromIPFS<TaskSpecV2>(uri, 'spec');
 export const resolveDeliverable = (uri: string) => resolveFromIPFS<DeliverablePayload>(uri, 'deliverable');
 
@@ -197,7 +198,8 @@ export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, 
 
   for (const uri of uris) {
     if (!uri) { result.set(uri, null); continue; }
-    const mem = memCache.get(uri);
+    const key = `agent:${uri}`;
+    const mem = memCache.get(key);
     if (mem && mem.expires > Date.now()) {
       result.set(uri, mem.data);
     } else {
@@ -220,7 +222,7 @@ export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, 
     for (const row of rows || []) {
       if (new Date(row.expires_at) > now) {
         result.set(row.uri, row.data as AgentMetadata);
-        memCache.set(row.uri, { data: row.data, expires: Date.now() + MEM_TTL });
+        memCache.set(`agent:${row.uri}`, { data: row.data, expires: Date.now() + MEM_TTL });
         dbHits.add(row.uri);
       }
     }

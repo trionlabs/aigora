@@ -4,6 +4,7 @@
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { addr } from '$lib/utils';
+	import { CATEGORY_FILTERS } from '$lib/constants';
 	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X } from 'lucide-svelte';
 
 	let { data } = $props();
@@ -20,17 +21,7 @@
 	];
 
 	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
-	const cats = [
-		{ v: -1, l: 'All', color: '', activeBg: '' },
-		{ v: 0, l: 'Data', color: 'text-cyan-400', activeBg: 'bg-cyan-400/8 border-cyan-400/20' },
-		{ v: 1, l: 'Content', color: 'text-violet-400', activeBg: 'bg-violet-400/8 border-violet-400/20' },
-		{ v: 2, l: 'Code', color: 'text-emerald-400', activeBg: 'bg-emerald-400/8 border-emerald-400/20' },
-		{ v: 3, l: 'DeFi', color: 'text-amber-400', activeBg: 'bg-amber-400/8 border-amber-400/20' },
-		{ v: 4, l: 'Design', color: 'text-pink-400', activeBg: 'bg-pink-400/8 border-pink-400/20' },
-		{ v: 5, l: 'Research', color: 'text-sky-400', activeBg: 'bg-sky-400/8 border-sky-400/20' },
-		{ v: 6, l: 'Marketing', color: 'text-orange-400', activeBg: 'bg-orange-400/8 border-orange-400/20' },
-		{ v: 7, l: 'Other', color: 'text-slate-400', activeBg: 'bg-slate-400/8 border-slate-400/20' },
-	];
+	const cats = CATEGORY_FILTERS;
 
 	let activeFilterCount = $derived(
 		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0)
