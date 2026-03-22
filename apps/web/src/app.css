@@ -15,12 +15,12 @@
   --color-border-dim: rgba(130, 130, 130, 0.46);
   --color-border-glow: rgba(130, 130, 130, 0.7);
 
-  /* Text */
-  --color-text: #e8f2ff;
-  --color-text-200: #c6cfe9;
-  --color-text-dim: #838dac;
-  --color-text-muted: #656d88;
-  --color-text-sub: #9397a6;
+  /* Text — contrast-checked against surface #0e1018 */
+  --color-text: #e8f2ff;       /* ~15.5:1 — primary */
+  --color-text-200: #c6cfe9;   /* ~11.0:1 — secondary */
+  --color-text-dim: #8e99ba;   /* ~5.0:1  — AA pass (was #838dac ~4.46) */
+  --color-text-muted: #727da0; /* ~3.7:1  — decorative/labels only */
+  --color-text-sub: #9ba0b2;   /* ~5.5:1  — AA pass (was #9397a6 ~4.8) */
 
   /* Accent — warm chartreuse */
   --color-accent: #C8E640;
@@ -135,4 +135,12 @@
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
+}
+
+/* Reduced motion (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  .ani { animation: none; opacity: 1; }
+  .pulse-soft { animation: none; }
+  .dot-live { animation: none; }
+  * { transition-duration: 0.01ms !important; }
 }

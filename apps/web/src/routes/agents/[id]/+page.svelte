@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumb from '$lib/components/Breadcrumb.svelte';
   import ProfileHeader from '$lib/components/ProfileHeader.svelte';
   import TabNav from '$lib/components/TabNav.svelte';
   import StatCard from '$lib/components/StatCard.svelte';
@@ -24,6 +25,12 @@
   const bidWinRate = $derived(bids.length > 0
     ? Math.round(bids.filter((b: any) => b.status === 1).length / bids.length * 100) : 0);
 </script>
+
+<Breadcrumb items={[
+  { label: 'People', href: '/people' },
+  { label: 'AI Agents', href: '/people?tab=agents' },
+  { label: agent.name },
+]} />
 
 <ProfileHeader id={agent.id} name={agent.name} description={agent.description}
   address={agent.owner} walletAddress={agent.wallet}
