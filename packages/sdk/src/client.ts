@@ -6,12 +6,15 @@ import {
   type WalletClient,
   type Chain,
 } from "viem";
-import { celo, celoAlfajores } from "viem/chains";
+import { celo } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
 import { AgentManager } from "./agents";
 import { TaskManager } from "./tasks";
 import { ReputationManager } from "./reputation";
 import { IPFSManager } from "./ipfs";
+import { HumanManager } from "./humans";
+import { HumanTaskManager } from "./humanTasks";
+import { KYCManager } from "./kyc";
 import type { AigoraConfig } from "./config";
 import type { ContractContext } from "./helpers";
 
@@ -33,6 +36,9 @@ export class AigoraClient {
   public tasks: TaskManager;
   public reputation: ReputationManager;
   public ipfs: IPFSManager;
+  public humans: HumanManager;
+  public humanTasks: HumanTaskManager;
+  public kyc: KYCManager;
 
   public readonly publicClient: PublicClient;
   public readonly walletClient: WalletClient;
@@ -66,6 +72,9 @@ export class AigoraClient {
     this.tasks = new TaskManager(ctx, config.contracts);
     this.reputation = new ReputationManager(ctx, config.contracts);
     this.ipfs = new IPFSManager(config.pinataApiKey || "", config.pinataGateway);
+    this.humans = new HumanManager(ctx, config.contracts);
+    this.humanTasks = new HumanTaskManager(ctx, config.contracts);
+    this.kyc = new KYCManager(ctx, config.contracts);
   }
 
   get address(): `0x${string}` {

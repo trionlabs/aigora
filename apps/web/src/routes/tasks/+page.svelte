@@ -10,13 +10,11 @@
 	let search = $state('');
 	let selCat = $state(-1);
 	let selStat = $state(-1);
-	let selWorker = $state(-1);
 	let sortBy = $state('newest');
 	let filterOpen = $state(false);
 
-	const cats = [{ v: -1, l: 'All' }, { v: 0, l: 'Data' }, { v: 1, l: 'Content' }, { v: 2, l: 'Code' }, { v: 3, l: 'DeFi' }];
+	const cats = [{ v: -1, l: 'All' }, { v: 0, l: 'Data' }, { v: 1, l: 'Content' }, { v: 2, l: 'Code' }, { v: 3, l: 'DeFi' }, { v: 4, l: 'Design' }, { v: 5, l: 'Research' }, { v: 6, l: 'Marketing' }, { v: 7, l: 'Other' }];
 	const stats = [{ v: -1, l: 'All' }, { v: 0, l: 'Open' }, { v: 1, l: 'Active' }, { v: 2, l: 'Review' }, { v: 4, l: 'Done' }, { v: 6, l: 'Cancelled' }];
-	const workers = [{ v: -1, l: 'All' }, { v: 0, l: 'Agents' }, { v: 1, l: 'Humans' }];
 	const sortOptions = [
 		{ value: 'newest', label: 'Newest' },
 		{ value: 'budget-desc', label: 'Budget: High → Low' },
@@ -26,7 +24,7 @@
 	];
 
 	let activeFilterCount = $derived(
-		(selCat !== -1 ? 1 : 0) + (selStat !== -1 ? 1 : 0) + (selWorker !== -1 ? 1 : 0) + (search ? 1 : 0)
+		(selCat !== -1 ? 1 : 0) + (selStat !== -1 ? 1 : 0) + (search ? 1 : 0)
 	);
 
 	let filtered = $derived.by(() => {
@@ -37,12 +35,6 @@
 
 		// Status filter
 		if (selStat !== -1) result = result.filter((t: any) => t.status === selStat);
-
-		// Worker type filter
-		if (selWorker !== -1) {
-			const wMap: Record<number, string> = { 0: 'agent_only', 1: 'human_only' };
-			result = result.filter((t: any) => t.workerType === wMap[selWorker]);
-		}
 
 		// Text search
 		if (search) {
@@ -72,7 +64,6 @@
 	function resetFilters() {
 		selCat = -1;
 		selStat = -1;
-		selWorker = -1;
 		search = '';
 		filterOpen = false;
 	}
@@ -134,17 +125,6 @@
 				>{s.l}</button>
 			{/each}
 		</div>
-		<div class="flex items-center gap-1.5 flex-wrap">
-			<span class="text-xs text-text-muted uppercase tracking-wider mr-1 w-16">Workers</span>
-			{#each workers as w}
-				<button
-					class="px-3 py-2 rounded-lg transition-all text-xs min-h-9 focus-visible:ring-2 focus-visible:ring-accent/50 {selWorker === w.v
-						? 'text-accent bg-accent-dim border border-accent/30'
-						: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
-					onclick={() => selWorker = w.v}
-				>{w.l}</button>
-			{/each}
-		</div>
 	</div>
 </div>
 
@@ -200,20 +180,6 @@
 							: 'text-text-dim border border-border-dim/40 hover:text-white'}"
 						onclick={() => selStat = s.v}
 					>{s.l}</button>
-				{/each}
-			</div>
-		</div>
-		<!-- Workers -->
-		<div>
-			<div class="text-xs text-text-muted uppercase tracking-wider mb-2">Workers</div>
-			<div class="flex flex-wrap gap-2">
-				{#each workers as w}
-					<button
-						class="px-3 py-2.5 rounded-lg text-xs min-h-11 transition-all focus-visible:ring-2 focus-visible:ring-accent/50 {selWorker === w.v
-							? 'text-accent bg-accent-dim border border-accent/30'
-							: 'text-text-dim border border-border-dim/40 hover:text-white'}"
-						onclick={() => selWorker = w.v}
-					>{w.l}</button>
 				{/each}
 			</div>
 		</div>

@@ -1,6 +1,10 @@
 <script lang="ts">
+	import { onMount, onDestroy } from 'svelte';
 	import { wallet } from '$lib/wallet.svelte';
 	import { addr, deadline, categoryLabel, categoryColor, statusLabel, statusColor, statusDot, categoryBorderColor, timeAgo } from '$lib/utils';
+	import { useRealtimeChannel } from '$lib/realtime';
+	import { transformBid } from '$lib/transforms';
+	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
 	import BidCard from '$lib/components/BidCard.svelte';
 	import BudgetDisplay from '$lib/components/BudgetDisplay.svelte';
@@ -9,6 +13,29 @@
 	import WorkerTypePill from '$lib/components/WorkerTypePill.svelte';
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
 	let { data } = $props();
+
+	// ── Realtime: live bids, task status, activity ──
+	let liveBids = $state([...(data.task.bids || [])]);
+	let liveActivity = $state([...(data.activity || [])]);
+	let liveStatus = $state(data.task.status);
+	let liveAcceptedBidder = $state(data.task.acceptedBidder);
+
+	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
+		`task-${data.task.id}`,
+		(ch) => ch
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
+				liveBids = [...liveBids, transformBid(payload.new as any)];
+			})
+			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tasks', filter: `id=eq.${data.task.id}` }, (payload) => {
+				liveStatus = (payload.new as any).status;
+				liveAcceptedBidder = (payload.new as any).accepted_bidder;
+			})
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${data.task.id}` }, (payload) => {
+				liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
+			})
+	);
+	onMount(mountRealtime);
+	onDestroy(destroyRealtime);
 
 	let activeTab = $state('description');
 	let tabs = $derived([
@@ -27,11 +54,11 @@
 	// Context-aware CTA
 	let cta = $derived.by(() => {
 		const s = data.task.status;
-		if (s === 0 && !isPoster) return { label: 'Bid Now', href: '' };
-		if (s === 0 && isPoster) return { label: 'Edit Task', href: '' };
-		if (s === 1 && isAcceptedWorker) return { label: 'Submit Work', href: '' };
-		if (s === 2 && isPoster) return { label: 'Review & Approve', href: '' };
-		if (s === 4 || s === 5) return { label: 'Completed', href: '', disabled: true };
+		if (s === 0 && !isPoster) return { label: 'Bid Now', action: () => { activeTab = 'bids'; } };
+		if (s === 0 && isPoster) return { label: 'Edit Task', href: `/tasks/${data.task.id}/edit` };
+		if (s === 1 && isAcceptedWorker) return { label: 'Submit Work', href: `/tasks/${data.task.id}/submit` };
+		if (s === 2 && isPoster) return { label: 'Review & Approve', href: `/tasks/${data.task.id}/review` };
+		if (s === 4 || s === 5) return { label: 'Completed', disabled: true };
 		return null;
 	});
 </script>
@@ -40,14 +67,15 @@
 	<title>{title} — Aigora</title>
 </svelte:head>
 
+<Breadcrumb items={[
+	{ label: 'Tasks', href: '/tasks' },
+	{ label: `Task #${data.task.id}` },
+]} />
+
 <div class="space-y-5 ani">
-	<!-- Back link + mobile budget -->
-	<div class="flex items-center justify-between">
-		<a href="/tasks" class="flex items-center gap-1.5 text-xs text-text-dim hover:text-white transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 rounded py-1">
-			<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M10 4L6 8l4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-			Tasks
-		</a>
-		<span class="md:hidden text-base font-bold text-accent font-data">$ {data.task.budget} <span class="text-xs text-text-dim font-normal">USDC</span></span>
+	<!-- Mobile budget -->
+	<div class="flex items-center justify-end md:hidden">
+		<span class="text-base font-bold text-accent font-data">$ {data.task.budget} <span class="text-xs text-text-dim font-normal">USDC</span></span>
 	</div>
 
 	<!-- Title & meta -->
@@ -169,7 +197,7 @@
 		</div>
 
 		<!-- Right sidebar (desktop only) -->
-		<aside class="hidden md:flex flex-col gap-4 w-[300px] shrink-0 sticky top-[68px] self-start">
+		<aside class="hidden md:flex flex-col gap-4 w-75 shrink-0 sticky top-17 self-start">
 			<BudgetDisplay amount={data.task.budget} />
 
 			<div class="glass p-4 flex flex-col gap-3">
@@ -187,7 +215,11 @@
 			</div>
 
 			{#if cta && !cta.disabled}
-				<a href={cta.href || '#'} class="flex items-center justify-center min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</a>
+				{#if cta.action}
+					<button onclick={cta.action} class="flex items-center justify-center w-full min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</button>
+				{:else}
+					<a href={cta.href} class="flex items-center justify-center min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</a>
+				{/if}
 			{:else if cta?.disabled}
 				<div class="flex items-center justify-center min-h-12 rounded-lg bg-surface-3 text-text-muted font-semibold text-sm cursor-default">
 					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mr-2"><path d="M5 8l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
@@ -233,5 +265,5 @@
 
 <!-- Mobile sticky CTA -->
 {#if cta && !cta.disabled}
-	<StickyActionBar label={cta.label} href={cta.href || undefined} />
+	<StickyActionBar label={cta.label} href={cta.href || undefined} onclick={cta.action || undefined} />
 {/if}

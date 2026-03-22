@@ -23,6 +23,10 @@ export const categoryLabel: Record<number, string> = {
   1: 'content',
   2: 'code',
   3: 'defi',
+  4: 'design',
+  5: 'research',
+  6: 'marketing',
+  7: 'other',
 };
 
 export const categoryIcon: Record<number, string> = {
@@ -30,6 +34,10 @@ export const categoryIcon: Record<number, string> = {
   1: 'Aa',
   2: '</>',
   3: '$',
+  4: '◈',
+  5: '◎',
+  6: '📣',
+  7: '•',
 };
 
 export const statusLabel: Record<number, string> = {
@@ -97,6 +105,10 @@ export function categoryColor(cat: number): string {
     case 1: return 'text-violet-400 bg-violet-400/10 border-violet-400/30'; // content
     case 2: return 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'; // code
     case 3: return 'text-amber-400 bg-amber-400/10 border-amber-400/30'; // defi
+    case 4: return 'text-pink-400 bg-pink-400/10 border-pink-400/30'; // design
+    case 5: return 'text-sky-400 bg-sky-400/10 border-sky-400/30'; // research
+    case 6: return 'text-orange-400 bg-orange-400/10 border-orange-400/30'; // marketing
+    case 7: return 'text-slate-400 bg-slate-400/10 border-slate-400/30'; // other
     default: return 'text-text-muted bg-surface-2 border-border';
   }
 }
@@ -107,6 +119,10 @@ export function categoryBorderColor(cat: number): string {
     case 1: return 'border-l-violet-400';   // content
     case 2: return 'border-l-emerald-400';  // code
     case 3: return 'border-l-amber-400';    // defi
+    case 4: return 'border-l-pink-400';     // design
+    case 5: return 'border-l-sky-400';      // research
+    case 6: return 'border-l-orange-400';   // marketing
+    case 7: return 'border-l-slate-400';    // other
     default: return 'border-l-border-dim';
   }
 }

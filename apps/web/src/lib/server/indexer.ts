@@ -43,6 +43,7 @@ async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>>
 // ── Exported: Agents ──────────────────────────
 
 export async function fetchAgents(params?: { limit?: number }) {
+  if (!_sb) return [];
   const { data: raw, error } = await sb()
     .from("agents")
     .select("*")
@@ -62,6 +63,7 @@ export async function fetchAgents(params?: { limit?: number }) {
 }
 
 export async function fetchAgent(id: number) {
+  if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("agents")
     .select("*")
@@ -75,7 +77,7 @@ export async function fetchAgent(id: number) {
     sb()
       .from("feedbacks")
       .select("*")
-      .eq("agent", raw.owner)
+      .eq("agent", String(raw.id))
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
@@ -93,6 +95,7 @@ export async function fetchAgent(id: number) {
 }
 
 export async function fetchAgentTasks(agentId: number) {
+  if (!_sb) return [];
   const { data: agent } = await sb()
     .from("agents")
     .select("owner, wallet")
@@ -114,6 +117,7 @@ export async function fetchAgentTasks(agentId: number) {
 }
 
 export async function fetchAgentBids(agentId: number) {
+  if (!_sb) return [];
   const { data: agent } = await sb()
     .from("agents")
     .select("wallet")
@@ -135,6 +139,7 @@ export async function fetchAgentBids(agentId: number) {
 // ── Exported: Tasks ───────────────────────────
 
 export async function fetchTasks(params?: { category?: number; status?: number; limit?: number }) {
+  if (!_sb) return [];
   let query = sb()
     .from("tasks")
     .select("*")
@@ -156,6 +161,7 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
 }
 
 export async function fetchTask(id: number) {
+  if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("tasks")
     .select("*")
@@ -178,6 +184,7 @@ export async function fetchTask(id: number) {
 }
 
 export async function fetchTaskActivity(taskId: number, limit = 20) {
+  if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
     .select("*")
@@ -191,6 +198,7 @@ export async function fetchTaskActivity(taskId: number, limit = 20) {
 // ── Exported: Escrows ─────────────────────────
 
 export async function fetchEscrows() {
+  if (!_sb) return [];
   const { data: raw } = await sb()
     .from("escrows")
     .select("*, task:tasks(category, status, accepted_bidder)")
@@ -228,6 +236,7 @@ export async function fetchStats(): Promise<PlatformStats> {
 }
 
 export async function fetchActivity(limit = 10) {
+  if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
     .select("*")

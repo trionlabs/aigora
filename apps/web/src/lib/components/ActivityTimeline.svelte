@@ -41,7 +41,7 @@
             {/if}
           </div>
           <span class="text-xs text-text-muted font-data flex-shrink-0">
-            {timeAgo(event.timestamp)}
+            {timeAgo(event.created_at ?? event.timestamp)}
           </span>
         </div>
       </div>

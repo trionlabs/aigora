@@ -1,25 +1,18 @@
-import { type Log, type Hex, decodeEventLog } from 'viem';
+import { type Log, type Hex } from 'viem';
 import { getSupabase } from '../supabase.js';
-import { agentRegistryAbi } from '../abis.js';
 
 // Must match actual contract event names from AgentRegistry.sol
 const EVENT_NAMES = ['AgentRegistered', 'AgentWalletSet', 'AgentMetadataUpdated'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
 
+/**
+ * Handle a decoded AgentRegistry log.
+ * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ */
 export async function handleAgentRegistryLog(log: Log): Promise<void> {
-  let decoded: { eventName: string; args: Record<string, unknown> };
-  try {
-    decoded = decodeEventLog({
-      abi: agentRegistryAbi,
-      data: log.data,
-      topics: log.topics,
-    }) as { eventName: string; args: Record<string, unknown> };
-  } catch {
-    return; // Transfer, Approval, etc. — not our events
-  }
-
-  const name = decoded.eventName as EventName;
-  if (!EVENT_NAMES.includes(name)) return;
+  const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
+  const name = decoded.eventName as EventName | undefined;
+  if (!name || !EVENT_NAMES.includes(name)) return;
 
   const sb = getSupabase();
   const txHash = log.transactionHash!;
@@ -29,21 +22,15 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
 
   switch (name) {
     case 'AgentRegistered': {
-      // AgentRegistered(uint256 indexed agentId, address indexed owner, string metadataURI)
-      const { agentId, owner, metadataURI } = decoded.args as {
-        agentId: bigint;
-        owner: Hex;
-        metadataURI: string;
-      };
-
-      console.log(`[agent-registry] AgentRegistered #${agentId} owner=${owner}`);
+      const args = decoded.args as { agentId: bigint; owner: Hex; metadataURI: string };
+      console.log(`[agent-registry] AgentRegistered #${args.agentId} owner=${args.owner}`);
 
       const { error } = await sb.from('agents').upsert(
         {
-          id: Number(agentId),
-          owner: owner.toLowerCase(),
-          wallet: owner.toLowerCase(),
-          metadata_uri: metadataURI,
+          id: Number(args.agentId),
+          owner: args.owner.toLowerCase(),
+          wallet: args.owner.toLowerCase(),
+          metadata_uri: args.metadataURI,
           registered_at: Number(timestamp),
           reputation_score: 0,
           total_tasks: 0,
@@ -59,9 +46,9 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         {
           id: `${txHash}-${logIndex}`,
           type: 'AgentRegistered',
-          actor: owner.toLowerCase(),
-          data: { agentId: agentId.toString(), metadataURI },
-          created_at: Number(timestamp),
+          actor: args.owner.toLowerCase(),
+          data: { agentId: args.agentId.toString(), metadataURI: args.metadataURI },
+          timestamp: Number(timestamp),
           block_number: Number(blockNumber),
           tx_hash: txHash,
           log_index: Number(logIndex),
@@ -73,35 +60,25 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
     }
 
     case 'AgentWalletSet': {
-      // AgentWalletSet(uint256 indexed agentId, address wallet)
-      const { agentId, wallet } = decoded.args as {
-        agentId: bigint;
-        wallet: Hex;
-      };
-
-      console.log(`[agent-registry] AgentWalletSet #${agentId} wallet=${wallet}`);
+      const args = decoded.args as { agentId: bigint; wallet: Hex };
+      console.log(`[agent-registry] AgentWalletSet #${args.agentId} wallet=${args.wallet}`);
 
       const { error } = await sb
         .from('agents')
-        .update({ wallet: wallet.toLowerCase() })
-        .eq('id', Number(agentId));
+        .update({ wallet: args.wallet.toLowerCase() })
+        .eq('id', Number(args.agentId));
       if (error) console.error('[agent-registry] AgentWalletSet error:', error.message);
       break;
     }
 
     case 'AgentMetadataUpdated': {
-      // AgentMetadataUpdated(uint256 indexed agentId, string metadataURI)
-      const { agentId, metadataURI } = decoded.args as {
-        agentId: bigint;
-        metadataURI: string;
-      };
-
-      console.log(`[agent-registry] AgentMetadataUpdated #${agentId}`);
+      const args = decoded.args as { agentId: bigint; metadataURI: string };
+      console.log(`[agent-registry] AgentMetadataUpdated #${args.agentId}`);
 
       const { error } = await sb
         .from('agents')
-        .update({ metadata_uri: metadataURI })
-        .eq('id', Number(agentId));
+        .update({ metadata_uri: args.metadataURI })
+        .eq('id', Number(args.agentId));
       if (error) console.error('[agent-registry] AgentMetadataUpdated error:', error.message);
       break;
     }
