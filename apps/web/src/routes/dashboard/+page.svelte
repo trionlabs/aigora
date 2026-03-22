@@ -34,9 +34,8 @@
 	let activeBounties = $derived(myTasks.filter((t) => ACTIVE_STATUSES.includes(t.status)).length);
 	let activeWorkCount = $derived(myActiveTasks.length);
 
-	let completedAsWorker = $derived(workerTasksDone);
 	let totalEarned = $derived(
-		completedAsWorker.reduce((s, t) => s + parseFloat(t.budget), 0).toFixed(2),
+		workerTasksDone.reduce((s, t) => s + parseFloat(t.budget), 0).toFixed(2),
 	);
 	let totalSpent = $derived(
 		myTasks
@@ -143,9 +142,9 @@
 	// ── Realtime: reload dashboard on task/bid changes (debounced) ──
 	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 	function debouncedReload() {
-		if (!wallet.address || loading) return;
+		if (!wallet.address) return;
 		if (reloadTimer) clearTimeout(reloadTimer);
-		reloadTimer = setTimeout(() => loadData(), 2000);
+		reloadTimer = setTimeout(() => { if (!loading) loadData(); }, 2000);
 	}
 	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
 		'dashboard',
@@ -242,7 +241,7 @@
 			<HeroStat
 				label="Total Earned"
 				value="${totalEarned}"
-				subtitle="across {completedAsWorker.length} completed"
+				subtitle="across {workerTasksDone.length} completed"
 			/>
 			<HeroStat
 				label="Total Spent"

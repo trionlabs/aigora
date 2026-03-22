@@ -4,6 +4,9 @@ import { supabase } from '$lib/supabase';
 import { CONTRACTS } from '$lib/addresses';
 import { transformTask, transformBid, transformEscrow, groupBidsByTask, type UITask, type UIEscrow } from '$lib/transforms';
 
+const ADDR_RE = /^0x[a-fA-F0-9]{40}$/;
+function isValidAddress(addr: string): boolean { return ADDR_RE.test(addr); }
+
 export interface ReputationBreakdown {
   quality: number;
   timeliness: number;
@@ -32,7 +35,7 @@ const ReputationSummaryABI = [
 // ── Shared task+bids query helper ──
 
 async function fetchTasksWithBids(
-  filter?: { column: string; value: string },
+  filter?: { column: 'poster' | 'accepted_bidder'; value: string },
   limit = 200,
 ): Promise<UITask[]> {
   if (!supabase) return [];
@@ -57,16 +60,17 @@ export function fetchAllTasks(): Promise<UITask[]> {
 }
 
 export function fetchTasksByPoster(wallet: string): Promise<UITask[]> {
+  if (!isValidAddress(wallet)) return Promise.resolve([]);
   return fetchTasksWithBids({ column: 'poster', value: wallet }, 100);
 }
 
 export function fetchTasksByWorker(wallet: string): Promise<UITask[]> {
+  if (!isValidAddress(wallet)) return Promise.resolve([]);
   return fetchTasksWithBids({ column: 'accepted_bidder', value: wallet }, 100);
 }
 
-/** Wallet-scoped: all bids submitted by this address */
 export async function fetchBidsByBidder(wallet: string): Promise<any[]> {
-  if (!supabase) return [];
+  if (!supabase || !isValidAddress(wallet)) return [];
 
   const { data, error } = await supabase
     .from('bids')

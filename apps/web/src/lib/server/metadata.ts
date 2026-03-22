@@ -61,9 +61,8 @@ function evictExpired(): void {
   }
   // If still over limit, drop oldest entries
   if (memCache.size > MAX_CACHE_SIZE) {
-    const excess = memCache.size - MAX_CACHE_SIZE;
-    const keys = memCache.keys();
-    for (let i = 0; i < excess; i++) keys.next().value && memCache.delete(keys.next().value!);
+    const toDelete = [...memCache.keys()].slice(0, memCache.size - MAX_CACHE_SIZE);
+    for (const key of toDelete) memCache.delete(key);
   }
 }
 
@@ -106,6 +105,7 @@ async function setCache(uri: string, value: any): Promise<void> {
 async function fetchFromIPFS(uri: string): Promise<any | null> {
   try {
     const url = ipfsToUrl(uri);
+    if (!url) return null;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3_000);
     const res = await fetch(url, { signal: controller.signal });
