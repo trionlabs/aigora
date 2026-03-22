@@ -16,8 +16,8 @@
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
 
 	// ── State ──
-	let allTasks = $state<any[]>([]);
 	let myTasks = $state<any[]>([]);
+	let workerTasksDone = $state<any[]>([]);
 	let myActiveTasks = $state<any[]>([]);
 	let myBids = $state<any[]>([]);
 	let escrows = $state<any[]>([]);
@@ -34,13 +34,7 @@
 	let activeBounties = $derived(myTasks.filter((t) => ACTIVE_STATUSES.includes(t.status)).length);
 	let activeWorkCount = $derived(myActiveTasks.length);
 
-	let completedAsWorker = $derived(
-		allTasks.filter(
-			(t) =>
-				t.acceptedBidder?.toLowerCase() === wallet.address?.toLowerCase() &&
-				DONE_STATUSES.includes(t.status),
-		),
-	);
+	let completedAsWorker = $derived(workerTasksDone);
 	let totalEarned = $derived(
 		completedAsWorker.reduce((s, t) => s + parseFloat(t.budget), 0).toFixed(2),
 	);
@@ -97,8 +91,8 @@
 	// ── Data loading ──
 	$effect(() => {
 		if (!wallet.address) {
-			allTasks = [];
 			myTasks = [];
+			workerTasksDone = [];
 			myActiveTasks = [];
 			myBids = [];
 			escrows = [];
@@ -125,12 +119,8 @@
 
 			rep = reputation;
 			myTasks = posted;
-			allTasks = [...posted, ...workerTasks.filter((t) => !posted.some((p) => p.id === t.id))];
-
-			// Tasks where I'm the accepted worker, currently active
-			myActiveTasks = workerTasks.filter(
-				(t) => WORKER_ACTIVE.includes(t.status),
-			);
+			workerTasksDone = workerTasks.filter((t) => DONE_STATUSES.includes(t.status));
+			myActiveTasks = workerTasks.filter((t) => WORKER_ACTIVE.includes(t.status));
 
 			myBids = bidsData;
 
@@ -150,20 +140,21 @@
 		}
 	}
 
-	// ── Realtime: reload dashboard on task/bid changes ──
-	let realtimeReady = $state(false);
+	// ── Realtime: reload dashboard on task/bid changes (debounced) ──
+	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+	function debouncedReload() {
+		if (!wallet.address || loading) return;
+		if (reloadTimer) clearTimeout(reloadTimer);
+		reloadTimer = setTimeout(() => loadData(), 2000);
+	}
 	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
 		'dashboard',
 		(ch) => ch
-			.on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => {
-				if (wallet.address && !loading) loadData();
-			})
-			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids' }, () => {
-				if (wallet.address && !loading) loadData();
-			})
+			.on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, debouncedReload)
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids' }, debouncedReload)
 	);
-	onMount(() => { mountRealtime(); realtimeReady = true; });
-	onDestroy(destroyRealtime);
+	onMount(mountRealtime);
+	onDestroy(() => { if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
 </script>
 
 <div class="space-y-6">

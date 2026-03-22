@@ -29,83 +29,39 @@ const ReputationSummaryABI = [
   },
 ] as const;
 
-// ── Supabase-based data fetching (replaces contracts-client.ts RPC calls) ──
+// ── Shared task+bids query helper ──
 
-export async function fetchAllTasks(): Promise<UITask[]> {
+async function fetchTasksWithBids(
+  filter?: { column: string; value: string },
+  limit = 200,
+): Promise<UITask[]> {
   if (!supabase) return [];
 
-  const { data: tasks, error } = await supabase
-    .from('tasks')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(200);
+  let query = supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(limit);
+  if (filter) query = query.eq(filter.column, filter.value.toLowerCase());
 
-  if (error || !tasks) return [];
+  const { data: tasks, error } = await query;
+  if (error || !tasks || tasks.length === 0) return [];
 
   const taskIds = tasks.map((t: any) => Number(t.id));
-  if (taskIds.length === 0) return [];
-
-  const { data: bids } = await supabase!
-    .from('bids')
-    .select('*')
-    .in('task_id', taskIds)
-    .limit(5000);
-
+  const { data: bids } = await supabase.from('bids').select('*').in('task_id', taskIds).limit(limit * 25);
   const bidMap = groupBidsByTask(bids || []);
 
   return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
 }
 
-/** Wallet-scoped task fetch — only tasks posted by this address */
-export async function fetchTasksByPoster(wallet: string): Promise<UITask[]> {
-  if (!supabase) return [];
+// ── Exported: Tasks ──
 
-  const { data: tasks, error } = await supabase
-    .from('tasks')
-    .select('*')
-    .eq('poster', wallet.toLowerCase())
-    .order('created_at', { ascending: false })
-    .limit(100);
-
-  if (error || !tasks) return [];
-
-  const taskIds = tasks.map((t: any) => Number(t.id));
-  if (taskIds.length === 0) return tasks.map((t: any) => transformTask({ ...t, bids: [] }));
-
-  const { data: bids } = await supabase
-    .from('bids')
-    .select('*')
-    .in('task_id', taskIds)
-    .limit(2000);
-
-  const bidMap = groupBidsByTask(bids || []);
-  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
+export function fetchAllTasks(): Promise<UITask[]> {
+  return fetchTasksWithBids(undefined, 200);
 }
 
-/** Wallet-scoped: tasks where this address is the accepted worker */
-export async function fetchTasksByWorker(wallet: string): Promise<UITask[]> {
-  if (!supabase) return [];
+export function fetchTasksByPoster(wallet: string): Promise<UITask[]> {
+  return fetchTasksWithBids({ column: 'poster', value: wallet }, 100);
+}
 
-  const { data: tasks, error } = await supabase
-    .from('tasks')
-    .select('*')
-    .eq('accepted_bidder', wallet.toLowerCase())
-    .order('created_at', { ascending: false })
-    .limit(100);
-
-  if (error || !tasks) return [];
-
-  const taskIds = tasks.map((t: any) => Number(t.id));
-  if (taskIds.length === 0) return tasks.map((t: any) => transformTask({ ...t, bids: [] }));
-
-  const { data: bids } = await supabase
-    .from('bids')
-    .select('*')
-    .in('task_id', taskIds)
-    .limit(2000);
-
-  const bidMap = groupBidsByTask(bids || []);
-  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
+export function fetchTasksByWorker(wallet: string): Promise<UITask[]> {
+  return fetchTasksWithBids({ column: 'accepted_bidder', value: wallet }, 100);
 }
 
 /** Wallet-scoped: all bids submitted by this address */
@@ -130,6 +86,8 @@ export async function fetchBidsByBidder(wallet: string): Promise<any[]> {
   }));
 }
 
+// ── Exported: Escrows ──
+
 export async function fetchEscrowForTask(taskId: number): Promise<UIEscrow | null> {
   if (!supabase) return null;
 
@@ -140,7 +98,6 @@ export async function fetchEscrowForTask(taskId: number): Promise<UIEscrow | nul
     .maybeSingle();
 
   if (error || !data) return null;
-
   return transformEscrow(data);
 }
 
@@ -153,9 +110,10 @@ export async function fetchEscrowsForTasks(taskIds: number[]): Promise<UIEscrow[
     .in('task_id', taskIds);
 
   if (error || !data) return [];
-
   return data.map(transformEscrow);
 }
+
+// ── Exported: Reputation ──
 
 export async function fetchReputationBreakdown(address: Hex): Promise<ReputationBreakdown> {
   try {

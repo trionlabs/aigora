@@ -1,9 +1,11 @@
 import { supabaseAdmin } from "./supabase.server";
 
-// In-memory L1 cache (fast, per-process, short-lived)
-const memCache = new Map<string, { data: any; expires: number }>();
+const MAX_CACHE_SIZE = 500;
 const MEM_TTL = 5 * 60 * 1000; // 5 minutes
-const DB_TTL_MINUTES = 60; // 1 hour in DB
+const DB_TTL_MINUTES = 60;
+const IPFS_CONCURRENCY = 5;
+
+const memCache = new Map<string, { data: any; expires: number }>();
 
 export interface AgentMetadata {
   name?: string;
@@ -32,20 +34,43 @@ export interface TaskSpec {
   categoryFields?: Record<string, any>;
 }
 
+const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);
+
 function ipfsToUrl(uri: string): string {
+  if (uri.startsWith('data:')) return uri; // data URIs are safe (base64-encoded JSON)
   if (uri.startsWith('ipfs://')) return `https://gateway.pinata.cloud/ipfs/${uri.slice(7)}`;
   if (uri.startsWith('Qm') || uri.startsWith('bafy')) return `https://gateway.pinata.cloud/ipfs/${uri}`;
+  // Block arbitrary URLs to prevent SSRF — only allow known IPFS gateways
+  try {
+    const host = new URL(uri).hostname;
+    if (!ALLOWED_HOSTS.has(host)) {
+      console.warn(`[metadata] Blocked fetch to non-allowlisted host: ${host}`);
+      return ''; // will fail the fetch gracefully
+    }
+  } catch {
+    return ''; // invalid URL
+  }
   return uri;
 }
 
-// ── Two-tier cache: in-memory → DB → IPFS fetch ──
+function evictExpired(): void {
+  if (memCache.size <= MAX_CACHE_SIZE) return;
+  const now = Date.now();
+  for (const [key, val] of memCache) {
+    if (val.expires < now) memCache.delete(key);
+  }
+  // If still over limit, drop oldest entries
+  if (memCache.size > MAX_CACHE_SIZE) {
+    const excess = memCache.size - MAX_CACHE_SIZE;
+    const keys = memCache.keys();
+    for (let i = 0; i < excess; i++) keys.next().value && memCache.delete(keys.next().value!);
+  }
+}
 
 async function getCached(uri: string): Promise<any | null> {
-  // L1: in-memory
   const mem = memCache.get(uri);
   if (mem && mem.expires > Date.now()) return mem.data;
 
-  // L2: DB metadata_cache
   if (supabaseAdmin) {
     const { data } = await supabaseAdmin
       .from("metadata_cache")
@@ -63,10 +88,9 @@ async function getCached(uri: string): Promise<any | null> {
 }
 
 async function setCache(uri: string, value: any): Promise<void> {
-  // L1: in-memory
   memCache.set(uri, { data: value, expires: Date.now() + MEM_TTL });
+  evictExpired();
 
-  // L2: DB — upsert
   if (supabaseAdmin) {
     await supabaseAdmin
       .from("metadata_cache")
@@ -94,6 +118,30 @@ async function fetchFromIPFS(uri: string): Promise<any | null> {
   }
 }
 
+/** Fetch URIs from IPFS with concurrency limit, cache results */
+async function fetchAndCacheMisses(uris: string[]): Promise<Map<string, any>> {
+  const result = new Map<string, any>();
+  if (uris.length === 0) return result;
+
+  // Process in batches of IPFS_CONCURRENCY
+  for (let i = 0; i < uris.length; i += IPFS_CONCURRENCY) {
+    const batch = uris.slice(i, i + IPFS_CONCURRENCY);
+    const fetches = await Promise.allSettled(
+      batch.map(async (uri) => {
+        const data = await fetchFromIPFS(uri);
+        if (data) await setCache(uri, data);
+        return { uri, data };
+      })
+    );
+    for (const f of fetches) {
+      if (f.status === 'fulfilled') {
+        result.set(f.value.uri, f.value.data);
+      }
+    }
+  }
+  return result;
+}
+
 // ── Public API ──
 
 export async function resolveMetadata(uri: string): Promise<AgentMetadata | null> {
@@ -119,12 +167,11 @@ export async function resolveTaskSpec(specIPFS: string): Promise<TaskSpec | null
   return data;
 }
 
-/** Batch-resolve metadata for multiple URIs — uses cache for hits, fetches only misses */
+/** Batch-resolve metadata — memory → DB → IPFS with concurrency limit */
 export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, AgentMetadata | null>> {
   const result = new Map<string, AgentMetadata | null>();
   const misses: string[] = [];
 
-  // Check in-memory first
   for (const uri of uris) {
     if (!uri) { result.set(uri, null); continue; }
     const mem = memCache.get(uri);
@@ -135,8 +182,11 @@ export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, 
     }
   }
 
-  // Batch DB lookup for remaining
-  if (misses.length > 0 && supabaseAdmin) {
+  if (misses.length === 0) return result;
+
+  // Batch DB lookup
+  let ipfsMisses = misses;
+  if (supabaseAdmin) {
     const { data: rows } = await supabaseAdmin
       .from("metadata_cache")
       .select("uri, data, expires_at")
@@ -151,37 +201,13 @@ export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, 
         dbHits.add(row.uri);
       }
     }
+    ipfsMisses = misses.filter(u => !dbHits.has(u));
+  }
 
-    // IPFS fetch only for true misses
-    const ipfsMisses = misses.filter(u => !dbHits.has(u));
-    if (ipfsMisses.length > 0) {
-      const fetches = await Promise.allSettled(
-        ipfsMisses.map(async (uri) => {
-          const data = await fetchFromIPFS(uri);
-          if (data) await setCache(uri, data);
-          return { uri, data };
-        })
-      );
-      for (const f of fetches) {
-        if (f.status === 'fulfilled') {
-          result.set(f.value.uri, f.value.data);
-        }
-      }
-    }
-  } else if (misses.length > 0) {
-    // No Supabase — direct IPFS
-    const fetches = await Promise.allSettled(
-      misses.map(async (uri) => {
-        const data = await fetchFromIPFS(uri);
-        if (data) memCache.set(uri, { data, expires: Date.now() + MEM_TTL });
-        return { uri, data };
-      })
-    );
-    for (const f of fetches) {
-      if (f.status === 'fulfilled') {
-        result.set(f.value.uri, f.value.data);
-      }
-    }
+  // IPFS fetch with concurrency limit
+  const fetched = await fetchAndCacheMisses(ipfsMisses);
+  for (const [uri, data] of fetched) {
+    result.set(uri, data);
   }
 
   return result;
