@@ -9,7 +9,7 @@
 		address: `0x${string}` | null; chain: any; isConnected: boolean;
 	};
 
-	let { wallet, onRegistered }: { wallet: Wallet; onRegistered: () => void } = $props();
+	let { wallet, onRegistered = () => {} }: { wallet: Wallet; onRegistered?: () => void } = $props();
 
 	let status = $state<'idle' | 'checking' | 'registered' | 'not-registered' | 'error'>('idle');
 	let registering = $state(false);

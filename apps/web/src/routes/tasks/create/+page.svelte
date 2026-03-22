@@ -4,7 +4,7 @@
 	import {
 		TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS,
 		MIN_BUDGET_USDC, MAX_BUDGET_USDC, MIN_DEADLINE_HOURS,
-		MAX_DESCRIPTION_LENGTH, BUDGET_REGEX,
+		MAX_DESCRIPTION_LENGTH,
 		ERC20_ABI, TASK_REGISTRY_ABI,
 	} from '$lib/constants';
 	import { defaultDraft, categoryNameToIndex, SUPER_CATEGORY_NAMES } from '@aigora/types';
@@ -15,7 +15,7 @@
 	import ReviewPanel from '$lib/components/task-create/ReviewPanel.svelte';
 	import SubmitFlow from '$lib/components/task-create/SubmitFlow.svelte';
 
-	// ── State (5 vars instead of 33) ──
+	// ── State ──
 	let phase = $state<'compose' | 'review' | 'submitting' | 'done'>('compose');
 	let draft = $state<TaskDraft>(defaultDraft());
 	let messages = $state<ChatMessage[]>([]);
@@ -248,7 +248,7 @@
 
 <!-- Registration gate (only in compose/review) -->
 {#if phase === 'compose' || phase === 'review'}
-	<RegistrationBanner {wallet} onRegistered={() => {}} />
+	<RegistrationBanner {wallet} />
 {/if}
 
 {#if phase === 'done'}
@@ -317,6 +317,6 @@
 		{enriching}
 		walletConnected={wallet.isConnected}
 		onEnrich={handleEnrich}
-		onConnect={() => wallet.connect()}
+		onConnect={() => { wallet.connect(); }}
 	/>
 {/if}

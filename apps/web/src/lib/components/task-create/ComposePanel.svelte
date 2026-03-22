@@ -81,9 +81,6 @@
 					Generate Spec
 				{/if}
 			</button>
-			{#if charsNeeded > 0}
-				<span class="text-text-muted text-[10px]">Describe your task to continue</span>
-			{/if}
 		{/if}
 	</div>
 </div>
