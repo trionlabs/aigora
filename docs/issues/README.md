@@ -39,6 +39,7 @@ Issues from the 2026-03-22 codebase audit + services marketplace epoch planning.
 | [019](019-erc8004-agent-discovery.md) | ERC-8004 Agent Discovery — global registry backfill & standard metadata parsing | HIGH | Chain-Indexer |
 | [022](022-reputation-feedback-loop.md) | Reputation Feedback Loop — close the loop: giveFeedback() after task completion, portable reputation | HIGH | Web, SDK |
 | [023](023-setAgentId-ux-gap.md) | setAgentId() UX Gap — two-step registration friction | MEDIUM | Web, SDK |
+| [024](024-verification-trust-model.md) | Checklist Verification & ERC-8004 Trust Model — SDK-first L1/L2/L3 engine, structured deliverables, reputation writeback | CRITICAL | SDK, Web, Agents |
 
 ### Epoch 2: Service Declaration
 

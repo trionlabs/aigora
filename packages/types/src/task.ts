@@ -112,6 +112,69 @@ export interface RuleItem {
   severity: RuleSeverity;
 }
 
+// ── Verification System Types ──
+
+/** Per-deliverable submission from worker */
+export interface DeliverableSubmission {
+  deliverableId: string;
+  title: string;
+  format: string;
+  content: string;
+  links?: string[];
+}
+
+/** Complete work submission document (stored in IPFS) */
+export interface WorkSubmission {
+  type: 'work-submission';
+  specVersion: 2;
+  taskId: number;
+  deliverables: DeliverableSubmission[];
+  selfAssessment: Record<string, boolean>;
+  submittedAt: string;
+  revisionNumber: number;
+}
+
+/** Per-item review result from poster, L1, or L2 */
+export interface ChecklistItemReview {
+  checklistItemId: string;
+  result: 'pass' | 'fail' | 'partial';
+  score: number;
+  comment?: string;
+  source: 'poster' | 'l1' | 'l2';
+}
+
+/** Complete review document (stored in IPFS) */
+export interface ChecklistReview {
+  type: 'checklist-review';
+  taskId: number;
+  reviewer: string;
+  revisionNumber: number;
+  items: ChecklistItemReview[];
+  weightedScore: number;
+  decision: 'approve' | 'revision' | 'dispute';
+  timestamp: string;
+}
+
+/** L1 deterministic verification result */
+export interface L1CheckResult {
+  checklistItemId: string;
+  criterion: string;
+  checkType: string;
+  passed: boolean;
+  score: number;
+  details: string;
+}
+
+/** L2 AI review result */
+export interface L2CheckResult {
+  checklistItemId: string;
+  criterion: string;
+  score: number;
+  passed: boolean;
+  reasoning: string;
+  model: string;
+}
+
 export interface EnhancedTaskSpec extends TaskSpec {
   checklist: ChecklistItem[];
   rules: RuleItem[];
