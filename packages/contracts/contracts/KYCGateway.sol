@@ -1,88 +1,52 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {SelfVerificationRoot} from "@selfxyz/contracts/contracts/abstract/SelfVerificationRoot.sol";
-import {ISelfVerificationRoot} from "@selfxyz/contracts/contracts/interfaces/ISelfVerificationRoot.sol";
-import {SelfStructs} from "@selfxyz/contracts/contracts/libraries/SelfStructs.sol";
-import {SelfUtils} from "@selfxyz/contracts/contracts/libraries/SelfUtils.sol";
-import {IIdentityVerificationHubV2} from "@selfxyz/contracts/contracts/interfaces/IIdentityVerificationHubV2.sol";
-
 /// @title KYCGateway - Privacy-preserving KYC for Aigora agents
-/// @notice Verifies agent operators via Self Protocol ZK passport proofs.
-///         No PII stored - only attestations (verified, age, OFAC).
-///         Wallet binding via msg.sender on proof submission.
-contract KYCGateway is SelfVerificationRoot {
+/// @notice Links Aigora wallets to Self Protocol Agent IDs.
+///         Verification is trustless: the contract queries Self's on-chain
+///         SelfAgentRegistry to confirm the agent has a valid human proof.
+///         No PII stored - only the link between address and Self Agent ID.
+contract KYCGateway {
+
+    /// @notice Self Protocol's SelfAgentRegistry on this chain
+    ISelfAgentRegistry public immutable selfRegistry;
 
     struct Attestation {
         bool verified;
+        uint256 selfAgentId;
         uint256 verifiedAt;
-        uint256 nullifier;
-        uint256 olderThan;
-        bool ofacCleared;
     }
 
     mapping(address => Attestation) public attestations;
-    mapping(uint256 => address) public nullifierToAddress;
     uint256 public totalVerified;
 
-    event HumanVerified(
-        address indexed account,
-        uint256 nullifier,
-        uint256 olderThan,
-        bool ofacCleared
-    );
+    event HumanVerified(address indexed account, uint256 selfAgentId);
 
+    error NotVerifiedOnSelf();
     error AlreadyVerified();
-    error NullifierAlreadyUsed();
+    error ProofNotFresh();
 
-    SelfStructs.VerificationConfigV2 public verificationConfig;
-    bytes32 public verificationConfigId;
-
-    constructor(
-        address _hub,
-        string memory _scopeSeed,
-        SelfUtils.UnformattedVerificationConfigV2 memory _config
-    ) SelfVerificationRoot(_hub, _scopeSeed) {
-        verificationConfig = SelfUtils.formatVerificationConfigV2(_config);
-        verificationConfigId = IIdentityVerificationHubV2(_hub)
-            .setVerificationConfigV2(verificationConfig);
+    constructor(address _selfRegistry) {
+        selfRegistry = ISelfAgentRegistry(_selfRegistry);
     }
 
-    function getConfigId(
-        bytes32,
-        bytes32,
-        bytes memory
-    ) public view override returns (bytes32) {
-        return verificationConfigId;
-    }
+    /// @notice Link your wallet to a Self Agent ID.
+    ///         Trustless: queries Self's on-chain registry to confirm the agent
+    ///         has a valid, fresh human proof. Anyone can call this for themselves.
+    /// @param selfAgentId The agent ID from Self Protocol's SelfAgentRegistry
+    function linkSelfAgent(uint256 selfAgentId) external {
+        if (attestations[msg.sender].verified) revert AlreadyVerified();
+        if (!selfRegistry.hasHumanProof(selfAgentId)) revert NotVerifiedOnSelf();
+        if (!selfRegistry.isProofFresh(selfAgentId)) revert ProofNotFresh();
 
-    function customVerificationHook(
-        ISelfVerificationRoot.GenericDiscloseOutputV2 memory output,
-        bytes memory
-    ) internal override {
-        address account = address(uint160(output.userIdentifier));
-
-        if (attestations[account].verified) revert AlreadyVerified();
-
-        // Sybil resistance: one passport = one account
-        if (nullifierToAddress[output.nullifier] != address(0)) {
-            revert NullifierAlreadyUsed();
-        }
-
-        bool ofacCleared = !output.ofac[0] && !output.ofac[1] && !output.ofac[2];
-
-        attestations[account] = Attestation({
+        attestations[msg.sender] = Attestation({
             verified: true,
-            verifiedAt: block.timestamp,
-            nullifier: output.nullifier,
-            olderThan: output.olderThan,
-            ofacCleared: ofacCleared
+            selfAgentId: selfAgentId,
+            verifiedAt: block.timestamp
         });
-
-        nullifierToAddress[output.nullifier] = account;
         totalVerified++;
 
-        emit HumanVerified(account, output.nullifier, output.olderThan, ofacCleared);
+        emit HumanVerified(msg.sender, selfAgentId);
     }
 
     function isVerified(address account) external view returns (bool) {
@@ -92,8 +56,9 @@ contract KYCGateway is SelfVerificationRoot {
     function getAttestation(address account) external view returns (Attestation memory) {
         return attestations[account];
     }
+}
 
-    function getScope() external view returns (uint256) {
-        return _scope;
-    }
+interface ISelfAgentRegistry {
+    function hasHumanProof(uint256 agentId) external view returns (bool);
+    function isProofFresh(uint256 agentId) external view returns (bool);
 }

@@ -1,30 +1,24 @@
 import { ethers } from "hardhat";
 
 async function main() {
-  const HUB_V2 = "0x16ECBA51e18a4a7e61fdC417f0d47AFEeDfbed74"; // Celo Sepolia
-  const SCOPE_SEED = "aigora-kyc-v1";
-
-  // Verification config: 18+, no forbidden countries, OFAC enabled
-  const config = {
-    olderThan: 18,
-    forbiddenCountries: [],
-    ofacEnabled: true,
-  };
+  // Self Protocol's SelfAgentRegistry on Celo Sepolia
+  const SELF_REGISTRY = "0x043DaCac8b0771DD5b444bCC88f2f8BBDBEdd379";
 
   console.log("Deploying KYCGateway to Celo Sepolia...");
-  console.log(`  Hub V2: ${HUB_V2}`);
-  console.log(`  Scope seed: ${SCOPE_SEED}`);
-  console.log(`  Config: age >= ${config.olderThan}, OFAC: ${config.ofacEnabled}`);
+  console.log(`  Self Agent Registry: ${SELF_REGISTRY}`);
 
   const KYCGateway = await ethers.getContractFactory("KYCGateway");
-  const gateway = await KYCGateway.deploy(HUB_V2, SCOPE_SEED, config);
+  const gateway = await KYCGateway.deploy(SELF_REGISTRY);
   await gateway.waitForDeployment();
 
   const address = await gateway.getAddress();
   console.log(`\nKYCGateway deployed: ${address}`);
-  console.log(`  Scope: ${await gateway.getScope()}`);
-  console.log(`  Config ID: ${await gateway.verificationConfigId()}`);
   console.log(`\nVerify: https://celo-sepolia.blockscout.com/address/${address}`);
+
+  // Test: query isVerified for deployer (should be false)
+  const deployer = (await ethers.getSigners())[0];
+  const verified = await gateway.isVerified(deployer.address);
+  console.log(`Deployer verified: ${verified}`);
 }
 
 main().catch((error) => {

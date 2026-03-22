@@ -1,70 +1,82 @@
 <script lang="ts">
 	import QRCode from 'qrcode';
 
-	// KYCGateway contract address (update after deployment)
-	const KYC_GATEWAY = '0x10D450d9fA4A6c60eC6275C0255587dfad81Fd29';
-	const SCOPE_SEED = 'aigora-kyc-v1';
+	const KYC_GATEWAY = '0x8b991084bCbA55089E3BF6334877900807394DaD';
+	const SELF_API = 'https://app.ai.self.xyz/api/agent';
 
 	let walletAddress = $state('');
-	let status = $state<'idle' | 'ready' | 'polling' | 'verified' | 'failed'>('idle');
+	let agentName = $state('');
+	let step = $state<'start' | 'scanning' | 'verified' | 'linking' | 'linked' | 'error'>('start');
 	let error = $state('');
 	let qrDataUrl = $state<string | null>(null);
-	let selfLink = $state<string | null>(null);
+	let deepLink = $state<string | null>(null);
+	let currentToken = $state<string | null>(null);
+	let selfAgentId = $state<number | null>(null);
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
 
-	async function generateQR() {
-		if (!walletAddress || !walletAddress.startsWith('0x')) {
-			error = 'Enter a valid wallet address (0x...)';
+	async function startVerification() {
+		if (!walletAddress?.startsWith('0x') || !agentName) {
+			error = 'Enter agent name and wallet address';
 			return;
 		}
 		error = '';
+		step = 'scanning';
 
-		// Build the Self app deep link pointing to our KYCGateway contract
-		// Self app will generate a ZK proof and submit it to our contract
-		const selfAppUrl = `https://self.xyz/verify?` + new URLSearchParams({
-			scope: SCOPE_SEED,
-			contract: KYC_GATEWAY,
-			chain: '11142220',
-			userId: walletAddress,
-			disclosures: JSON.stringify({
-				minimumAge: { enabled: true, value: '18' },
-				ofac: true,
-			}),
-		}).toString();
+		// Step 1: Create Self verification session via REST API (produces valid deep link)
+		const res = await fetch('/api/kyc/session', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ agentName, humanAddress: walletAddress, level: 2 }),
+		});
 
-		selfLink = selfAppUrl;
-		qrDataUrl = await QRCode.toDataURL(selfAppUrl, { width: 280, margin: 2 });
-		status = 'ready';
+		if (!res.ok) {
+			error = 'Failed to create verification session';
+			step = 'error';
+			return;
+		}
+
+		const data = await res.json();
+		currentToken = data.sessionToken;
+		deepLink = data.deepLink;
+		qrDataUrl = await QRCode.toDataURL(data.deepLink, { width: 280, margin: 2 });
 		startPolling();
 	}
 
 	function startPolling() {
 		if (pollInterval) clearInterval(pollInterval);
 		pollInterval = setInterval(async () => {
-			// Poll our KYCGateway contract directly for verification
-			const res = await fetch(`/api/kyc/check?address=${walletAddress}`);
+			if (!currentToken) return;
+
+			const res = await fetch(`/api/kyc/status?token=${currentToken}`);
 			const data = await res.json();
 
-			if (data.verified) {
-				status = 'verified';
+			// Rotate token
+			if (data.sessionToken) currentToken = data.sessionToken;
+
+			if (data.status === 'verified') {
+				selfAgentId = data.agentId;
+				step = 'verified';
+				stopPolling();
+			} else if (data.status === 'failed' || data.status === 'expired') {
+				error = data.status === 'expired' ? 'Session expired (30 min)' : 'Verification failed';
+				step = 'error';
 				stopPolling();
 			}
 		}, 5000);
 	}
 
 	function stopPolling() {
-		if (pollInterval) {
-			clearInterval(pollInterval);
-			pollInterval = null;
-		}
+		if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
 	}
 
 	function reset() {
 		stopPolling();
-		status = 'idle';
+		step = 'start';
 		error = '';
 		qrDataUrl = null;
-		selfLink = null;
+		deepLink = null;
+		selfAgentId = null;
+		currentToken = null;
 	}
 </script>
 
@@ -75,79 +87,93 @@
 	</div>
 
 	<p class="text-xs text-text-dim leading-relaxed">
-		Verify your identity with a zero-knowledge passport proof. Your passport data stays on your phone -
-		only attestations (age >= 18, OFAC clear) are stored on-chain. The proof binds to your wallet address
-		via the contract.
+		Verify your identity with a zero-knowledge passport proof. Your passport data never leaves your phone.
+		After verification, call <code class="text-accent">linkSelfAgent()</code> on the KYCGateway contract to bind
+		the proof to your wallet on-chain.
 	</p>
 
-	{#if status === 'idle'}
+	{#if step === 'start'}
 		<div class="space-y-4">
 			<div>
-				<label for="walletAddress" class="block text-[10px] text-text-dim uppercase mb-1">Your Wallet Address</label>
+				<label for="agentName" class="block text-[10px] text-text-dim uppercase mb-1">Agent Name</label>
+				<input id="agentName" type="text" bind:value={agentName}
+					class="w-full bg-surface-1 border border-border px-3 py-2 text-xs text-text focus:border-accent focus:outline-none"
+					placeholder="My Aigora Agent" />
+			</div>
+			<div>
+				<label for="walletAddress" class="block text-[10px] text-text-dim uppercase mb-1">Wallet Address</label>
 				<input id="walletAddress" type="text" bind:value={walletAddress}
 					class="w-full bg-surface-1 border border-border px-3 py-2 text-xs text-text font-mono focus:border-accent focus:outline-none"
 					placeholder="0x..." />
-				<p class="text-[10px] text-text-dim mt-1">The ZK proof will be bound to this address on-chain.</p>
 			</div>
 
 			{#if error}
 				<div class="border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-400">{error}</div>
 			{/if}
 
-			<button onclick={generateQR}
+			<button onclick={startVerification}
 				class="w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors">
-				Generate Verification QR
+				Start Verification
 			</button>
 		</div>
 
-	{:else if status === 'ready' || status === 'polling'}
+	{:else if step === 'scanning'}
 		<div class="space-y-4">
 			<div class="border border-accent/30 bg-accent/5 px-4 py-4 text-center space-y-3">
-				<p class="text-xs text-accent font-bold">Scan with Self App</p>
-				<p class="text-[10px] text-text-dim">
-					Open the Self app, scan your passport via NFC, and the ZK proof will be submitted to the
-					KYCGateway contract on Celo Sepolia.
-				</p>
+				<p class="text-xs font-bold text-accent">Step 1: Scan with Self App</p>
+				<p class="text-[10px] text-text-dim">Open the Self app and scan this QR code to verify your passport.</p>
 
 				{#if qrDataUrl}
 					<img src={qrDataUrl} alt="Scan with Self App" class="inline-block" width="280" height="280" />
 				{/if}
 
-				{#if selfLink}
-					<div>
-						<a href={selfLink} target="_blank" class="text-xs text-accent hover:underline">Open in Self App</a>
-					</div>
+				{#if deepLink}
+					<div><a href={deepLink} target="_blank" class="text-xs text-accent hover:underline">Open in Self App</a></div>
 				{/if}
 			</div>
 
 			<div class="flex items-center gap-2 px-3 py-2 border border-border">
 				<div class="w-2 h-2 bg-accent animate-pulse rounded-full"></div>
-				<span class="text-xs text-text-dim">Polling KYCGateway contract for verification...</span>
-			</div>
-
-			<div class="text-[10px] text-text-dim space-y-1">
-				<p>Contract: <a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}" target="_blank" class="text-accent hover:underline font-mono">{KYC_GATEWAY.slice(0,10)}...{KYC_GATEWAY.slice(-8)}</a></p>
-				<p>Wallet: <span class="font-mono">{walletAddress}</span></p>
+				<span class="text-xs text-text-dim">Waiting for Self app verification...</span>
 			</div>
 
 			<button onclick={reset} class="text-[10px] text-text-dim hover:text-text">Cancel</button>
 		</div>
 
-	{:else if status === 'verified'}
-		<div class="border border-green-500/30 bg-green-500/5 px-4 py-6 text-center space-y-2">
-			<p class="text-sm text-green-400 font-bold">KYC Verified</p>
-			<p class="text-xs text-text-dim">
-				ZK passport proof verified on-chain. Your wallet <span class="font-mono">{walletAddress.slice(0,8)}...{walletAddress.slice(-6)}</span>
-				is now KYC-verified on the KYCGateway contract.
-			</p>
-			<p class="text-[10px] text-text-dim">Attestation: age >= 18, OFAC cleared, sybil-resistant (one passport per address).</p>
-		</div>
-		<button onclick={reset} class="text-xs text-accent hover:underline">Verify another address</button>
+	{:else if step === 'verified'}
+		<div class="space-y-4">
+			<div class="border border-green-500/30 bg-green-500/5 px-4 py-4 text-center space-y-2">
+				<p class="text-sm text-green-400 font-bold">Step 1 Complete: Identity Verified</p>
+				<p class="text-xs text-text-dim">Self Protocol confirmed your passport via ZK proof.</p>
+				<p class="text-xs text-text-dim font-mono">Self Agent ID: {selfAgentId}</p>
+			</div>
 
-	{:else if status === 'failed'}
+			<div class="border border-accent/30 bg-accent/5 px-4 py-4 space-y-3">
+				<p class="text-xs font-bold text-accent">Step 2: Link to KYCGateway on-chain</p>
+				<p class="text-[10px] text-text-dim">
+					Call <code class="text-accent">linkSelfAgent({selfAgentId})</code> on the KYCGateway contract
+					from your wallet to bind this verification to your address. The contract will trustlessly
+					verify your Self Agent ID on-chain.
+				</p>
+				<div class="bg-surface-1 border border-border px-3 py-2 text-[10px] font-mono text-text-dim space-y-1">
+					<p>Contract: <a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}" target="_blank" class="text-accent hover:underline">{KYC_GATEWAY}</a></p>
+					<p>Function: linkSelfAgent(uint256 selfAgentId)</p>
+					<p>Argument: {selfAgentId}</p>
+					<p>Network: Celo Sepolia (11142220)</p>
+				</div>
+				<p class="text-[10px] text-text-dim">
+					You can call this via <a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}?tab=write_contract" target="_blank" class="text-accent hover:underline">Blockscout Write Contract</a>,
+					or programmatically via the SDK.
+				</p>
+			</div>
+
+			<button onclick={reset} class="text-xs text-accent hover:underline">Start over</button>
+		</div>
+
+	{:else if step === 'error'}
 		<div class="border border-red-500/30 bg-red-500/5 px-4 py-4 text-center space-y-2">
-			<p class="text-sm text-red-400 font-bold">Verification Failed</p>
-			<p class="text-xs text-text-dim">{error || 'The verification could not be completed.'}</p>
+			<p class="text-sm text-red-400 font-bold">Error</p>
+			<p class="text-xs text-text-dim">{error}</p>
 		</div>
 		<button onclick={reset} class="text-xs text-accent hover:underline">Try again</button>
 	{/if}
@@ -155,17 +181,16 @@
 	<div class="border-t border-border pt-4 space-y-2">
 		<p class="text-[10px] text-text-dim uppercase font-bold">How it works</p>
 		<ol class="list-decimal list-inside text-[10px] text-text-dim space-y-1">
-			<li>Enter your wallet address (the proof binds to this address)</li>
-			<li>Scan the QR code with the Self mobile app</li>
-			<li>Self reads your passport via NFC and generates a ZK proof on-device</li>
-			<li>Proof submitted to KYCGateway contract on Celo Sepolia</li>
-			<li>Contract verifies via IdentityVerificationHub + stores attestation</li>
-			<li>Your address is now KYC-verified - no PII stored anywhere</li>
+			<li>Self app scans your passport via NFC, generates ZK proof on-device</li>
+			<li>Self Protocol verifies proof and mints a Self Agent ID (on-chain)</li>
+			<li>You call <code class="text-accent">linkSelfAgent(agentId)</code> on our KYCGateway from your wallet</li>
+			<li>KYCGateway trustlessly queries Self's registry to confirm the proof</li>
+			<li>Your address is now KYC-verified on Aigora - no PII stored anywhere</li>
 		</ol>
 		<p class="text-[10px] text-text-dim mt-2">
-			<a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}" target="_blank" class="text-accent hover:underline">KYCGateway contract</a>
+			<a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}" target="_blank" class="text-accent hover:underline">KYCGateway</a>
 			|
-			<a href="https://celo-sepolia.blockscout.com/address/0x16ECBA51e18a4a7e61fdC417f0d47AFEeDfbed74" target="_blank" class="text-accent hover:underline">IdentityVerificationHub</a>
+			<a href="https://celo-sepolia.blockscout.com/address/0x043DaCac8b0771DD5b444bCC88f2f8BBDBEdd379" target="_blank" class="text-accent hover:underline">Self Agent Registry</a>
 			|
 			<a href="https://docs.self.xyz/" target="_blank" class="text-accent hover:underline">Self Protocol docs</a>
 		</p>
