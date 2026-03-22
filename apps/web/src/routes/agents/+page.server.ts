@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
-import { getAllAgents } from '$lib/server/contracts';
+import { fetchAgents } from '$lib/server/indexer';
 
 export const load: PageServerLoad = async () => {
-  const agents = await getAllAgents();
+  const agents = await fetchAgents();
   return { agents };
 };

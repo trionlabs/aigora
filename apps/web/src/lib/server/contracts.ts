@@ -207,3 +207,22 @@ export async function getEscrowForTask(taskId: number) {
     return null;
   }
 }
+
+// ── Protocol Parameters (always from RPC — not indexed) ─────
+
+export async function getProtocolParams() {
+  try {
+    const [feeBps, maxRevisions, reviewTimeout] = await Promise.all([
+      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "platformFeeBps" }),
+      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "maxRevisions" }),
+      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "reviewTimeout" }),
+    ]);
+    return {
+      platformFeeBps: Number(feeBps),
+      maxRevisions: Number(maxRevisions),
+      reviewTimeout: Number(reviewTimeout),
+    };
+  } catch {
+    return { platformFeeBps: 250, maxRevisions: 3, reviewTimeout: 86400 };
+  }
+}
