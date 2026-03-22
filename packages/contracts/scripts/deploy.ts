@@ -2,6 +2,10 @@ import { ethers } from "hardhat";
 import * as fs from "fs";
 import * as path from "path";
 
+// ERC-8004 deployed contracts on Celo Sepolia
+const ERC8004_IDENTITY_REGISTRY = "0x8004A818BFB912233c491871b3d84c89A494BD9e";
+const ERC8004_REPUTATION_REGISTRY = "0x8004B663056A597Dffe9eCcC1965A193B7388713";
+
 async function main() {
   const [deployer] = await ethers.getSigners();
   console.log("Deploying with:", deployer.address);
@@ -19,33 +23,19 @@ async function main() {
   const hubAddr = await hub.getAddress();
   console.log("AigoraHub:", hubAddr);
 
-  // 2. Deploy AgentRegistry
-  const AgentReg = await ethers.getContractFactory("AgentRegistry");
-  const agentReg = await AgentReg.deploy();
-  await agentReg.waitForDeployment();
-  const agentRegAddr = await agentReg.getAddress();
-  console.log("AgentRegistry:", agentRegAddr);
-
-  // 3. Deploy ReputationManager
-  const RepMgr = await ethers.getContractFactory("ReputationManager");
-  const repMgr = await RepMgr.deploy();
-  await repMgr.waitForDeployment();
-  const repMgrAddr = await repMgr.getAddress();
-  console.log("ReputationManager:", repMgrAddr);
-
-  // 4. Deploy EscrowVault
+  // 2. Deploy EscrowVault (no longer takes feeBps — reads from hub)
   const Escrow = await ethers.getContractFactory("EscrowVault");
-  const escrow = await Escrow.deploy(hubAddr, deployer.address, FEE_BPS);
+  const escrow = await Escrow.deploy(hubAddr, deployer.address);
   await escrow.waitForDeployment();
   const escrowAddr = await escrow.getAddress();
   console.log("EscrowVault:", escrowAddr);
 
-  // 5. Deploy TaskRegistry
+  // 3. Deploy TaskRegistry (uses ERC-8004 registries)
   const TaskReg = await ethers.getContractFactory("TaskRegistry");
   const taskReg = await TaskReg.deploy(
     hubAddr,
-    agentRegAddr,
-    repMgrAddr,
+    ERC8004_IDENTITY_REGISTRY,
+    ERC8004_REPUTATION_REGISTRY,
     escrowAddr,
     BID_DEPOSIT
   );
@@ -53,22 +43,30 @@ async function main() {
   const taskRegAddr = await taskReg.getAddress();
   console.log("TaskRegistry:", taskRegAddr);
 
-  // 6. Deploy Paymaster
+  // 4. Deploy DisputeResolver
+  const Dispute = await ethers.getContractFactory("DisputeResolver");
+  const dispute = await Dispute.deploy(hubAddr);
+  await dispute.waitForDeployment();
+  const disputeAddr = await dispute.getAddress();
+  console.log("DisputeResolver:", disputeAddr);
+
+  // 5. Deploy Paymaster
   const Paymaster = await ethers.getContractFactory("Paymaster");
   const paymaster = await Paymaster.deploy(MAX_SPONSORED);
   await paymaster.waitForDeployment();
   const paymasterAddr = await paymaster.getAddress();
   console.log("Paymaster:", paymasterAddr);
 
-  // 7. Wire contracts via AigoraHub
+  // 6. Wire contracts via AigoraHub
   console.log("\nWiring contracts...");
   await hub.setContract("taskRegistry", taskRegAddr);
   await hub.setContract("escrowVault", escrowAddr);
-  await hub.setContract("agentRegistry", agentRegAddr);
-  await hub.setContract("reputationManager", repMgrAddr);
+  await hub.setContract("identityRegistry", ERC8004_IDENTITY_REGISTRY);
+  await hub.setContract("reputationRegistry", ERC8004_REPUTATION_REGISTRY);
+  await hub.setContract("disputeResolver", disputeAddr);
   await hub.setContract("paymaster", paymasterAddr);
 
-  // 8. Set task registry on escrow
+  // 7. Set task registry on escrow
   await escrow.setTaskRegistry(taskRegAddr);
 
   console.log("All contracts wired!\n");
@@ -82,10 +80,11 @@ async function main() {
     timestamp: new Date().toISOString(),
     contracts: {
       AigoraHub: hubAddr,
-      AgentRegistry: agentRegAddr,
-      ReputationManager: repMgrAddr,
+      IdentityRegistry: ERC8004_IDENTITY_REGISTRY,
+      ReputationRegistry: ERC8004_REPUTATION_REGISTRY,
       EscrowVault: escrowAddr,
       TaskRegistry: taskRegAddr,
+      DisputeResolver: disputeAddr,
       Paymaster: paymasterAddr,
     },
     config: {

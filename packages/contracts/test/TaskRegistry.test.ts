@@ -4,20 +4,35 @@ import { time } from "@nomicfoundation/hardhat-network-helpers";
 import {
   TaskRegistry,
   EscrowVault,
-  AgentRegistry,
-  ReputationManager,
   AigoraHub,
   MockERC20,
 } from "../typechain-types";
 import { SignerWithAddress } from "@nomicfoundation/hardhat-ethers/signers";
 
+// We deploy a mock ERC-8004 Identity Registry for testing
+// since the real one is on Celo Sepolia. The mock simply returns
+// the caller as owner and allows isAuthorizedOrOwner.
+async function deployMockIdentityRegistry() {
+  const factory = await ethers.getContractFactory("MockIdentityRegistry");
+  const contract = await factory.deploy();
+  await contract.waitForDeployment();
+  return contract;
+}
+
+async function deployMockReputationRegistry() {
+  const factory = await ethers.getContractFactory("MockReputationRegistry");
+  const contract = await factory.deploy();
+  await contract.waitForDeployment();
+  return contract;
+}
+
 describe("TaskRegistry", () => {
   let hub: AigoraHub;
-  let agentReg: AgentRegistry;
-  let repManager: ReputationManager;
   let escrow: EscrowVault;
   let taskReg: TaskRegistry;
   let usdc: MockERC20;
+  let mockIdentity: any;
+  let mockReputation: any;
 
   let admin: SignerWithAddress;
   let treasury: SignerWithAddress;
@@ -34,31 +49,31 @@ describe("TaskRegistry", () => {
   beforeEach(async () => {
     [admin, treasury, poster, worker, worker2] = await ethers.getSigners();
 
-    // Deploy all contracts
+    // Deploy mock tokens
     const MockFactory = await ethers.getContractFactory("MockERC20");
     usdc = await MockFactory.deploy("USD Coin", "USDC");
 
+    // Deploy hub
     const HubFactory = await ethers.getContractFactory("AigoraHub");
     hub = await HubFactory.deploy(FEE_BPS, MAX_REVISIONS, REVIEW_TIMEOUT);
 
-    const AgentFactory = await ethers.getContractFactory("AgentRegistry");
-    agentReg = await AgentFactory.deploy();
+    // Deploy mock ERC-8004 registries
+    mockIdentity = await deployMockIdentityRegistry();
+    mockReputation = await deployMockReputationRegistry();
 
-    const RepFactory = await ethers.getContractFactory("ReputationManager");
-    repManager = await RepFactory.deploy();
-
+    // Deploy escrow
     const EscrowFactory = await ethers.getContractFactory("EscrowVault");
     escrow = await EscrowFactory.deploy(
       await hub.getAddress(),
-      treasury.address,
-      FEE_BPS
+      treasury.address
     );
 
+    // Deploy task registry with ERC-8004 mock addresses
     const TaskFactory = await ethers.getContractFactory("TaskRegistry");
     taskReg = await TaskFactory.deploy(
       await hub.getAddress(),
-      await agentReg.getAddress(),
-      await repManager.getAddress(),
+      await mockIdentity.getAddress(),
+      await mockReputation.getAddress(),
       await escrow.getAddress(),
       BID_DEPOSIT
     );
@@ -68,13 +83,17 @@ describe("TaskRegistry", () => {
       .connect(admin)
       .setTaskRegistry(await taskReg.getAddress());
 
-    // Register agents
-    await agentReg.connect(poster).registerAgent("ipfs://poster");
-    await agentReg.connect(worker).registerAgent("ipfs://worker");
-    await agentReg.connect(worker2).registerAgent("ipfs://worker2");
+    // Register agent IDs on mock identity registry
+    await mockIdentity.connect(poster).mockRegister(1);
+    await mockIdentity.connect(worker).mockRegister(2);
+    await mockIdentity.connect(worker2).mockRegister(3);
+
+    // Set agent IDs on task registry
+    await taskReg.connect(poster).setAgentId(1);
+    await taskReg.connect(worker).setAgentId(2);
+    await taskReg.connect(worker2).setAgentId(3);
 
     // Fund agents with USDC
-    const usdcAddr = await usdc.getAddress();
     await usdc.mint(poster.address, BUDGET * 10n);
     await usdc.mint(worker.address, BID_DEPOSIT * 10n);
     await usdc.mint(worker2.address, BID_DEPOSIT * 10n);
@@ -88,7 +107,7 @@ describe("TaskRegistry", () => {
 
   async function postDefaultTask(): Promise<bigint> {
     const deadline = BigInt(await time.latest()) + 86400n;
-    const tx = await taskReg
+    await taskReg
       .connect(poster)
       .postTask(
         "ipfs://spec",
@@ -98,7 +117,6 @@ describe("TaskRegistry", () => {
         0, // min reputation
         await usdc.getAddress()
       );
-    const receipt = await tx.wait();
     return 0n; // first task ID
   }
 
@@ -111,15 +129,6 @@ describe("TaskRegistry", () => {
       expect(task.budget).to.equal(BUDGET);
       expect(task.status).to.equal(0); // Open
       expect(task.specIPFS).to.equal("ipfs://spec");
-    });
-
-    it("should reject unregistered poster", async () => {
-      const deadline = BigInt(await time.latest()) + 86400n;
-      await expect(
-        taskReg
-          .connect(admin)
-          .postTask("ipfs://spec", BUDGET, deadline, 0, 0, await usdc.getAddress())
-      ).to.be.revertedWith("Not registered");
     });
 
     it("should reject past deadline", async () => {
@@ -135,7 +144,7 @@ describe("TaskRegistry", () => {
   describe("bid", () => {
     it("should submit a bid with deposit", async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600, "");
 
       const bids = await taskReg.getBids(0);
       expect(bids.length).to.equal(1);
@@ -145,32 +154,64 @@ describe("TaskRegistry", () => {
 
     it("should prevent double bid", async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600, "");
       await expect(
-        taskReg.connect(worker).bid(0, BUDGET / 3n, 3600)
+        taskReg.connect(worker).bid(0, BUDGET / 3n, 3600, "")
       ).to.be.revertedWith("Already bid");
     });
 
     it("should reject bid exceeding budget", async () => {
       await postDefaultTask();
       await expect(
-        taskReg.connect(worker).bid(0, BUDGET + 1n, 3600)
+        taskReg.connect(worker).bid(0, BUDGET + 1n, 3600, "")
       ).to.be.revertedWith("Price exceeds budget");
     });
 
-    it("should reject unregistered bidder", async () => {
+    it("should store proposalIPFS in bid", async () => {
       await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600, "ipfs://proposal-abc");
+
+      const bids = await taskReg.getBids(0);
+      expect(bids[0].proposalIPFS).to.equal("ipfs://proposal-abc");
+    });
+
+    it("should prevent self-bid (poster bidding on own task)", async () => {
+      await postDefaultTask();
+      await usdc.mint(poster.address, BID_DEPOSIT);
       await expect(
-        taskReg.connect(admin).bid(0, BUDGET / 2n, 3600)
-      ).to.be.revertedWith("Not registered");
+        taskReg.connect(poster).bid(0, BUDGET / 2n, 3600, "")
+      ).to.be.revertedWith("No self-bid");
+    });
+  });
+
+  describe("withdrawBid", () => {
+    it("should allow bidder to withdraw from open task", async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600, "");
+
+      const before = await usdc.balanceOf(worker.address);
+      await taskReg.connect(worker).withdrawBid(0);
+      const after_ = await usdc.balanceOf(worker.address);
+
+      expect(after_ - before).to.equal(BID_DEPOSIT);
+    });
+
+    it("should reject withdraw from non-open task", async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+
+      await expect(
+        taskReg.connect(worker).withdrawBid(0)
+      ).to.be.revertedWith("Not open");
     });
   });
 
   describe("acceptBid", () => {
     beforeEach(async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600);
-      await taskReg.connect(worker2).bid(0, BUDGET / 3n, 7200);
+      await taskReg.connect(worker).bid(0, BUDGET / 2n, 3600, "");
+      await taskReg.connect(worker2).bid(0, BUDGET / 3n, 7200, "");
     });
 
     it("should accept bid and move to InProgress", async () => {
@@ -192,12 +233,18 @@ describe("TaskRegistry", () => {
         taskReg.connect(worker).acceptBid(0, worker.address)
       ).to.be.revertedWith("Not poster");
     });
+
+    it("should reject accepting non-existent bidder", async () => {
+      await expect(
+        taskReg.connect(poster).acceptBid(0, admin.address)
+      ).to.be.revertedWith("No bid from bidder");
+    });
   });
 
   describe("submitWork + approve", () => {
     beforeEach(async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
       await taskReg.connect(poster).acceptBid(0, worker.address);
     });
 
@@ -234,7 +281,7 @@ describe("TaskRegistry", () => {
   describe("requestRevision", () => {
     beforeEach(async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
       await taskReg.connect(poster).acceptBid(0, worker.address);
       await taskReg.connect(worker).submitWork(0, "ipfs://result-v1");
     });
@@ -267,7 +314,7 @@ describe("TaskRegistry", () => {
   describe("triggerAutoApprove", () => {
     beforeEach(async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
       await taskReg.connect(poster).acceptBid(0, worker.address);
       await taskReg.connect(worker).submitWork(0, "ipfs://result");
     });
@@ -300,11 +347,76 @@ describe("TaskRegistry", () => {
 
     it("should reject cancel on in-progress task", async () => {
       await postDefaultTask();
-      await taskReg.connect(worker).bid(0, BUDGET, 3600);
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
       await taskReg.connect(poster).acceptBid(0, worker.address);
       await expect(
         taskReg.connect(poster).cancel(0)
       ).to.be.revertedWith("Can only cancel open tasks");
+    });
+  });
+
+  describe("expireTask", () => {
+    it("should expire task after deadline passes", async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+
+      // Advance time past deadline
+      await time.increase(86401);
+
+      const posterBefore = await usdc.balanceOf(poster.address);
+      const workerBefore = await usdc.balanceOf(worker.address);
+      await taskReg.expireTask(0);
+
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(7); // Expired
+
+      // Poster gets budget back
+      const posterAfter = await usdc.balanceOf(poster.address);
+      expect(posterAfter - posterBefore).to.equal(BUDGET);
+
+      // Worker gets deposit back
+      const workerAfter = await usdc.balanceOf(worker.address);
+      expect(workerAfter - workerBefore).to.equal(BID_DEPOSIT);
+    });
+
+    it("should reject expiry before deadline", async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+
+      await expect(taskReg.expireTask(0)).to.be.revertedWith(
+        "Deadline not passed"
+      );
+    });
+
+    it("should reject expiry on open task", async () => {
+      await postDefaultTask();
+      await time.increase(86401);
+      await expect(taskReg.expireTask(0)).to.be.revertedWith(
+        "Wrong status for expiry"
+      );
+    });
+  });
+
+  describe("disputeTask", () => {
+    beforeEach(async () => {
+      await postDefaultTask();
+      await taskReg.connect(worker).bid(0, BUDGET, 3600, "");
+      await taskReg.connect(poster).acceptBid(0, worker.address);
+      await taskReg.connect(worker).submitWork(0, "ipfs://result");
+    });
+
+    it("should create dispute on under-review task", async () => {
+      await taskReg.connect(poster).disputeTask(0);
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(8); // Disputed
+    });
+
+    it("should reject dispute from non-poster", async () => {
+      await expect(
+        taskReg.connect(worker).disputeTask(0)
+      ).to.be.revertedWith("Not poster");
     });
   });
 });

@@ -8,8 +8,8 @@ contract AigoraHub is AccessControl {
 
     address public taskRegistry;
     address public escrowVault;
-    address public agentRegistry;
-    address public reputationManager;
+    address public identityRegistry; // ERC-8004
+    address public reputationRegistry; // ERC-8004
     address public disputeResolver;
     address public paymaster;
 
@@ -40,9 +40,9 @@ contract AigoraHub is AccessControl {
         bytes32 nameHash = keccak256(bytes(name));
         if (nameHash == keccak256("taskRegistry")) taskRegistry = addr;
         else if (nameHash == keccak256("escrowVault")) escrowVault = addr;
-        else if (nameHash == keccak256("agentRegistry")) agentRegistry = addr;
-        else if (nameHash == keccak256("reputationManager"))
-            reputationManager = addr;
+        else if (nameHash == keccak256("identityRegistry")) identityRegistry = addr;
+        else if (nameHash == keccak256("reputationRegistry"))
+            reputationRegistry = addr;
         else if (nameHash == keccak256("disputeResolver"))
             disputeResolver = addr;
         else if (nameHash == keccak256("paymaster")) paymaster = addr;

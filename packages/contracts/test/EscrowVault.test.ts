@@ -28,8 +28,7 @@ describe("EscrowVault", () => {
     const VaultFactory = await ethers.getContractFactory("EscrowVault");
     vault = await VaultFactory.deploy(
       await hubContract.getAddress(),
-      treasury.address,
-      FEE_BPS
+      treasury.address
     );
 
     // Set task registry (admin has DEFAULT_ADMIN_ROLE on hub)
@@ -146,24 +145,62 @@ describe("EscrowVault", () => {
     });
   });
 
-  describe("dispute", () => {
-    it("should set status to Disputed", async () => {
+  describe("dispute + resolveDispute", () => {
+    beforeEach(async () => {
       await vault
         .connect(taskRegistry)
         .deposit(1, poster.address, await usdc.getAddress(), BUDGET);
+      await vault.connect(taskRegistry).setBeneficiary(1, worker.address);
+    });
+
+    it("should set status to Disputed", async () => {
       await vault.connect(taskRegistry).dispute(1);
       const escrow = await vault.getEscrow(1);
       expect(escrow.status).to.equal(3); // Disputed
     });
 
+    it("should resolve dispute in favor of worker", async () => {
+      await vault.connect(taskRegistry).dispute(1);
+      const expectedFee = (BUDGET * FEE_BPS) / 10000n;
+      const expectedPayout = BUDGET - expectedFee;
+
+      await vault.connect(taskRegistry).resolveDispute(1, 2); // FavorWorker
+      expect(await usdc.balanceOf(worker.address)).to.equal(expectedPayout);
+      expect(await usdc.balanceOf(treasury.address)).to.equal(expectedFee);
+    });
+
+    it("should resolve dispute in favor of poster", async () => {
+      await vault.connect(taskRegistry).dispute(1);
+      const before = await usdc.balanceOf(poster.address);
+      await vault.connect(taskRegistry).resolveDispute(1, 1); // FavorPoster
+      const after_ = await usdc.balanceOf(poster.address);
+      expect(after_ - before).to.equal(BUDGET);
+    });
+
+    it("should resolve dispute with split", async () => {
+      await vault.connect(taskRegistry).dispute(1);
+      await vault.connect(taskRegistry).resolveDispute(1, 3); // Split
+
+      const halfAmount = BUDGET / 2n;
+      const halfFee = (BUDGET * FEE_BPS) / 10000n / 2n;
+      const workerAmount = halfAmount - halfFee;
+      const posterAmount = BUDGET - halfAmount;
+
+      expect(await usdc.balanceOf(worker.address)).to.equal(workerAmount);
+      // poster gets their half back (depositor)
+    });
+
     it("should reject dispute on non-locked escrow", async () => {
-      await vault
-        .connect(taskRegistry)
-        .deposit(1, poster.address, await usdc.getAddress(), BUDGET);
       await vault.connect(taskRegistry).refund(1);
       await expect(
         vault.connect(taskRegistry).dispute(1)
       ).to.be.revertedWith("Not locked");
+    });
+
+    it("should reject resolve on non-disputed escrow", async () => {
+      await expect(
+        vault.connect(taskRegistry).resolveDispute(1, 2)
+      ).to.be.revertedWith("Not disputed");
     });
   });
 
