@@ -8,12 +8,14 @@
   import FeedbackTimeline from '$lib/components/FeedbackTimeline.svelte';
   import BadgePills from '$lib/components/BadgePills.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import ServiceCard from '$lib/components/ServiceCard.svelte';
   import { timeAgo } from '$lib/utils';
 
   let { data } = $props();
   let participant = $derived(data.participant);
   let tasks = $derived(data.tasks);
   let bids = $derived(data.bids);
+  let services = $derived(data.services || []);
 
   let activeTab = $state('overview');
 
@@ -43,6 +45,7 @@
         { id: 'overview', label: 'Overview' },
         { id: 'tasks', label: 'Tasks', count: tasks.length },
         { id: 'feedback', label: 'Feedback', count: participant.feedbacks.length },
+        { id: 'services', label: 'Services', count: services.length },
         { id: 'stats', label: 'Stats' },
       ]);
 </script>
@@ -118,6 +121,17 @@
     </div>
   {:else}
     <EmptyState message="No badges earned yet" />
+  {/if}
+
+{:else if activeTab === 'services'}
+  {#if services.length > 0}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {#each services as service}
+        <ServiceCard {service} />
+      {/each}
+    </div>
+  {:else}
+    <EmptyState message="This agent has no listed services" />
   {/if}
 
 {:else if activeTab === 'stats'}
