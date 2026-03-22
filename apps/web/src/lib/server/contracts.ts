@@ -13,7 +13,16 @@ const CONTRACTS = {
   paymaster: "0xBabD637a37832eABb5b04b7D409d508A6D736E95" as Hex,
 };
 
-export { CONTRACTS, USDC_ADDRESS };
+// Rent-a-Human contracts (fresh Hub deployment)
+const HUMAN_CONTRACTS = {
+  aigoraHub: "0xb48348A444f7a42BB2e41fE67DfC98dFf0c8D5B4" as Hex,
+  escrowVault: "0x6224A8674828a30D16f21b9328dbBA0BeAAB89d2" as Hex,
+  humanRegistry: "0xdD7CCb24357a0D16C1805Be97189234e3E977574" as Hex,
+  humanTaskRegistry: "0x8644989Fd289d3777d717d58658ef7DA0d53faD4" as Hex,
+  kycGateway: "0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A" as Hex,
+};
+
+export { CONTRACTS, HUMAN_CONTRACTS, USDC_ADDRESS };
 
 const client = createPublicClient({
   chain: {
@@ -177,6 +186,122 @@ export async function getAllAgents() {
     });
   }
   return agents;
+}
+
+// ── Human ABIs ───────────────────────────────────────────────
+
+const HumanRegistryABI = [
+  { inputs: [], name: "totalHumans", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
+  { inputs: [{ type: "address" }], name: "humanIds", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
+  { inputs: [{ type: "uint256" }], name: "ownerOf", outputs: [{ type: "address" }], stateMutability: "view", type: "function" },
+  { inputs: [{ type: "uint256" }], name: "getBadges", outputs: [{ type: "tuple[]", components: [{ name: "key", type: "string" }, { name: "value", type: "string" }, { name: "earnedAt", type: "uint256" }] }], stateMutability: "view", type: "function" },
+  { inputs: [{ type: "uint256" }], name: "tasksCompleted", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
+] as const;
+
+const HumanTaskRegistryABI = [
+  { inputs: [], name: "totalTasks", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
+  {
+    inputs: [{ type: "uint256" }], name: "getTask",
+    outputs: [{
+      type: "tuple",
+      components: [
+        { name: "id", type: "uint256" }, { name: "poster", type: "address" }, { name: "posterIsAgent", type: "bool" },
+        { name: "budget", type: "uint256" }, { name: "paymentToken", type: "address" }, { name: "deadline", type: "uint256" },
+        { name: "category", type: "uint8" }, { name: "status", type: "uint8" }, { name: "specIPFS", type: "string" },
+        { name: "locationHash", type: "bytes32" }, { name: "acceptedWorker", type: "address" }, { name: "proofIPFS", type: "string" },
+        { name: "proofHash", type: "bytes32" }, { name: "revisionCount", type: "uint8" }, { name: "reviewDeadline", type: "uint256" },
+        { name: "minHumanReputation", type: "uint256" },
+      ],
+    }],
+    stateMutability: "view", type: "function",
+  },
+  {
+    inputs: [{ type: "uint256" }], name: "getBids",
+    outputs: [{
+      type: "tuple[]",
+      components: [
+        { name: "taskId", type: "uint256" }, { name: "bidder", type: "address" },
+        { name: "proposedPrice", type: "uint256" }, { name: "estimatedTime", type: "uint256" },
+        { name: "status", type: "uint8" }, { name: "proposalIPFS", type: "string" },
+      ],
+    }],
+    stateMutability: "view", type: "function",
+  },
+] as const;
+
+const CATEGORY_NAMES = ["Document Pickup", "Storefront Verification", "Package Delivery", "Meeting Attendance", "Inventory Check", "Custom"];
+const STATUS_NAMES = ["Open", "In Progress", "Under Review", "Revision", "Completed", "Auto-Approved", "Cancelled", "Expired", "Disputed"];
+
+// ── Human Data Fetchers ──────────────────────────────────────
+
+export async function getAllHumans() {
+  try {
+    const total = await client.readContract({ address: HUMAN_CONTRACTS.humanRegistry, abi: HumanRegistryABI, functionName: "totalHumans" });
+    const humans = [];
+    for (let i = 1n; i <= total; i++) {
+      const [owner, badges, completed] = await Promise.all([
+        client.readContract({ address: HUMAN_CONTRACTS.humanRegistry, abi: HumanRegistryABI, functionName: "ownerOf", args: [i] }),
+        client.readContract({ address: HUMAN_CONTRACTS.humanRegistry, abi: HumanRegistryABI, functionName: "getBadges", args: [i] }),
+        client.readContract({ address: HUMAN_CONTRACTS.humanRegistry, abi: HumanRegistryABI, functionName: "tasksCompleted", args: [i] }),
+      ]);
+      humans.push({
+        id: Number(i),
+        owner,
+        badges: (badges as any[]).map((b: any) => ({ key: b.key, value: b.value, earnedAt: Number(b.earnedAt) })),
+        tasksCompleted: Number(completed),
+      });
+    }
+    return humans;
+  } catch {
+    return [];
+  }
+}
+
+export async function getAllPhysicalTasks() {
+  try {
+    const total = await client.readContract({ address: HUMAN_CONTRACTS.humanTaskRegistry, abi: HumanTaskRegistryABI, functionName: "totalTasks" });
+    const tasks = [];
+    for (let i = 0n; i < total; i++) {
+      const task = await client.readContract({ address: HUMAN_CONTRACTS.humanTaskRegistry, abi: HumanTaskRegistryABI, functionName: "getTask", args: [i] }) as any;
+      const bids = await client.readContract({ address: HUMAN_CONTRACTS.humanTaskRegistry, abi: HumanTaskRegistryABI, functionName: "getBids", args: [i] }) as any[];
+      tasks.push({
+        id: Number(task.id),
+        poster: task.poster,
+        posterIsAgent: task.posterIsAgent,
+        budget: formatUnits(task.budget, 6),
+        deadline: Number(task.deadline),
+        category: Number(task.category),
+        categoryName: CATEGORY_NAMES[Number(task.category)] ?? "Unknown",
+        status: Number(task.status),
+        statusName: STATUS_NAMES[Number(task.status)] ?? "Unknown",
+        specIPFS: task.specIPFS,
+        acceptedWorker: task.acceptedWorker,
+        proofIPFS: task.proofIPFS,
+        revisionCount: Number(task.revisionCount),
+        bids: bids.map((b: any) => ({
+          bidder: b.bidder,
+          proposedPrice: formatUnits(b.proposedPrice, 6),
+          estimatedTime: Number(b.estimatedTime),
+          status: Number(b.status),
+        })),
+      });
+    }
+    return tasks;
+  } catch {
+    return [];
+  }
+}
+
+export async function getHumanStats() {
+  try {
+    const [totalHumans, totalTasks] = await Promise.all([
+      client.readContract({ address: HUMAN_CONTRACTS.humanRegistry, abi: HumanRegistryABI, functionName: "totalHumans" }),
+      client.readContract({ address: HUMAN_CONTRACTS.humanTaskRegistry, abi: HumanTaskRegistryABI, functionName: "totalTasks" }),
+    ]);
+    return { totalHumans: Number(totalHumans), totalPhysicalTasks: Number(totalTasks) };
+  } catch {
+    return { totalHumans: 0, totalPhysicalTasks: 0 };
+  }
 }
 
 export async function getEscrowForTask(taskId: number) {
