@@ -4,13 +4,9 @@
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import { TASK_REGISTRY, TASK_REGISTRY_ABI } from '$lib/constants';
 	import { wallet } from '$lib/wallet.svelte';
+	import type { ProfileData } from '$lib/types/agent-profile';
 
-	type ProfileData = {
-		name: string;
-		description: string;
-		skills: string[];
-		endpoints: Array<{ type: 'x402' | 'a2a' | 'mcp' | 'rest'; url: string; price?: string; description?: string }>;
-	};
+	const GET_AGENT_ID_ABI = [{ name: 'getAgentId', type: 'function', stateMutability: 'view', inputs: [{ name: 'addr', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 
 	let phase = $state<'checking' | 'already-registered' | 'form' | 'submitting' | 'done'>('checking');
 	let profileData = $state<ProfileData | null>(null);
@@ -18,38 +14,33 @@
 	let resultAgentId = $state<bigint | null>(null);
 	let resultTxHash = $state<string | null>(null);
 	let existingAgentId = $state<bigint | null>(null);
+	let checkedAddress = $state<string | null>(null);
 
 	$effect(() => {
 		if (!wallet.isConnected || !wallet.publicClient || !wallet.address) {
-			phase = 'checking';
+			if (phase !== 'done' && phase !== 'submitting') phase = 'checking';
 			return;
 		}
+		// Only check once per address, and don't overwrite done/submitting
+		if (phase === 'done' || phase === 'submitting') return;
+		if (checkedAddress === wallet.address) return;
 		checkExisting();
 	});
 
 	async function checkExisting() {
+		checkedAddress = wallet.address;
 		try {
-			const has = await wallet.publicClient!.readContract({
+			// Single call — getAgentId reverts if not set
+			const id = await wallet.publicClient!.readContract({
 				address: TASK_REGISTRY,
-				abi: TASK_REGISTRY_ABI,
-				functionName: 'hasAgentId',
+				abi: GET_AGENT_ID_ABI,
+				functionName: 'getAgentId',
 				args: [wallet.address!],
 			});
-			if (has) {
-				try {
-					const id = await wallet.publicClient!.readContract({
-						address: TASK_REGISTRY,
-						abi: [{ name: 'getAgentId', type: 'function', stateMutability: 'view', inputs: [{ name: 'addr', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const,
-						functionName: 'getAgentId',
-						args: [wallet.address!],
-					});
-					existingAgentId = id as bigint;
-				} catch { /* ignore */ }
-				phase = 'already-registered';
-			} else {
-				phase = 'form';
-			}
+			existingAgentId = id as bigint;
+			phase = 'already-registered';
 		} catch {
+			// Reverts means not registered
 			phase = 'form';
 		}
 	}
@@ -65,6 +56,10 @@
 		resultTxHash = txHash;
 		triggerRegistration = false;
 		phase = 'done';
+	}
+
+	function handleRegError() {
+		triggerRegistration = false;
 	}
 </script>
 
@@ -141,6 +136,7 @@
 			{profileData}
 			trigger={triggerRegistration}
 			onComplete={handleComplete}
+			onError={handleRegError}
 		/>
 
 		<button

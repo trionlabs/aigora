@@ -1,19 +1,6 @@
 <script lang="ts">
 	import EndpointEditor from './EndpointEditor.svelte';
-
-	type Endpoint = {
-		type: 'x402' | 'a2a' | 'mcp' | 'rest';
-		url: string;
-		price?: string;
-		description?: string;
-	};
-
-	type ProfileData = {
-		name: string;
-		description: string;
-		skills: string[];
-		endpoints: Endpoint[];
-	};
+	import type { Endpoint, ProfileData } from '$lib/types/agent-profile';
 
 	let {
 		initial = { name: '', description: '', skills: [], endpoints: [] },

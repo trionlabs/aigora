@@ -1,10 +1,5 @@
 <script lang="ts">
-	type Endpoint = {
-		type: 'x402' | 'a2a' | 'mcp' | 'rest';
-		url: string;
-		price?: string;
-		description?: string;
-	};
+	import type { Endpoint } from '$lib/types/agent-profile';
 
 	let { endpoints = $bindable([]), maxEndpoints = 10 }: {
 		endpoints: Endpoint[];

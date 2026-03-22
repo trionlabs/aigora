@@ -95,8 +95,6 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     supportedTrust: body.supportedTrust ?? ['reputation'],
   };
 
-  const content = JSON.stringify(metadata);
-
   // Upload to Pinata
   if (env.PINATA_API_KEY) {
     const res = await fetch('https://api.pinata.cloud/pinning/pinJSONToIPFS', {
@@ -120,6 +118,6 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 
   // Dev fallback
   const { createHash } = await import('crypto');
-  const hash = createHash('sha256').update(content).digest('hex').slice(0, 32);
+  const hash = createHash('sha256').update(JSON.stringify(metadata)).digest('hex').slice(0, 32);
   return json({ cid: `ipfs://${hash}` });
 };

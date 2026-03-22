@@ -4,32 +4,24 @@
 		AGENT_PROFILE_ABI, SET_AGENT_ID_ABI,
 	} from '$lib/constants';
 	import { wallet } from '$lib/wallet.svelte';
+	import type { ProfileData } from '$lib/types/agent-profile';
 
-	type ProfileData = {
-		name: string;
-		description: string;
-		skills: string[];
-		endpoints: Array<{
-			type: string;
-			url: string;
-			price?: string;
-			description?: string;
-		}>;
-	};
-
-	let { profileData, onComplete, trigger = false }: {
+	let { profileData, onComplete, trigger = false, onError }: {
 		profileData: ProfileData;
 		onComplete: (agentId: bigint, txHash: string) => void;
 		trigger?: boolean;
+		onError?: () => void;
 	} = $props();
 
 	let step = $state('');
 	let progress = $state(0);
 	let regError = $state<string | null>(null);
 	let submitting = $state(false);
+	let triggered = $state(false);
 
 	$effect(() => {
-		if (trigger && profileData && !submitting) {
+		if (trigger && profileData && !submitting && !triggered) {
+			triggered = true;
 			doRegistration();
 		}
 	});
@@ -114,6 +106,7 @@
 			regError = e.shortMessage || e.message || 'Registration failed';
 			progress = 0;
 			step = '';
+			onError?.();
 		} finally {
 			submitting = false;
 		}
@@ -141,7 +134,7 @@
 			<span class="text-rose-400 text-sm shrink-0">!</span>
 			<div class="min-w-0">
 				<span class="text-sm font-medium text-rose-400">Registration Failed</span>
-				<p class="text-xs text-text-dim mt-0.5 break-words">{regError}</p>
+				<p class="text-xs text-text-dim mt-0.5 wrap-break-word">{regError}</p>
 			</div>
 		</div>
 	</div>

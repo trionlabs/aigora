@@ -9,9 +9,11 @@
 	import ServiceCard from '$lib/components/ServiceCard.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import AgentProfileForm from '$lib/components/agent-profile/AgentProfileForm.svelte';
+	import { onDestroy } from 'svelte';
 	import { timeAgo, avgFeedbackScores } from '$lib/utils';
 	import { wallet } from '$lib/wallet.svelte';
 	import { IDENTITY_REGISTRY, AGENT_PROFILE_ABI } from '$lib/constants';
+	import type { ProfileData } from '$lib/types/agent-profile';
 
 	let { data } = $props();
 	let agent = $derived(data.participant);
@@ -33,7 +35,15 @@
 	let updateSuccess = $state(false);
 	let updateError = $state<string | null>(null);
 
-	async function handleProfileUpdate(profileData: { name: string; description: string; skills: string[]; endpoints: any[] }) {
+	// Close edit if wallet disconnects
+	$effect(() => {
+		if (!isOwner && editing && !updating) editing = false;
+	});
+
+	let successTimer: ReturnType<typeof setTimeout> | null = null;
+	onDestroy(() => { if (successTimer) clearTimeout(successTimer); });
+
+	async function handleProfileUpdate(pd: ProfileData) {
 		if (!wallet.walletClient || !wallet.publicClient) return;
 		updating = true;
 		updateError = null;
@@ -43,10 +53,10 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					type: 'Agent',
-					name: profileData.name,
-					description: profileData.description,
-					skills: profileData.skills,
-					endpoints: profileData.endpoints,
+					name: pd.name,
+					description: pd.description,
+					skills: pd.skills,
+					endpoints: pd.endpoints,
 					supportedTrust: ['reputation'],
 				}),
 			});
@@ -65,7 +75,7 @@
 
 			editing = false;
 			updateSuccess = true;
-			setTimeout(() => { updateSuccess = false; }, 5000);
+			successTimer = setTimeout(() => { updateSuccess = false; }, 5000);
 		} catch (e: any) {
 			updateError = e.shortMessage || e.message || 'Update failed';
 		} finally {
