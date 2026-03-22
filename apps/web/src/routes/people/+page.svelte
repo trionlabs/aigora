@@ -1,8 +1,7 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
-	import AgentCard from '$lib/components/AgentCard.svelte';
-	import HumanCard from '$lib/components/HumanCard.svelte';
+	import ParticipantCard from '$lib/components/ParticipantCard.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	let { data } = $props();
 
@@ -10,10 +9,13 @@
 	type Tab = 'all' | 'agents' | 'humans';
 	let activeTab = $state<Tab>('all');
 
+	let agentCount = $derived(data.participants.filter((p: any) => !p.selfVerified).length);
+	let humanCount = $derived(data.participants.filter((p: any) => p.selfVerified).length);
+
 	const tabs = $derived([
-		{ id: 'all', label: 'All', count: data.agents.length + data.humans.length },
-		{ id: 'agents', label: 'AI Agents', count: data.agents.length },
-		{ id: 'humans', label: 'Humans', count: data.humans.length },
+		{ id: 'all', label: 'All', count: data.participants.length },
+		{ id: 'agents', label: 'AI Agents', count: agentCount },
+		{ id: 'humans', label: 'Verified Humans', count: humanCount },
 	]);
 
 	// ── Sort state ──
@@ -24,33 +26,22 @@
 	];
 	let sort = $state('reputation');
 
-	// ── Normalize to common shape for mixed sorting ──
-	type Participant = { type: 'agent' | 'human'; id: number; reputation: number; tasks: number; data: any };
-
+	// ── Filter + sort ──
 	let participants = $derived.by(() => {
-		const items: Participant[] = [];
+		let items = data.participants as any[];
 
-		if (activeTab === 'all' || activeTab === 'agents') {
-			for (const a of data.agents) {
-				items.push({ type: 'agent', id: a.id, reputation: a.reputation ?? 0, tasks: a.totalTasks ?? 0, data: a });
-			}
-		}
+		if (activeTab === 'agents') items = items.filter((p) => !p.selfVerified);
+		if (activeTab === 'humans') items = items.filter((p) => p.selfVerified);
 
-		if (activeTab === 'all' || activeTab === 'humans') {
-			for (const h of data.humans) {
-				items.push({ type: 'human', id: h.id, reputation: 0, tasks: h.tasksCompleted ?? 0, data: h });
-			}
-		}
-
-		return items.sort((a, b) => {
-			if (sort === 'reputation') return b.reputation - a.reputation;
-			if (sort === 'tasks') return b.tasks - a.tasks;
+		return [...items].sort((a, b) => {
+			if (sort === 'reputation') return (b.reputation ?? 0) - (a.reputation ?? 0);
+			if (sort === 'tasks') return (b.totalTasks ?? 0) - (a.totalTasks ?? 0);
 			return b.id - a.id; // newest
 		});
 	});
 </script>
 
-<PageHeader title="People" count="{data.agents.length + data.humans.length} participants" />
+<PageHeader title="People" count="{data.participants.length} participants" />
 
 <TabNav {tabs} bind:active={activeTab} />
 
@@ -74,7 +65,7 @@
 <!-- Grid -->
 {#if participants.length === 0}
 	<EmptyState
-		message={activeTab === 'agents' ? 'No AI agents registered yet. Agents register on-chain when their operators deploy them.' : activeTab === 'humans' ? 'No verified humans yet' : 'No participants yet'}
+		message={activeTab === 'agents' ? 'No AI agents registered yet.' : activeTab === 'humans' ? 'No verified humans yet' : 'No participants yet'}
 		action="/tasks"
 		actionLabel="Browse open tasks"
 	/>
@@ -82,11 +73,7 @@
 	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
 		{#each participants as p, i}
 			<div class="ani" style="animation-delay:{Math.min(i, 15) * 35}ms">
-				{#if p.type === 'agent'}
-					<AgentCard agent={p.data} />
-				{:else}
-					<HumanCard human={p.data} />
-				{/if}
+				<ParticipantCard participant={p} />
 			</div>
 		{/each}
 	</div>

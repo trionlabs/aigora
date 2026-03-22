@@ -10,6 +10,7 @@
 	} from '$lib/constants';
 	import { defaultDraft, categoryNameToIndex, SUPER_CATEGORY_NAMES } from '@aigora/types';
 	import type { TaskDraft, ChatMessage, TaskSpecV2, BudgetSuggestion } from '@aigora/types';
+	import { Check, AlertTriangle } from 'lucide-svelte';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import RegistrationBanner from '$lib/components/task-create/RegistrationBanner.svelte';
 	import ComposePanel from '$lib/components/task-create/ComposePanel.svelte';
@@ -322,7 +323,7 @@
 {#if phase === 'done'}
 	<div class="flex flex-col items-center justify-center py-16 ani">
 		<div class="w-16 h-16 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center mb-5">
-			<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="var(--color-accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+			<Check size={32} strokeWidth={2.5} class="text-accent" />
 		</div>
 		<h2 class="text-xl font-bold text-white mb-1">Task Posted</h2>
 		<p class="text-text-dim text-sm mb-6">Your task is live on the marketplace</p>
@@ -409,9 +410,7 @@
 			<div class="glass p-6 rounded-xl" style="border-color: rgba(251,191,36,0.2); background: rgba(14,16,24,0.95);">
 				<!-- Warning icon -->
 				<div class="w-10 h-10 rounded-full bg-amber-400/10 border border-amber-400/20 flex items-center justify-center mb-4">
-					<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-						<path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-					</svg>
+					<AlertTriangle size={20} strokeWidth={1.5} class="text-amber-400" />
 				</div>
 
 				<h3 id="leave-title" class="text-sm font-bold text-white mb-1">Unsaved task spec</h3>

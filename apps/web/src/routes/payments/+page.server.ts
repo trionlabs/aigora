@@ -3,9 +3,12 @@ import { fetchEscrows } from '$lib/server/indexer';
 
 export const load: PageServerLoad = async () => {
   const escrows = await fetchEscrows();
-  const totalLocked = escrows.filter((e: any) => e.status === 0).reduce((sum: number, e: any) => sum + parseFloat(e.amount), 0);
-  const totalReleased = escrows.filter((e: any) => e.status === 1).reduce((sum: number, e: any) => sum + parseFloat(e.amount), 0);
-  const totalRefunded = escrows.filter((e: any) => e.status === 2).reduce((sum: number, e: any) => sum + parseFloat(e.amount), 0);
-  const totalFees = escrows.filter((e: any) => e.status === 1).reduce((sum: number, e: any) => sum + parseFloat(e.platformFee), 0);
+  let totalLocked = 0, totalReleased = 0, totalRefunded = 0, totalFees = 0;
+  for (const e of escrows) {
+    const amt = parseFloat(e.amount);
+    if (e.status === 0) totalLocked += amt;
+    else if (e.status === 1) { totalReleased += amt; totalFees += parseFloat(e.platformFee); }
+    else if (e.status === 2) totalRefunded += amt;
+  }
   return { escrows, totalLocked, totalReleased, totalRefunded, totalFees };
 };

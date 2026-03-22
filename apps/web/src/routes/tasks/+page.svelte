@@ -3,6 +3,7 @@
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import BottomSheet from '$lib/components/BottomSheet.svelte';
+	import { SlidersHorizontal } from 'lucide-svelte';
 	import { categoryLabel } from '$lib/utils';
 	let { data } = $props();
 
@@ -92,7 +93,7 @@
 			class="sm:hidden flex items-center gap-1.5 px-3 min-h-11 rounded-lg border border-border-dim/40 bg-surface-2 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
 			onclick={() => filterOpen = true}
 		>
-			<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+			<SlidersHorizontal size={14} strokeWidth={1.5} />
 			Filter{#if activeFilterCount > 0}<span class="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent text-[11px] font-semibold">{activeFilterCount}</span>{/if}
 		</button>
 		<!-- Mobile sort -->

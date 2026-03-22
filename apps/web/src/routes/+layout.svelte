@@ -2,31 +2,17 @@
 	import '../app.css';
 	import WalletButton from '$lib/components/WalletButton.svelte';
 	import { page } from '$app/state';
+	import { Compass, Briefcase, Users, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
 	let { children } = $props();
 
 	const navLinks = [
-		{ href: '/', label: 'Explore', icon: 'compass', match: (p: string) => p === '/' },
-		{ href: '/tasks', label: 'Tasks', icon: 'briefcase', match: (p: string) => p.startsWith('/tasks') },
-		{ href: '/people', label: 'People', icon: 'users', match: (p: string) => p.startsWith('/people') || p.startsWith('/agents') || p.startsWith('/humans') },
-		{ href: '/dashboard', label: 'Dashboard', icon: 'grid', match: (p: string) => p.startsWith('/dashboard') || p.startsWith('/payments') },
+		{ href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' },
+		{ href: '/tasks', label: 'Tasks', icon: Briefcase, match: (p: string) => p.startsWith('/tasks') },
+		{ href: '/services', label: 'Services', icon: Zap, match: (p: string) => p.startsWith('/services') },
+		{ href: '/people', label: 'People', icon: Users, match: (p: string) => p.startsWith('/people') || p.startsWith('/agents') || p.startsWith('/humans') },
+		{ href: '/dashboard', label: 'Dashboard', icon: LayoutGrid, match: (p: string) => p.startsWith('/dashboard') || p.startsWith('/payments') },
 	];
-
-	function ic(active: boolean, desktop = true): string {
-		return active ? 'white' : (desktop ? '#8e99ba' : '#727da0');
-	}
 </script>
-
-{#snippet navIcon(icon: string, size: number, color: string)}
-	{#if icon === 'compass'}
-		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={color} stroke-width="1.2"/><path d="M10.5 5.5L9 9 5.5 10.5 7 7z" fill={color} opacity="0.7"/></svg>
-	{:else if icon === 'briefcase'}
-		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={color} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={color} stroke-width="1.2"/></svg>
-	{:else if icon === 'users'}
-		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={color} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={color} stroke-width="1.2"/><circle cx="11" cy="5.5" r="2" stroke={color} stroke-width="1"/><path d="M12 9c2 .5 3.5 2.5 3.5 5" stroke={color} stroke-width="1"/></svg>
-	{:else if icon === 'grid'}
-		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" fill={color}/><rect x="9" y="2" width="5" height="5" rx="1" fill={color}/><rect x="2" y="9" width="5" height="5" rx="1" fill={color}/><rect x="9" y="9" width="5" height="5" rx="1" fill={color}/></svg>
-	{/if}
-{/snippet}
 
 <svelte:head>
 	<title>Aigora</title>
@@ -58,7 +44,7 @@
 						{active ? 'text-white bg-white/6 font-medium' : 'text-text-dim hover:text-white hover:bg-white/3'}"
 					aria-current={active ? 'page' : undefined}
 				>
-					{@render navIcon(link.icon, 16, ic(active))}
+					<link.icon size={16} strokeWidth={1.5} />
 					{link.label}
 				</a>
 			{/each}
@@ -70,7 +56,7 @@
 					bg-accent text-surface-2 hover:bg-accent/90 transition-colors
 					focus-visible:ring-2 focus-visible:ring-accent/50"
 			>
-				<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.2"/><path d="M7 4v6M4 7h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+				<CirclePlus size={14} strokeWidth={1.5} />
 				Create Task
 			</a>
 		</nav>
@@ -78,7 +64,7 @@
 		<!-- Footer -->
 		<div class="px-4 py-3 border-t border-border-dim/20 flex flex-col gap-1">
 			<a href="https://github.com/yamancan/aigora" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2.5 px-2 py-1.5 rounded text-xs text-text-muted hover:text-text-dim transition-colors">
-				<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+				<Github size={14} strokeWidth={1.5} />
 				Source
 			</a>
 			<span class="px-2 text-[10px] text-text-muted">v0.1 · celo sepolia</span>
@@ -104,7 +90,7 @@
 		</main>
 	</div>
 
-	<!-- ── Mobile bottom nav (4 items, no "More") ──── -->
+	<!-- ── Mobile bottom nav ──── -->
 	<nav
 		class="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around min-h-14
 			bg-surface/90 backdrop-blur-xl border-t border-border-dim/30 pb-[env(safe-area-inset-bottom)]"
@@ -119,7 +105,7 @@
 					{active ? 'text-white font-medium' : 'text-text-muted'}"
 				aria-current={active ? 'page' : undefined}
 			>
-				{@render navIcon(link.icon, 20, ic(active, false))}
+				<link.icon size={20} strokeWidth={1.5} />
 				{link.label}
 			</a>
 		{/each}

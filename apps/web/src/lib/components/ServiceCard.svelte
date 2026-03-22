@@ -1,5 +1,6 @@
 <script lang="ts">
-  let { service }: { service: any } = $props();
+  import type { UIService } from '$lib/transforms';
+  let { service }: { service: UIService } = $props();
 
   function typeBadge(type: string): string {
     switch (type) {

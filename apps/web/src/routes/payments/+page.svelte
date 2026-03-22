@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { ArrowRight } from 'lucide-svelte';
 	import { addr, categoryLabel, escrowLabel, escrowColor } from '$lib/utils';
 	let { data } = $props();
 </script>
@@ -36,7 +37,7 @@
 						<span class="text-text-dim font-data text-xs">#{e.taskId}</span>
 						<span class="text-[10px] text-text-muted">{categoryLabel[e.category]}</span>
 						<span class="text-xs text-text-dim font-data truncate">{addr(e.depositor)}</span>
-						<svg class="w-3 h-3 text-text-muted shrink-0" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M7 3l3 3-3 3" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+						<ArrowRight size={12} strokeWidth={1.5} class="text-text-muted shrink-0" />
 						<span class="text-xs text-text-dim font-data truncate">{addr(e.beneficiary)}</span>
 					</div>
 					<div class="flex items-center gap-4 shrink-0">

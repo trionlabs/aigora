@@ -6,6 +6,7 @@
 	import { transformBid } from '$lib/transforms';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
+	import { CheckCircle } from 'lucide-svelte';
 	import BidCard from '$lib/components/BidCard.svelte';
 	import BudgetDisplay from '$lib/components/BudgetDisplay.svelte';
 	import StickyActionBar from '$lib/components/StickyActionBar.svelte';
@@ -36,7 +37,7 @@
 	);
 	let realtimeStatus = $state(getStatus());
 	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { const s = getStatus(); if (s !== realtimeStatus) realtimeStatus = s; }, 3000); });
 	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	let activeTab = $state('description');
@@ -231,7 +232,7 @@
 				{/if}
 			{:else if cta?.disabled}
 				<div class="flex items-center justify-center min-h-12 rounded-lg bg-surface-3 text-text-muted font-semibold text-sm cursor-default">
-					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mr-2"><path d="M5 8l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
+					<CheckCircle size={14} strokeWidth={1.5} class="mr-2" />
 					{cta.label}
 				</div>
 			{/if}

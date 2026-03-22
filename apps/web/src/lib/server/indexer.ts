@@ -7,9 +7,10 @@ function sb() {
   return _sb!;
 }
 
-// ── Agent transform (server-only, needs metadata resolution) ─
+// ── Participant transform (unified agent + human) ─
 
-function transformAgent(raw: any, metadata?: AgentMetadata | null): any {
+function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
+  const selfVerified = raw.self_verified ?? false;
   return {
     id: Number(raw.id),
     owner: raw.owner,
@@ -19,7 +20,9 @@ function transformAgent(raw: any, metadata?: AgentMetadata | null): any {
     feedbackCount: raw.feedback_count ?? 0,
     totalTasks: raw.total_tasks ?? 0,
     registeredAt: Number(raw.registered_at),
-    name: metadata?.name || `Agent #${Number(raw.id)}`,
+    selfVerified,
+    selfAgentId: raw.self_agent_id ?? undefined,
+    name: metadata?.name || (selfVerified ? `Human #${Number(raw.id)}` : `Agent #${Number(raw.id)}`),
     description: metadata?.description || null,
     skills: metadata?.skills || [],
     supportedCategories: metadata?.supportedCategories || [],
@@ -41,33 +44,44 @@ async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>>
   return groupBidsByTask(data || []);
 }
 
-// ── Exported: Agents ──────────────────────────
+// ── Exported: Participants (unified agents + humans) ─────────
 
-export async function fetchAgents(params?: { limit?: number }) {
+const PARTICIPANT_COLS = "id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id";
+
+export async function fetchParticipants(params?: { limit?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation' }) {
   if (!_sb) return [];
-  const { data: raw, error } = await sb()
+  const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
+  let query = sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at")
-    .order("registered_at", { ascending: false })
+    .select(PARTICIPANT_COLS)
+    .order(col, { ascending: false })
     .limit(params?.limit ?? 50);
 
+  if (params?.filter === 'humans') query = query.eq('self_verified', true);
+  else if (params?.filter === 'agents') query = query.eq('self_verified', false);
+
+  const { data: raw, error } = await query;
   if (error) {
-    console.error("fetchAgents error:", error);
+    console.error("fetchParticipants error:", error);
     return [];
   }
 
-  const agents = raw || [];
-  const uris = agents.map((a: any) => a.metadata_uri).filter(Boolean);
+  const rows = raw || [];
+  const uris = rows.map((a: any) => a.metadata_uri).filter(Boolean);
   const metaMap = await resolveMetadataBatch(uris);
 
-  return agents.map((a: any) => transformAgent(a, metaMap.get(a.metadata_uri)));
+  return rows.map((a: any) => transformParticipant(a, metaMap.get(a.metadata_uri)));
 }
 
-export async function fetchAgent(id: number) {
+export async function fetchAgents(params?: { limit?: number }) {
+  return fetchParticipants({ ...params, filter: 'agents' });
+}
+
+export async function fetchParticipant(id: number) {
   if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at")
+    .select(PARTICIPANT_COLS)
     .eq("id", id)
     .single();
 
@@ -84,7 +98,7 @@ export async function fetchAgent(id: number) {
   ]);
 
   return {
-    ...transformAgent(raw, meta),
+    ...transformParticipant(raw, meta),
     feedbacks: (feedbacks || []).map((f: any) => ({
       from: f.from_address,
       quality: f.quality,
@@ -93,6 +107,11 @@ export async function fetchAgent(id: number) {
       timestamp: Number(f.timestamp),
     })),
   };
+}
+
+// Keep fetchAgent as alias for backward compat
+export async function fetchAgent(id: number) {
+  return fetchParticipant(id);
 }
 
 export async function fetchAgentTasks(agentId: number) {
@@ -213,6 +232,7 @@ export async function fetchEscrows() {
 export interface PlatformStats {
   totalTasks: number;
   totalAgents: number;
+  totalHumans: number;
   openTasks: number;
   completedTasks: number;
   disputedTasks: number;
@@ -221,7 +241,7 @@ export interface PlatformStats {
   openDisputes: number;
 }
 
-const EMPTY_STATS: PlatformStats = { totalTasks: 0, totalAgents: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0 };
+const EMPTY_STATS: PlatformStats = { totalTasks: 0, totalAgents: 0, totalHumans: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0 };
 
 export async function fetchStats(): Promise<PlatformStats> {
   if (!_sb) return EMPTY_STATS;
@@ -295,46 +315,32 @@ export async function fetchServicesByAgent(agentId: number): Promise<UIService[]
 
   const { data, error } = await sb()
     .from("agent_services")
-    .select("id, agent_id, type, url, description, price, currency, category, is_active, created_at")
+    .select("id, agent_id, type, url, description, price, currency, category, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)")
     .eq("agent_id", agentId)
     .eq("is_active", true)
     .order("created_at", { ascending: false });
 
   if (error) return [];
 
-  return (data || []).map((s: any) => ({
-    id: s.id,
-    agentId: s.agent_id,
-    agentName: `Agent #${s.agent_id}`,
-    agentReputation: 0,
-    type: s.type,
-    url: s.url,
-    description: s.description,
-    price: s.price,
-    currency: s.currency || 'USDC',
-    category: s.category,
-    isActive: s.is_active,
-  }));
+  const rows = data || [];
+  const uris = rows.map((s: any) => s.agent?.metadata_uri).filter(Boolean);
+  const metaMap = await resolveMetadataBatch(uris);
+
+  return rows.map((s: any) => {
+    const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
+    return {
+      id: s.id,
+      agentId: s.agent_id,
+      agentName: agentMeta?.name || `Agent #${s.agent_id}`,
+      agentReputation: s.agent?.reputation_score ?? 0,
+      type: s.type,
+      url: s.url,
+      description: s.description,
+      price: s.price,
+      currency: s.currency || 'USDC',
+      category: s.category,
+      isActive: s.is_active,
+    };
+  });
 }
 
-// ── Exported: Humans (still via RPC — not in Supabase yet) ──
-
-export async function fetchHumans(params?: { limit?: number }) {
-  try {
-    const { getAllHumans } = await import("./contracts");
-    const humans = await getAllHumans();
-    return humans.slice(0, params?.limit ?? 50);
-  } catch {
-    return [];
-  }
-}
-
-export async function fetchHuman(id: number) {
-  try {
-    const { getAllHumans } = await import("./contracts");
-    const humans = await getAllHumans();
-    return humans.find((h: any) => h.id === id) ?? null;
-  } catch {
-    return null;
-  }
-}

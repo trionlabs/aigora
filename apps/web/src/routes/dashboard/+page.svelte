@@ -165,7 +165,7 @@
 	);
 	let realtimeStatus = $state(getStatus());
 	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
+	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { const s = getStatus(); if (s !== realtimeStatus) realtimeStatus = s; }, 3000); });
 	onDestroy(() => { clearInterval(statusTimer); if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
 </script>
 

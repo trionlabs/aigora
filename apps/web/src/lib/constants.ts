@@ -2,6 +2,7 @@ import type { Hex } from "viem";
 import { CONTRACTS, USDC_ADDRESS as _USDC } from "$lib/addresses";
 
 export const TASK_REGISTRY = CONTRACTS.taskRegistry;
+export const IDENTITY_REGISTRY = CONTRACTS.identityRegistry;
 export const USDC_ADDRESS = _USDC;
 
 // Fee currency adapter for USDC on Celo Sepolia (CIP-64)
@@ -15,7 +16,10 @@ export const MIN_BUDGET_USDC = 0.01;
 export const MAX_BUDGET_USDC = 100_000;
 export const MIN_DEADLINE_HOURS = 1;
 export const MAX_DESCRIPTION_LENGTH = 5000;
-export const MAX_WIZARD_MESSAGES = 20;
+export const MAX_WIZARD_MESSAGES = 10;
+
+// Budget validation regex (no leading zeros, max 6 decimals)
+export const BUDGET_REGEX = /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/;
 
 // ABI fragments
 export const ERC20_ABI = [
@@ -69,5 +73,27 @@ export const TASK_REGISTRY_ABI = [
     stateMutability: "view",
     inputs: [{ name: "addr", type: "address" }],
     outputs: [{ type: "bool" }],
+  },
+] as const;
+
+// ERC-8004 Identity Registry — for agent registration
+export const IDENTITY_REGISTRY_ABI = [
+  {
+    name: "register",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "agentURI", type: "string" }],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;
+
+// TaskRegistry.setAgentId — link agent to task posting
+export const SET_AGENT_ID_ABI = [
+  {
+    name: "setAgentId",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    outputs: [],
   },
 ] as const;
