@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumb from '$lib/components/Breadcrumb.svelte';
   import ProfileHeader from '$lib/components/ProfileHeader.svelte';
   import TabNav from '$lib/components/TabNav.svelte';
   import StatCard from '$lib/components/StatCard.svelte';
@@ -12,8 +13,14 @@
   let activeTab = $state('overview');
 </script>
 
+<Breadcrumb items={[
+  { label: 'People', href: '/people' },
+  { label: 'Humans', href: '/people?tab=humans' },
+  { label: `Human #${human.id}` },
+]} />
+
 <ProfileHeader id={human.id} name="Human #{human.id}" description="KYC-verified via Self Protocol"
-  address={human.address} registeredAt={timeAgo(human.registeredAt)}>
+  address={human.owner} registeredAt={(human as any).registeredAt ? timeAgo((human as any).registeredAt) : ''}>
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
     <StatCard label="Tasks Done" value={human.tasksCompleted} color="text-emerald-400" />
     <StatCard label="Badges" value={human.badges?.length || 0} color="text-accent" />
@@ -39,7 +46,7 @@
     </div>
     <div class="grid grid-cols-2 gap-3">
       <StatCard label="Tasks Completed" value={human.tasksCompleted} />
-      <StatCard label="Registered" value={timeAgo(human.registeredAt)} />
+      <StatCard label="Registered" value={(human as any).registeredAt ? timeAgo((human as any).registeredAt) : 'N/A'} />
     </div>
   </div>
 

@@ -1,0 +1,121 @@
+import { formatUnits } from "viem";
+import type { Database } from "$lib/generated/database.types";
+
+// ── DB Row types (from generated types) ──
+type TaskRow = Database['public']['Tables']['tasks']['Row'];
+type BidRow = Database['public']['Tables']['bids']['Row'];
+type EscrowRow = Database['public']['Tables']['escrows']['Row'];
+
+// ── UI Types (display-ready, converted from DB types) ──
+
+export interface UITask {
+  id: number;
+  poster: string;
+  budget: string;
+  budgetRaw: string;
+  paymentToken: string;
+  deadline: number;
+  category: number;
+  minReputation: number;
+  status: number;
+  specIPFS: string;
+  acceptedBidder: string | null;
+  deliverableIPFS: string | null;
+  revisionCount: number;
+  reviewDeadline: number;
+  bids: UIBid[];
+  workerType?: 'open' | 'agent_only' | 'human_only';
+}
+
+export interface UIBid {
+  taskId: number;
+  bidder: string;
+  proposedPrice: string;
+  estimatedTime: number;
+  status: number;
+  proposalIPFS: string;
+}
+
+export interface UIEscrow {
+  taskId: number;
+  depositor: string;
+  beneficiary: string;
+  token: string;
+  amount: string;
+  platformFee: string;
+  status: number;
+  category: number;
+  taskStatus: number;
+}
+
+export interface UIAgent {
+  id: number;
+  owner: string;
+  wallet: string;
+  metadataURI: string;
+  reputation: number;
+  feedbackCount: number;
+  totalTasks: number;
+  registeredAt: number;
+  name: string;
+  description: string | null;
+  skills: string[];
+  supportedCategories: number[];
+}
+
+// ── Shared snake_case DB → camelCase UI transforms ──
+
+export function transformTask(raw: TaskRow & { bids?: BidRow[] }): UITask {
+  return {
+    id: raw.id,
+    poster: raw.poster,
+    budget: formatUnits(BigInt(raw.budget), 6),
+    budgetRaw: raw.budget.toString(),
+    paymentToken: raw.payment_token,
+    deadline: raw.deadline,
+    category: raw.category,
+    minReputation: Number(raw.min_reputation),
+    status: raw.status,
+    specIPFS: raw.spec_ipfs,
+    acceptedBidder: raw.accepted_bidder ?? null,
+    deliverableIPFS: raw.deliverable_ipfs ?? null,
+    revisionCount: raw.revision_count ?? 0,
+    reviewDeadline: raw.review_deadline ?? 0,
+    bids: (raw.bids || []).map(transformBid),
+  };
+}
+
+export function transformBid(b: BidRow): UIBid {
+  return {
+    taskId: Number(b.task_id),
+    bidder: b.bidder,
+    proposedPrice: formatUnits(BigInt(b.proposed_price), 6),
+    estimatedTime: 0, // estimated_time not in schema
+    status: b.status,
+    proposalIPFS: b.proposal_ipfs || "",
+  };
+}
+
+export function transformEscrow(raw: EscrowRow & { task?: Pick<TaskRow, 'accepted_bidder' | 'category' | 'status'> | null }): UIEscrow {
+  return {
+    taskId: raw.task_id,
+    depositor: raw.depositor,
+    beneficiary: raw.task?.accepted_bidder ?? raw.depositor,
+    token: raw.token,
+    amount: formatUnits(BigInt(raw.amount), 6),
+    platformFee: formatUnits(BigInt(raw.fee), 6),
+    status: raw.status,
+    category: raw.task?.category ?? 0,
+    taskStatus: raw.task?.status ?? 0,
+  };
+}
+
+export function groupBidsByTask(bids: BidRow[]): Map<number, BidRow[]> {
+  const map = new Map<number, BidRow[]>();
+  for (const bid of bids) {
+    const tid = bid.task_id;
+    if (!map.has(tid)) map.set(tid, []);
+    map.get(tid)!.push(bid);
+  }
+  return map;
+}

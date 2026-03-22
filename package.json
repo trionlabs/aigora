@@ -5,7 +5,8 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "test": "turbo test",
-    "lint": "turbo lint"
+    "lint": "turbo lint",
+    "gen:types": "supabase gen types typescript --local > apps/web/src/lib/generated/database.types.ts"
   },
   "devDependencies": {
     "turbo": "^2",
