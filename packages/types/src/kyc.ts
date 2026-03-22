@@ -6,13 +6,9 @@ export enum KYCLevel {
 }
 
 export interface KYCAttestation {
-  level: KYCLevel;
   verified: boolean;
+  selfAgentId: number;      // Self Protocol Agent ID (ERC-721 on SelfAgentRegistry)
   verifiedAt: number;       // unix timestamp
-  nullifier: string;        // sybil resistance
-  olderThan: number;        // verified minimum age (0 if not checked)
-  ofacCleared: boolean;
-  agentCount: number;       // how many agents this human controls
 }
 
 export interface KYCVerificationSession {
@@ -21,12 +17,4 @@ export interface KYCVerificationSession {
   status: "pending" | "verified" | "failed" | "expired";
   createdAt: number;
   expiresAt: number;        // 30 min TTL
-}
-
-export interface SelfAgentInfo {
-  agentId: bigint;
-  verified: boolean;
-  hasHumanProof: boolean;
-  proofFresh: boolean;
-  agentKey: string;
 }

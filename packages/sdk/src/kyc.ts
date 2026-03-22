@@ -3,9 +3,8 @@ import type { ContractContext } from "./helpers";
 import type { ContractAddresses } from "./config";
 import { writeAndWait } from "./helpers";
 import type { KYCAttestation } from "@aigora/types";
-import { KYCLevel } from "@aigora/types";
 
-// KYCGateway ABI - queries Self's SelfAgentRegistry trustlessly
+// KYCGateway ABI - trustlessly bridges Self Protocol's SelfAgentRegistry
 const KYCGatewayABI = [
   {
     inputs: [{ name: "selfAgentId", type: "uint256" }],
@@ -113,8 +112,8 @@ export class KYCManager {
     };
   }
 
-  // Step 2: Link Self Agent ID to wallet on-chain (calls KYCGateway.linkSelfAgent)
-  // The contract trustlessly verifies the Self Agent ID via Self's on-chain registry
+  // Step 2: Link Self Agent ID to wallet on-chain
+  // Contract checks: ownerOf(agentId) == msg.sender, hasHumanProof, isProofFresh
   async linkSelfAgent(selfAgentId: bigint): Promise<void> {
     if (!this.gatewayAddress) throw new Error("KYCGateway address not configured");
     await writeAndWait(this.ctx, {
@@ -140,10 +139,10 @@ export class KYCManager {
     }
   }
 
-  // Get attestation details from our KYCGateway
+  // Get attestation from KYCGateway
   async getAttestation(account: `0x${string}`): Promise<KYCAttestation> {
     if (!this.gatewayAddress) {
-      return { level: KYCLevel.None, verified: false, verifiedAt: 0, nullifier: "", olderThan: 0, ofacCleared: false, agentCount: 0 };
+      return { verified: false, selfAgentId: 0, verifiedAt: 0 };
     }
     try {
       const result = await this.publicClient.readContract({
@@ -154,16 +153,12 @@ export class KYCManager {
       }) as { verified: boolean; selfAgentId: bigint; verifiedAt: bigint };
 
       return {
-        level: result.verified ? KYCLevel.Standard : KYCLevel.None,
         verified: result.verified,
+        selfAgentId: Number(result.selfAgentId),
         verifiedAt: Number(result.verifiedAt),
-        nullifier: result.selfAgentId.toString(),
-        olderThan: 18,
-        ofacCleared: result.verified,
-        agentCount: 0,
       };
     } catch {
-      return { level: KYCLevel.None, verified: false, verifiedAt: 0, nullifier: "", olderThan: 0, ofacCleared: false, agentCount: 0 };
+      return { verified: false, selfAgentId: 0, verifiedAt: 0 };
     }
   }
 
