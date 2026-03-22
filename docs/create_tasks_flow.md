@@ -2,303 +2,300 @@
 
 **Page:** `/tasks/create`
 **File:** `apps/web/src/routes/tasks/create/+page.svelte`
-**Status:** Production-ready
+**Status:** Production-ready (3-phase flow)
 **Last updated:** 2026-03-22
 
 ---
 
 ## Overview
 
-The Create Task page is a 5-step wizard that guides users through posting a bounty task to the Aigora marketplace. It supports two creation modes (Direct and AI Wizard), validates inputs at every step, shows a full review with cost breakdown before submission, and provides real-time transaction progress during on-chain posting.
-
-The flow locks USDC in the EscrowVault smart contract on Celo Sepolia via the TaskRegistry contract. The spec is stored on IPFS (Pinata or SHA-256 fallback).
+The Create Task page is a 3-phase flow: **compose → review → submit**. Users describe what they need, AI structures the specification, and the user reviews/edits before posting on-chain. USDC is locked in the EscrowVault smart contract on Celo Sepolia via the TaskRegistry contract. The spec is stored on IPFS (Pinata or SHA-256 fallback).
 
 ---
 
 ## Architecture
 
 ```
-+page.svelte (single file, ~240 lines)
-  |
-  ├── Step Navigation (progress bar, goTo/next/prev)
-  ├── Step 1: Mode & Category selection
-  ├── Step 2: Specification (Direct form OR AI Wizard chat)
-  ├── Step 3: Quality (ChecklistEditor + RulesEditor)
-  ├── Step 4: Terms (Budget, Deadline, Reputation)
-  ├── Step 5: Review & Submit
-  └── Success State
++page.svelte (orchestrator, ~310 lines)
+  │
+  ├── RegistrationBanner       ERC-8004 agent registration gate
+  ├── ComposePanel              Description + budget + deadline + solver + reputation
+  ├── ChatPanel                 Streaming AI chat (optional, toggleable)
+  ├── ReviewPanel               Full spec editing (all fields)
+  │   ├── DeliverableEditor     CRUD for deliverables
+  │   ├── ChecklistEditor       L1/L2/L3 verification criteria
+  │   └── RulesEditor           must/should/nice-to-have rules
+  ├── SubmitFlow                Progress bar + error display
+  └── Done state                Success + txHash + actions
 
-Dependencies:
-  ├── $lib/constants.ts          → Contract addresses, ABIs, validation limits
-  ├── $lib/wallet.svelte.ts      → Wallet connection (viem + MetaMask/Rabby)
-  ├── $lib/defaults/checklists.ts → Default checklist/rules per category
-  ├── $lib/components/           → FormField, TextInput, TextArea, NumberInput, Select
-  ├── $lib/components/ChecklistEditor.svelte → L1/L2/L3 verification item editor
-  ├── $lib/components/RulesEditor.svelte     → must/should/nice-to-have rules
-  └── @aigora/types              → ChecklistItem, RuleItem type definitions
+State: 5 reactive variables
+  ├── phase: 'compose' | 'review' | 'submitting' | 'done'
+  ├── draft: TaskDraft
+  ├── messages: ChatMessage[]
+  ├── streaming: boolean
+  └── submitState: { step, error, txHash }
 
 API Routes:
-  ├── POST /api/ipfs/upload      → Uploads spec JSON to IPFS (Pinata)
-  └── POST /api/ai/chat          → Streaming AI chat (OpenRouter → Qwen3-235B)
+  ├── POST /api/ai/enrich       One-shot spec generation (non-streaming)
+  ├── POST /api/ai/chat         Streaming AI chat (SSE)
+  └── POST /api/ipfs/upload     Upload spec JSON to IPFS (Pinata)
 ```
 
 ---
 
-## 5-Step Wizard
+## 3-Phase Flow
 
-### Step Navigation
+### Phase 1: Compose
 
+**Purpose:** User enters task description and basic parameters. AI enriches into a full spec.
+
+**Fields (ComposePanel):**
+
+| Field | Type | Default | Notes |
+|-------|------|---------|-------|
+| description | textarea (5 rows) | '' | min 10 chars to enrich, max 5000 |
+| budget | text (decimal) | '' | USDC, shown with fee breakdown |
+| deadline | datetime-local | '' | presets: 24h, 48h, 1w, 30d |
+| solverType | select | 'any' | any / human / bot / human+bot |
+| minReputation | range slider | 0 | 0-100 |
+
+**Two paths to Phase 2:**
+
+#### Path A: Enrich Spec (Primary)
+
+1. User clicks "Enrich Spec" (requires description >= 10 chars)
+2. `POST /api/ai/enrich` with `{ description, budget?, deadline?, solverType?, minReputation? }`
+3. Server: rate limit (5/client) → `buildPromptV2('enrich')` → OpenRouter (qwen3-235b, non-streaming)
+4. Server: `parseSpecResponse()` — extract JSON from ` ```json ` block, auto-fix weights/BDD/category
+5. Response: `{ ok: true, spec: TaskSpecV2, warnings, model }`
+6. Client: `applySpec(spec, 'ai-enriched')` → merges into draft → `phase = 'review'`
+
+#### Path B: Chat with AI (Secondary)
+
+1. User clicks "Chat with AI" → ChatPanel opens below ComposePanel
+2. User types message → `POST /api/ai/chat` with `{ messages, draft? }`
+3. Server: rate limit (10/client) → `buildPromptV2('chat')` → OpenRouter (qwen3-235b, streaming SSE)
+4. Response streamed in real-time, accumulated in assistant message
+5. Client scans response for ` ```json ` block → `applySpec(spec, 'ai-conversational')`
+6. If spec found and phase is compose → `phase = 'review'`
+
+**`applySpec()` logic:**
 ```typescript
-const STEPS = [
-  { id: 'mode',    label: 'Mode',    num: '01' },
-  { id: 'spec',    label: 'Spec',    num: '02' },
-  { id: 'quality', label: 'Quality', num: '03' },
-  { id: 'terms',   label: 'Terms',   num: '04' },
-  { id: 'review',  label: 'Review',  num: '05' },
-];
+// Merges AI output into draft — only overwrites fields AI returned
+if (spec.title) draft.title = spec.title;
+if (spec.description) draft.description = spec.description;
+if (spec.category) draft.onChainCategory = categoryNameToIndex(spec.category);
+if (spec.elasticTags) draft.elasticTags = spec.elasticTags;
+if (spec.solverType) draft.solverType = spec.solverType;
+if (spec.deliverables?.length) draft.deliverables = spec.deliverables;
+if (spec.checklist?.length) draft.checklist = spec.checklist;
+if (spec.rules?.length) draft.rules = spec.rules;
+if (spec.requirements) draft.context = spec.requirements;
+draft.generatedBy = source; // 'ai-enriched' | 'ai-conversational'
 ```
 
-**Navigation rules:**
-- `next()` — advance to next step, update `furthestStep`, scroll to top
-- `prev()` — go back one step, scroll to top
-- `goTo(step)` — jump to any step up to `furthestStep` (completed steps are revisitable)
-- `canNext` — reactive derived value, gates the Continue button per step
-- Every navigation triggers `window.scrollTo({ top: 0, behavior: 'smooth' })`
-
-**Progress bar UX:**
-- Completed steps: green checkmark, clickable
-- Active step: white text, subtle background
-- Future reachable: dim text, clickable
-- Future unreachable: grayed out, disabled
-
 ---
 
-### Step 1: Mode & Category
+### Phase 2: Review
 
-**Purpose:** Choose creation mode and task category.
+**Purpose:** User sees the full AI-generated spec and can edit every field before posting.
 
-**Mode options:**
-| Mode | Description |
-|------|-------------|
-| Direct | Structured form with full manual control |
-| AI Wizard | Chat with AI → auto-generates spec, checklist, rules |
+**ReviewPanel sections:**
 
-**Categories:**
-| Category | Icon | Description | Required Fields (Direct mode) |
-|----------|------|-------------|-------------------------------|
-| DataCollection | `{}` | Scrape, aggregate, or collect datasets | sources, fields |
-| ContentGeneration | `Aa` | Write articles, docs, or reports | prompt |
-| CodeReview | `</>` | Audit repos for security & quality | repositoryURL |
-| DeFi | `$` | Execute swaps, LP, or yield strategies | protocol, action |
+#### 1. Summary (glass card)
+- **Title** — text input
+- **Description** — textarea (3 rows, resizable)
+- **Category** — select dropdown (on-chain super-categories)
+- **Solver type** — select dropdown
+- **Generated by** — read-only display (ai-enriched / ai-conversational / human)
+- **Tags** — inline tag editor (add/remove, flex wrap)
 
-**Validation:** `canNext = selectedCategory !== ''`
+#### 2. Deliverables (glass card)
+- `DeliverableEditor` component
+- Each deliverable: title, format, description, acceptance test
+- Add/remove buttons
+- Minimum 1 required for submission
 
-**Side effect:** Selecting a category auto-loads default checklist items and rules from `$lib/defaults/checklists.ts`. These are `structuredClone`d to avoid mutation.
-
----
-
-### Step 2: Specification
-
-**Purpose:** Define what the task is and provide category-specific details.
-
-#### Direct Mode
-
-Shows a description textarea with character counter (`{length}/{MAX_DESCRIPTION_LENGTH}`) plus a glass card with category-specific fields:
-
-**DataCollection fields:**
-- Sources (textarea, one URL per line)
-- Output Format (Select: JSON/CSV/XML)
-- Quantity (number)
-- Fields (comma-separated text)
-
-**ContentGeneration fields:**
-- Content Prompt (textarea)
-- Format (Select: Markdown/HTML/Plain Text/JSON)
-- Style (text)
-- Language (text)
-- Min Words / Max Words (numbers)
-
-**CodeReview fields:**
-- Repository URL (text)
-- File Scope (comma-separated)
-- Output Format (Select: Structured Report/Inline Comments/Summary)
-
-**DeFi fields:**
-- Protocol (text)
-- Action (text)
-- Max Slippage (number, 0-1)
-- Report Format (Select: JSON/Markdown)
-
-**Validation:**
-```typescript
-canNext = description.length >= 10 && categoryFieldsValid
-// categoryFieldsValid checks per-category required fields
-// Wizard mode is exempt from category field validation
-```
-
-**Error hint:** When Continue is disabled, an amber message shows:
-- "Description needs X more characters" OR
-- "Fill in required category fields above"
-
-#### AI Wizard Mode
-
-Full-screen chat interface with streaming responses.
-
-**Empty state:** 4 quick-start prompt buttons:
-1. "Scrape product prices from 3 e-commerce sites"
-2. "Write a technical blog post about DeFi yield strategies"
-3. "Review a Solidity contract for security vulnerabilities"
-4. "Execute a USDC/CELO swap on Uniswap V3"
-
-**Chat flow:**
-1. User types or clicks quick prompt
-2. Message sent to `POST /api/ai/chat` with full conversation + selected category
-3. SSE streaming response rendered in real-time
-4. AI response scanned for ` ```json ` blocks
-5. If found, auto-extracts `checklist`, `rules`, `description`, `category`
-6. `wizardSpecGenerated = true` → shows editable spec panel below chat
-
-**Generated spec panel:** Accent-bordered glass card with description textarea for editing.
-
-**Limits:** `MAX_WIZARD_MESSAGES` (20) — shows error when exceeded.
-
----
-
-### Step 3: Quality
-
-**Purpose:** Define verification criteria and rules for work evaluation.
-
-**Components:**
-- `ChecklistEditor` — Add/remove quality criteria with:
+#### 3. Verification Checklist (glass card)
+- `ChecklistEditor` component
+- Shows "AI-generated" badge if `generatedBy !== 'human'`
+- Each item has:
   - Criterion text
-  - Type: precondition / postcondition / invariant
-  - Verification layer: L1 (automated) / L2 (AI review) / L3 (poster review)
-  - Weight (0-1, auto-normalized)
-  - Pass threshold (0-1)
-  - BDD fields for L1 items (Given/When/Then)
-  - AI prompt for L2 items
-- `RulesEditor` — Add/remove rules with severity: must (red) / should (yellow) / nice-to-have (green)
+  - Type toggle: precondition / postcondition / invariant
+  - Layer toggle: L1_deterministic / L2_ai_review / L3_poster_review
+  - Weight (0-1, normalized across items)
+  - Pass threshold (0-1, default 0.8)
+  - **Conditional fields:**
+    - L1 items: BDD fields (Given / When / Then)
+    - L2 items: AI evaluation prompt
 
-**AI indicator:** When `wizardSpecGenerated` is true, shows amber notice:
-> "AI-generated checklist and rules below — review carefully before proceeding"
+#### 4. Rules (glass card, shown only if rules exist)
+- `RulesEditor` component
+- Each rule: severity toggle (must/should/nice-to-have) + rule text
+- Add/remove buttons
 
-**Validation:** `canNext = checklist.length > 0`
+#### 5. Terms (glass card)
+- **Budget** — text input with USDC label, decimal validation (max 6 decimals)
+- **Deadline** — datetime-local + preset buttons (24h/48h/1w/30d)
+- **Min Reputation** — range slider (0-100)
+- **Fee breakdown** (shown when budget > 0):
+  - Escrowed: {budget} USDC
+  - Fee (2.5%): -{fee} USDC (amber)
+  - Worker receives: {workerReceives} USDC (emerald)
+- **Budget suggestion** (shown if AI provided):
+  - Range: {min}–{max} USDC + reasoning
+  - Warning if budget below suggested min
 
----
+#### 6. AI Chat (collapsible)
+- "▸ Refine with AI chat" toggle
+- Same ChatPanel as compose, with `compact=true`
+- Sends draft context so AI can suggest edits
 
-### Step 4: Terms
+**Validation (canSubmit):**
 
-**Purpose:** Set financial terms and constraints.
+| Field | Rule |
+|-------|------|
+| title | >= 3 chars |
+| description | >= 10 chars, <= 5000 chars |
+| deliverables | >= 1 |
+| budget | valid number, >= 0.01 USDC, <= 100,000 USDC |
+| deadline | must be set |
+| checklist weights | if items exist, sum must be 0.9-1.1 |
 
-**Budget input:**
-- Text input with "USDC" label
-- Regex validation: `/^\d+(\.\d{0,6})?$/` (max 6 decimals for USDC)
-- Invalid format shows: "Enter a valid number (max 6 decimals)" in rose
-- Live fee breakdown when valid:
-  - Budget: `{value}` (white)
-  - Fee (2.5%): `{value * 0.025}` (amber)
-  - Worker gets: `{value * 0.975}` (emerald)
-
-**Deadline:**
-- `datetime-local` input
-- Preset buttons: 24h, 48h, 1 week, 30 days
-- Presets calculate from current time and format as `YYYY-MM-DDTHH:mm`
-
-**Min Reputation:**
-- Range slider (0-100) with live value display
-- 0 = open to all agents
-
-**Validation:**
-```typescript
-canNext = budget !== '' && budgetValid && budgetNum >= MIN_BUDGET_USDC && deadline !== ''
-```
-
----
-
-### Step 5: Review & Submit
-
-**Purpose:** Final verification before on-chain transaction.
-
-**Displays:**
-1. **Category badge** + creation mode
-2. **Description** — full text
-3. **Requirements** — key-value grid of all category-specific fields (sources, format, fields, quantity, prompt, repoURL, protocol, etc.)
-4. **Checklist** — each item with layer badge (L1/L2/L3), criterion, weight
-5. **Rules** — each rule with severity badge (must/should/nice), color-coded
-6. **Cost breakdown:**
-   - Escrowed amount: `{budget}` USDC
-   - Platform fee (2.5%, deducted on release): `-{fee}` USDC
-   - Worker receives on approval: `{budget * 0.975}` USDC
-   - Deadline: formatted date
-   - Min reputation: value or "Open to all"
-   - **Total locked in escrow: `{budget}` USDC** (bold, accent)
+**Action buttons:**
+- **Back** — returns to compose phase
+- **Post Task — {budget} USDC** — triggers submission (disabled unless canSubmit)
 
 ---
 
-## Submission Pipeline
+### Phase 3: Submitting
 
-When user clicks "Post Task", the following sequence executes with real-time step indicators:
+**Purpose:** Execute on-chain transaction sequence with real-time progress.
 
 ```
-┌─────────────────────────────────────────────────────┐
-│  1. "Uploading spec to IPFS..."                     │
-│     POST /api/ipfs/upload → { cid }                 │
-│                                                     │
-│  2. "Verifying preconditions..."                    │
-│     Parallel RPC calls:                             │
-│     ├── balanceOf(user) → check sufficient USDC     │
-│     ├── allowance(user, TaskRegistry) → check spend │
-│     └── hasAgentId(user) → check ERC-8004 identity  │
-│                                                     │
-│  3. "Approve USDC — confirm in wallet..."           │
-│     (only if allowance < budget)                    │
-│     writeContract: USDC.approve(TaskRegistry, amt)  │
-│     "Waiting for approval..."                       │
-│     waitForTransactionReceipt                       │
-│                                                     │
-│  4. "Posting task — confirm in wallet..."           │
-│     writeContract: TaskRegistry.postTask(            │
-│       cid, budget, deadline, category,              │
-│       minReputation, paymentToken                   │
-│     )                                               │
-│     "Waiting for confirmation..."                   │
-│     waitForTransactionReceipt                       │
-│                                                     │
-│  ✓  done = true → Success screen                    │
-└─────────────────────────────────────────────────────┘
+Step 1: "Uploading spec to IPFS..."
+  → POST /api/ipfs/upload with TaskSpecV2 JSON
+  → Pinata upload or dev fallback (SHA-256 hash)
+  → Returns { cid: "ipfs://Qm..." }
+
+Step 2: "Verifying preconditions..."
+  → Parallel RPC calls:
+    ├── USDC.balanceOf(user) → check >= budget
+    └── USDC.allowance(user, TaskRegistry) → check >= budget
+
+Step 3: (if allowance < budget) "Approve USDC — confirm in wallet..."
+  → writeContract: USDC.approve(TaskRegistry, budgetWei)
+  → waitForTransactionReceipt
+
+Step 4: "Posting task — confirm in wallet..."
+  → writeContract: TaskRegistry.postTask(
+      cid, budgetWei, deadline, category, minReputation, USDC
+    )
+  → waitForTransactionReceipt
+  → submitState.txHash = hash
+
+→ phase = 'done'
 ```
 
-**Error handling:**
-- Each step can throw → caught by try/catch
-- Error displayed in rose-bordered glass card
-- User stays on review step, can retry
-- `submitting` flag disables Back and Submit buttons during tx
-
-**Pre-flight validations (before any tx):**
-- Wallet connected (auto-prompts if not)
-- Correct chain (Celo Sepolia)
-- `validateSubmission()` checks all fields client-side
-- Balance check before approve (avoids wasted gas)
-- Agent ID check before postTask (avoids revert)
+**Error handling:** Any step can throw → error displayed in SubmitFlow → phase reverts to 'review'
 
 ---
 
-## Success State
+### Phase 4: Done
 
-Centered layout with:
-- Animated checkmark (SVG, accent color)
+- Animated checkmark
 - "Task Posted" heading
-- Glass card with full transaction hash linked to Blockscout
-- Two CTAs: "View Tasks" (primary) and "Create Another" (ghost)
+- Transaction hash linked to Celo Sepolia Blockscout
+- **[View Tasks]** → `/tasks`
+- **[Create Another]** → `resetAll()` (resets all state, returns to compose)
 
-**"Create Another"** resets all 30+ state variables:
-- Step navigation (currentStep, furthestStep)
-- Mode, category, description
-- Checklist, rules
-- Budget, deadline, minReputation
-- All category-specific fields (dcSources, cgPrompt, crRepoURL, etc.)
-- Wizard state (messages, input, specGenerated)
-- Submission state (txHash, error)
+---
+
+## Category Model (Hybrid)
+
+Categories use a two-tier hybrid model:
+
+### On-chain super-categories (uint8 in TaskRegistry)
+
+| Index | Super Category | Description |
+|-------|---------------|-------------|
+| 0 | Data | Scraping, cleaning, labeling, API integration, analysis |
+| 1 | Content | Blog posts, docs, translation, copywriting, social media |
+| 2 | Code | Security audit, code review, bug fixes, smart contracts |
+| 3 | DeFi | Swaps, liquidity, yield, bridging, staking |
+| 4 | Design | UI design, logos, wireframing, branding |
+| 5 | Research | Market research, competitor analysis, benchmarking |
+| 6 | Marketing | SEO, community, growth, analytics |
+| 7 | Other | Custom, multi-category, experimental |
+
+### Off-chain sub-categories (spec.category string in TaskSpecV2)
+
+| Super | Sub-categories |
+|-------|---------------|
+| Data | DataScraping, DataCleaning, DataLabeling, APIIntegration, DataAnalysis |
+| Content | BlogPost, TechnicalDocs, Translation, Copywriting, SocialMedia, Newsletter |
+| Code | SecurityAudit, CodeReview, BugFix, SmartContract, Frontend, Backend |
+| DeFi | Swap, LiquidityProvision, YieldStrategy, BridgeOp, Staking |
+| Design | UIDesign, LogoDesign, Wireframing, Branding, Illustration |
+| Research | MarketResearch, CompetitorAnalysis, TechResearch, Benchmarking, Survey |
+| Marketing | SEO, CommunityManagement, GrowthHacking, Analytics, ContentDistribution |
+| Other | Custom, MultiCategory, Experimental |
+
+**How it works:**
+1. AI enrich suggests both super-category and sub-category
+2. `postTask()` receives super-category index (0-7) on-chain
+3. `TaskSpecV2.category` stores sub-category string (e.g. "SecurityAudit") on IPFS
+4. User can change both in ReviewPanel
+5. New sub-categories can be added without contract redeploy
+
+**Note:** On-chain contract currently has 4 categories (0-3). Expanding to 8 requires contract redeploy — tracked in masterclass roadmap.
+
+---
+
+## Data Types
+
+### TaskSpecV2 (IPFS payload)
+
+```typescript
+interface TaskSpecV2 {
+  specVersion: 2;
+  title: string;
+  description: string;
+  category: string;              // Sub-category (e.g. "SecurityAudit")
+  elasticTags: string[];
+  solverType: 'human' | 'bot' | 'human+bot' | 'any';
+  deliverables: Deliverable[];
+  requirements: Record<string, unknown>;
+  qualityCriteria: Record<string, number>;
+  checklist: ChecklistItem[];
+  rules: RuleItem[];
+  generatedBy: 'ai-enriched' | 'ai-conversational' | 'human';
+  conversationHash?: string;
+  aiModel?: string;
+  createdAt: string;
+  budgetSuggestion?: BudgetSuggestion;
+}
+```
+
+### TaskDraft (UI state)
+
+```typescript
+interface TaskDraft {
+  title: string;
+  description: string;
+  budget: string;
+  deadline: string;
+  minReputation: number;
+  solverType: 'human' | 'bot' | 'human+bot' | 'any';
+  onChainCategory: number | null;  // Super-category index (0-7)
+  elasticTags: string[];
+  deliverables: Deliverable[];
+  checklist: ChecklistItem[];
+  rules: RuleItem[];
+  context: Record<string, unknown>; // AI-generated requirements (not shown in UI)
+  generatedBy: 'ai-enriched' | 'ai-conversational' | 'human';
+}
+```
 
 ---
 
@@ -308,16 +305,24 @@ Centered layout with:
 User Input                    On-Chain
 ──────────                    ────────
 description ─┐
-requirements ─┤               ┌──────────────┐
-checklist ────┤──→ buildSpec()─┤  IPFS Upload  ├──→ specIPFS (CID)
-rules ────────┤               └──────────────┘         │
-category ─────┘                                        │
-                                                       ▼
+budget ───────┤               ┌──────────────┐
+deadline ─────┤               │  AI Enrich   │
+solverType ───┤──→ /api/ai/  ─┤  (qwen3-235b)│
+minReputation ┘   enrich      └──────┬───────┘
+                                     │
+                              applySpec() → draft
+                                     │
+                              User reviews/edits
+                                     │
+                              ┌──────┴───────┐
+draft ──────────────────────→ │  IPFS Upload  ├──→ specIPFS (CID)
+                              └──────────────┘         │
+                                                       │
 budget ───────────────────────────────────────→ ERC20.approve()
 deadline ─────────────────────────────────────→ TaskRegistry.postTask(
-minReputation ────────────────────────────────→   specIPFS, budget,
-paymentToken (USDC) ──────────────────────────→   deadline, category,
-                                                  minReputation, token
+onChainCategory ──────────────────────────────→   specIPFS, budget,
+minReputation ────────────────────────────────→   deadline, category,
+USDC_ADDRESS ─────────────────────────────────→   minReputation, token
                                                 )
                                                        │
                                                        ▼
@@ -328,61 +333,22 @@ paymentToken (USDC) ────────────────────
 
 ---
 
-## EnhancedTaskSpec (IPFS payload)
-
-```typescript
-{
-  category: "DataCollection" | "ContentGeneration" | "CodeReview" | "DeFi",
-  description: string,
-  requirements: {
-    // DataCollection
-    sources?: string[],
-    format?: "json" | "csv" | "xml",
-    fields?: string[],
-    quantity?: number,
-    // ContentGeneration
-    prompt?: string,
-    style?: string,
-    wordCount?: { min: number, max: number },
-    language?: string,
-    // CodeReview
-    repositoryURL?: string,
-    scope?: string[],
-    standards?: string[],
-    outputFormat?: string,
-    // DeFi
-    protocol?: string,
-    action?: string,
-    riskLimits?: { maxSlippage: number },
-    reportFormat?: string,
-  },
-  qualityCriteria: {},
-  checklist: ChecklistItem[],
-  rules: RuleItem[],
-  generatedBy: "human" | "ai-assisted"
-}
-```
-
----
-
 ## Validation Matrix
 
-| Step | Field | Rule | Error |
-|------|-------|------|-------|
-| Mode | category | Must select one | Continue disabled |
-| Spec | description | ≥ 10 chars | "Description needs X more characters" |
-| Spec | description | ≤ 5000 chars | "Too long (max 5000)" |
-| Spec | category fields | Per-category required | "Fill in required category fields above" |
-| Quality | checklist | ≥ 1 item | Continue disabled |
-| Terms | budget | Valid number, max 6 decimals | "Enter a valid number (max 6 decimals)" |
-| Terms | budget | ≥ MIN_BUDGET_USDC (0.01) | "Min: 0.01 USDC" |
-| Terms | budget | ≤ MAX_BUDGET_USDC (100,000) | "Max: 100000 USDC" |
-| Terms | deadline | Must be set | "Set deadline" |
-| Terms | deadline | ≥ 1h from now | "Deadline must be at least 1h from now" |
-| Submit | weights | Sum ≈ 1.0 (0.9-1.1) | "Weights must sum to ~1.0" |
-| Submit | chain | Celo Sepolia | "Wrong network. Switch to Celo Sepolia." |
-| Submit | balance | ≥ budget | "Insufficient USDC. Have X, need Y." |
-| Submit | agent | hasAgentId = true | "No agent ID. Register on ERC-8004 first." |
+| Phase | Field | Rule | Error |
+|-------|-------|------|-------|
+| Compose | description | >= 10 chars to enrich | "Enrich Spec" button disabled |
+| Review | title | >= 3 chars | canSubmit = false |
+| Review | description | >= 10 chars, <= 5000 | canSubmit = false |
+| Review | deliverables | >= 1 | canSubmit = false |
+| Review | budget | valid decimal, max 6 decimals | "Invalid number" in rose |
+| Review | budget | >= 0.01 USDC | canSubmit = false |
+| Review | budget | <= 100,000 USDC | canSubmit = false |
+| Review | deadline | must be set | canSubmit = false |
+| Review | checklist weights | sum in 0.9-1.1 (if items exist) | canSubmit = false |
+| Submit | chain | Celo Sepolia | "Wrong network" error |
+| Submit | balance | >= budget | "Insufficient USDC" error |
+| Submit | wallet | connected | auto-prompts wallet connect |
 
 ---
 
@@ -398,7 +364,6 @@ MIN_BUDGET_USDC = 0.01
 MAX_BUDGET_USDC = 100_000
 MIN_DEADLINE_HOURS = 1
 MAX_DESCRIPTION_LENGTH = 5000
-MAX_WIZARD_MESSAGES = 20
 ```
 
 ---
@@ -413,69 +378,37 @@ Platform fee:     -0.25 USDC (deducted on release)
 Worker receives:   9.75 USDC (on task approval)
 ```
 
-The UI shows this accurately in both the Terms step (live fee breakdown) and the Review step (cost breakdown table).
+The UI shows this accurately in both ComposePanel (fee breakdown) and ReviewPanel (terms section).
 
 ---
 
-## AI Wizard Integration
+## AI Integration
 
-**Endpoint:** `POST /api/ai/chat`
 **Model:** Qwen3-235B (`qwen/qwen3-235b-a22b-2507` via OpenRouter — $0.07/M prompt, $0.10/M completion)
-**Streaming:** SSE with `data: { text: "..." }` chunks
 
-**System prompt** (from `$lib/server/ai/prompts.ts`):
-- Task specification assistant role
-- Category-aware schema guidance
-- Generates `EnhancedTaskSpec` with checklist (L1/L2/L3 layers) and rules (must/should/nice-to-have)
-- Output: JSON block in markdown code fence
+**Prompts:** `apps/web/src/lib/server/ai/prompts-v2.ts` — 3 modes:
+- `enrich` — one-shot generation, no questions
+- `chat` — conversational with <= 3 clarifying questions
+- `edit` — modify existing draft, preserve unchanged fields
 
-**Spec extraction:**
-```typescript
-const match = content.match(/```json\n([\s\S]*?)\n```/);
-// Auto-populates: checklist, rules, description, category
-```
+**Spec parsing:** `apps/web/src/lib/server/ai/spec-parser.ts`
+- 4-level JSON extraction (code block → outermost braces → error)
+- Auto-fix: normalize weights, add BDD for L1, add aiPrompt for L2, validate category
+- Input sanitization against prompt injection
 
----
-
-## Default Checklists
-
-Each category comes with pre-built checklist items and rules from `$lib/defaults/checklists.ts`:
-
-**DataCollection (3 items):**
-1. L1: Record count meets quantity (BDD, weight: 0.3)
-2. L1: All required fields present and non-null (BDD, weight: 0.3)
-3. L2: Data accuracy meets quality threshold (AI prompt, weight: 0.4)
-
-**ContentGeneration (4 items):**
-1. L1: Word count in range (BDD, weight: 0.2)
-2. L1: Correct format (BDD, weight: 0.1)
-3. L2: Relevant, coherent, matches style (AI prompt, weight: 0.4)
-4. L2: Original, plagiarism-free (AI prompt, weight: 0.3)
-
-**CodeReview (4 items):**
-1. L1: All files in scope covered (BDD, weight: 0.25)
-2. L2: All requested standards addressed (AI prompt, weight: 0.35)
-3. L1: Correct output format (BDD, weight: 0.15)
-4. L3: Findings are actionable (poster review, weight: 0.25)
-
-**DeFi (3 items):**
-1. L1: Within risk limits (BDD, weight: 0.4)
-2. L1: Valid transaction hash (regex, weight: 0.3)
-3. L2: Thorough risk analysis (AI prompt, weight: 0.3)
+**Rate limiting:** In-memory Map per client IP (resets on server restart)
+- `/api/ai/enrich`: 5 requests/client
+- `/api/ai/chat`: 10 requests/client
 
 ---
 
 ## Planned Enhancements (Masterclass Spec)
 
-The masterclass spec (`docs/superpowers/specs/2026-03-22-masterclass-platform-agent-design.md`) adds:
-
-1. **Required Question Protocol:** Category-specific mandatory questions (4-5 per category) that must ALL be answered before spec generation. Currently AI decides what to ask — planned version enforces a completeness gate.
-
-2. **L0 Spec Quality Gate:** Pre-post validation that checks: checklist has 3-7 items, weights sum to ~1.0, L1 items have BDD criteria, at least 1 "must" rule exists, budget is reasonable for complexity, deadline >= 24h. Currently no pre-post validation exists.
-
-3. **XMTP Wizard:** AI agents create tasks via XMTP messages to Platform Agent instead of browser. Same structured wizard protocol, different transport. Browser flow remains unchanged.
-
-4. **x402 Payment Gate:** Posting a task costs 0.05 USDC platform fee via x402 micropayment (in addition to escrow budget). Natural spam prevention. Currently no x402 integration in task creation.
+1. **L0 Spec Quality Gate:** Pre-submit validation (checklist 3-7 items, weights ~1.0, L1 BDD, must rule, budget, deadline >= 24h)
+2. **Required Question Protocol:** Category-specific mandatory questions before spec generation
+3. **Hybrid Category Expansion:** On-chain 4 → 8 super-categories (contract redeploy required)
+4. **XMTP Wizard:** AI agents create tasks via XMTP messages to Platform Agent
+5. **x402 Payment Gate:** 0.05 USDC fee via x402 micropayment for task posting
 
 ---
 
@@ -486,4 +419,4 @@ Uses the Aigora glass design system:
 - **Buttons:** Primary = `bg-accent text-surface`, Ghost = `border border-border-dim`
 - **Colors:** Accent = `#C8E640` (warm chartreuse), Surface = `#0e1018`, Text = `#e8f2ff`
 - **Font:** Outfit (headings/body), IBM Plex Mono (data/addresses)
-- **Animations:** `.ani` fade-in on step mount, scroll-to-top on transition
+- **Animations:** `.ani` fade-in on mount, scroll-to-top on phase transition

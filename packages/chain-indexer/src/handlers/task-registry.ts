@@ -75,7 +75,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         min_reputation: minReputation.toString(),
         status: 0,
         spec_ipfs: specIPFS,
-        timestamp: Number(timestamp),
+        created_at: Number(timestamp),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
@@ -115,7 +115,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         proposed_price: price.toString(),
         proposal_ipfs: proposalIPFS,
         status: 0,
-        timestamp: Number(timestamp),
+        created_at: Number(timestamp),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');

@@ -37,7 +37,7 @@ export async function handleDisputeResolverLog(log: Log): Promise<void> {
         id: disputeId.toString(),
         task_id: taskId.toString(),
         status: 0, // Open
-        timestamp: Number(timestamp),
+        created_at: Number(timestamp),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
