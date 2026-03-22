@@ -137,6 +137,14 @@ export function budgetRange(bids: any[]): string {
   return `$${min.toFixed(0)}–$${max.toFixed(0)}`;
 }
 
+export function avgFeedbackScores(feedbacks: { quality: number; timeliness: number; accuracy: number }[]) {
+  if (feedbacks.length === 0) return { quality: 0, timeliness: 0, accuracy: 0 };
+  let q = 0, t = 0, a = 0;
+  for (const f of feedbacks) { q += f.quality; t += f.timeliness; a += f.accuracy; }
+  const n = feedbacks.length;
+  return { quality: Math.round(q / n), timeliness: Math.round(t / n), accuracy: Math.round(a / n) };
+}
+
 export function timeAgo(ts: bigint | number | string): string {
   const nowMs = Date.now();
   let tsMs: number;

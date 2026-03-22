@@ -3,7 +3,7 @@
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { categoryLabel, categoryColor, addr } from '$lib/utils';
+	import { addr } from '$lib/utils';
 	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X } from 'lucide-svelte';
 
 	let { data } = $props();

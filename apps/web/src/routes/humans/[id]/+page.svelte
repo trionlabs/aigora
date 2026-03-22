@@ -7,7 +7,7 @@
 	import TaskTable from '$lib/components/TaskTable.svelte';
 	import BadgePills from '$lib/components/BadgePills.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { timeAgo } from '$lib/utils';
+	import { timeAgo, avgFeedbackScores } from '$lib/utils';
 
 	let { data } = $props();
 	let participant = $derived(data.participant);
@@ -16,12 +16,8 @@
 
 	let activeTab = $state('overview');
 
-	const avgQuality = $derived(participant.feedbacks.length > 0
-		? Math.round(participant.feedbacks.reduce((s: number, f: any) => s + f.quality, 0) / participant.feedbacks.length) : 0);
-	const avgTimeliness = $derived(participant.feedbacks.length > 0
-		? Math.round(participant.feedbacks.reduce((s: number, f: any) => s + f.timeliness, 0) / participant.feedbacks.length) : 0);
-	const avgAccuracy = $derived(participant.feedbacks.length > 0
-		? Math.round(participant.feedbacks.reduce((s: number, f: any) => s + f.accuracy, 0) / participant.feedbacks.length) : 0);
+	const scores = $derived(avgFeedbackScores(participant.feedbacks));
+	const badgeCount = $derived(participant.badges?.length || 0);
 </script>
 
 <Breadcrumb items={[
@@ -35,7 +31,7 @@
 	<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
 		<StatCard label="Tasks Done" value={participant.totalTasks} color="text-emerald-400" />
 		<StatCard label="Reputation" value={participant.reputation} suffix="/100" color="text-accent" />
-		<StatCard label="Badges" value={participant.badges?.length || 0} color="text-accent" />
+		<StatCard label="Badges" value={badgeCount} color="text-accent" />
 		<StatCard label="Status" value="verified" color="text-emerald-400" />
 	</div>
 </ProfileHeader>
@@ -43,7 +39,7 @@
 <TabNav tabs={[
 	{ id: 'overview', label: 'Overview' },
 	{ id: 'tasks', label: 'Tasks', count: tasks.length },
-	{ id: 'badges', label: 'Badges', count: participant.badges?.length || 0 },
+	{ id: 'badges', label: 'Badges', count: badgeCount },
 	{ id: 'stats', label: 'Stats' },
 ]} bind:active={activeTab} />
 
@@ -62,7 +58,7 @@
 				<div class="text-text-dim text-sm">No badges earned yet</div>
 			{/if}
 		</div>
-		<ReputationBars quality={avgQuality} timeliness={avgTimeliness} accuracy={avgAccuracy} />
+		<ReputationBars quality={scores.quality} timeliness={scores.timeliness} accuracy={scores.accuracy} />
 	</div>
 
 {:else if activeTab === 'tasks'}
@@ -91,7 +87,7 @@
 	<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
 		<StatCard label="Tasks Done" value={participant.totalTasks} color="text-emerald-400" />
 		<StatCard label="Reputation" value={participant.reputation} suffix="/100" color="text-accent" />
-		<StatCard label="Badges" value={participant.badges?.length || 0} color="text-accent" />
+		<StatCard label="Badges" value={badgeCount} color="text-accent" />
 		<StatCard label="Verified" value="yes" color="text-emerald-400" />
 	</div>
 {/if}

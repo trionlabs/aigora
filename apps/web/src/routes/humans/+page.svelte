@@ -3,6 +3,7 @@
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import { addr } from '$lib/utils';
 
 	let { data } = $props();
 
@@ -22,7 +23,8 @@
 			const q = search.toLowerCase();
 			result = result.filter((p: any) =>
 				p.name?.toLowerCase().includes(q) ||
-				p.owner?.toLowerCase().includes(q)
+				p.owner?.toLowerCase().includes(q) ||
+				addr(p.owner).toLowerCase().includes(q)
 			);
 		}
 

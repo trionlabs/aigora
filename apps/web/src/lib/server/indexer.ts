@@ -113,6 +113,18 @@ export async function fetchParticipant(id: number) {
   };
 }
 
+// Lightweight check — only fetches the boolean needed for routing redirects
+export async function fetchParticipantType(id: number): Promise<{ selfVerified: boolean } | null> {
+  if (!_sb) return null;
+  const { data: raw, error } = await sb()
+    .from("agents")
+    .select("self_verified")
+    .eq("id", id)
+    .single();
+  if (error || !raw) return null;
+  return { selfVerified: raw.self_verified ?? false };
+}
+
 // Keep fetchAgent as alias for backward compat
 export async function fetchAgent(id: number) {
   return fetchParticipant(id);
