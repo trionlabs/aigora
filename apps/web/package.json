@@ -27,6 +27,7 @@
 		"@supabase/supabase-js": "^2.99.3",
 		"@x402/core": "^2.7.0",
 		"@x402/evm": "^2.7.0",
+		"@xmtp/browser-sdk": "^7.0.0",
 		"lucide-svelte": "^0.577.0",
 		"thirdweb": "^5.119.1",
 		"viem": "^2.47.6"
