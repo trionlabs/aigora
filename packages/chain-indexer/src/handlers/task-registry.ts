@@ -1,6 +1,5 @@
-import { type Log, type Hex, decodeEventLog } from 'viem';
-import { getSupabase } from '../supabase.js';
-import { taskRegistryAbi } from '../abis.js';
+import { type Log, type Hex } from 'viem';
+import { getSupabase, queueUpsert } from '../supabase.js';
 
 // ── Tracked events ───────────────────────────────────────────────────
 // Must match the actual TaskRegistry contract events exactly.
@@ -21,20 +20,18 @@ const EVENT_NAMES = [
 type TaskEventName = (typeof EVENT_NAMES)[number];
 
 // ── Handler ──────────────────────────────────────────────────────────
+/**
+ * Handle a decoded TaskRegistry log.
+ * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ *
+ * Upsert operations are queued via queueUpsert() and flushed in bulk
+ * by the caller (backfill/watcher) after each block or event batch.
+ * Conditional .update() calls remain direct since they use .eq() filters.
+ */
 export async function handleTaskRegistryLog(log: Log): Promise<void> {
-  let decoded: { eventName: string; args: Record<string, unknown> };
-  try {
-    decoded = decodeEventLog({
-      abi: taskRegistryAbi,
-      data: log.data,
-      topics: log.topics,
-    }) as { eventName: string; args: Record<string, unknown> };
-  } catch {
-    return;
-  }
-
-  const name = decoded.eventName as TaskEventName;
-  if (!(EVENT_NAMES as readonly string[]).includes(name)) return;
+  const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
+  const name = decoded.eventName as TaskEventName | undefined;
+  if (!name || !EVENT_NAMES.includes(name)) return;
 
   const sb = getSupabase();
   const txHash = log.transactionHash!;
@@ -68,89 +65,75 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         minReputation: bigint;
       };
 
-      const { error: taskErr } = await sb.from('tasks').upsert(
-        {
-          id: taskId.toString(),
-          poster: poster.toLowerCase(),
-          budget: budget.toString(),
-          payment_token: paymentToken.toLowerCase(),
-          deadline: deadline.toString(),
-          category: Number(category),
-          min_reputation: minReputation.toString(),
-          status: 0,
-          spec_ipfs: specIPFS,
-          created_at: timestamp.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (taskErr) console.error(`[task-registry] TaskPosted tasks upsert failed (tx: ${txHash}):`, taskErr.message);
+      queueUpsert('tasks', {
+        id: taskId.toString(),
+        poster: poster.toLowerCase(),
+        budget: budget.toString(),
+        payment_token: paymentToken.toLowerCase(),
+        deadline: deadline.toString(),
+        category: Number(category),
+        min_reputation: minReputation.toString(),
+        status: 0,
+        spec_ipfs: specIPFS,
+        timestamp: Number(timestamp),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'TaskPosted',
-          task_id: taskId.toString(),
-          actor: poster.toLowerCase(),
-          data: {
-            category: Number(category),
-            budget: budget.toString(),
-            specIPFS,
-          },
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskPosted',
+        task_id: taskId.toString(),
+        actor: poster.toLowerCase(),
+        data: {
+          category: Number(category),
+          budget: budget.toString(),
+          specIPFS,
         },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] TaskPosted activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
     // ── BidSubmitted ───────────────────────────────────────────────
-    // Contract event: BidSubmitted(uint256 indexed taskId, address indexed bidder, uint256 price)
-    // Note: no proposalIPFS field in the on-chain event.
+    // Contract event: BidSubmitted(uint256 indexed taskId, address indexed bidder, uint256 price, string proposalIPFS)
     case 'BidSubmitted': {
-      const { taskId, bidder, price } = decoded.args as {
+      const { taskId, bidder, price, proposalIPFS } = decoded.args as {
         taskId: bigint;
         bidder: Hex;
         price: bigint;
+        proposalIPFS: string;
       };
 
-      const { error: bidErr } = await sb.from('bids').upsert(
-        {
-          id: `${taskId}-${bidder.toLowerCase()}`,
-          task_id: taskId.toString(),
-          bidder: bidder.toLowerCase(),
-          proposed_price: price.toString(),
-          status: 0,
-          created_at: timestamp.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (bidErr) console.error(`[task-registry] BidSubmitted bids upsert failed (tx: ${txHash}):`, bidErr.message);
+      queueUpsert('bids', {
+        id: `${taskId}-${bidder.toLowerCase()}`,
+        task_id: taskId.toString(),
+        bidder: bidder.toLowerCase(),
+        proposed_price: price.toString(),
+        proposal_ipfs: proposalIPFS,
+        status: 0,
+        timestamp: Number(timestamp),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'BidSubmitted',
-          task_id: taskId.toString(),
-          actor: bidder.toLowerCase(),
-          data: {
-            price: price.toString(),
-          },
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'BidSubmitted',
+        task_id: taskId.toString(),
+        actor: bidder.toLowerCase(),
+        data: {
+          price: price.toString(),
+          proposalIPFS,
         },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] BidSubmitted activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -161,6 +144,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         bidder: Hex;
       };
 
+      // Conditional updates must remain direct — can't batch .eq() filters
       const { error: taskErr } = await sb
         .from('tasks')
         .update({ status: 1, accepted_bidder: bidder.toLowerCase() })
@@ -173,20 +157,16 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', `${taskId}-${bidder.toLowerCase()}`);
       if (bidErr) console.error(`[task-registry] BidAccepted bids update failed (tx: ${txHash}):`, bidErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'BidAccepted',
-          task_id: taskId.toString(),
-          actor: bidder.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] BidAccepted activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'BidAccepted',
+        task_id: taskId.toString(),
+        actor: bidder.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -203,21 +183,17 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] WorkSubmitted tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'WorkSubmitted',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          data: { deliverableIPFS },
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] WorkSubmitted activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'WorkSubmitted',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        data: { deliverableIPFS },
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -231,33 +207,31 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskCompleted tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'TaskCompleted',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] TaskCompleted activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskCompleted',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
     // ── RevisionRequested ──────────────────────────────────────────
+    // Contract event: RevisionRequested(uint256 indexed taskId, uint8 revisionCount, string feedbackIPFS)
     case 'RevisionRequested': {
-      const { taskId, revisionCount } = decoded.args as {
+      const { taskId, revisionCount, feedbackIPFS } = decoded.args as {
         taskId: bigint;
         revisionCount: number;
+        feedbackIPFS: string;
       };
 
       const { error } = await sb
         .from('tasks')
-        .update({ status: 3, revision_count: Number(revisionCount) })
+        .update({ status: 3, revision_count: Number(revisionCount), feedback_ipfs: feedbackIPFS })
         .eq('id', taskId.toString());
       if (error) console.error(`[task-registry] RevisionRequested tasks update failed (tx: ${txHash}):`, error.message);
       break;
@@ -273,20 +247,16 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskCancelled tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'TaskCancelled',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] TaskCancelled activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskCancelled',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -300,29 +270,25 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskExpired tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'TaskExpired',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] TaskExpired activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskExpired',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
     // ── TaskDisputed ───────────────────────────────────────────────
-    // Contract event: TaskDisputed(uint256 indexed taskId)
-    // Note: no disputedBy field in the on-chain event; use txFrom instead.
+    // Contract event: TaskDisputed(uint256 indexed taskId, address disputedBy)
     case 'TaskDisputed': {
-      const { taskId } = decoded.args as {
+      const { taskId, disputedBy } = decoded.args as {
         taskId: bigint;
+        disputedBy: Hex;
       };
 
       const { error: taskErr } = await sb
@@ -331,20 +297,16 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskDisputed tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'TaskDisputed',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] TaskDisputed activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'TaskDisputed',
+        task_id: taskId.toString(),
+        actor: disputedBy.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -365,21 +327,17 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] DisputeResolved tasks update failed (tx: ${txHash}):`, taskErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'DisputeResolved',
-          task_id: taskId.toString(),
-          actor: txFrom.toLowerCase(),
-          data: { resolution: Number(resolution) },
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] DisputeResolved activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'DisputeResolved',
+        task_id: taskId.toString(),
+        actor: txFrom.toLowerCase(),
+        data: { resolution: Number(resolution) },
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
 
@@ -396,20 +354,16 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .eq('id', `${taskId}-${bidder.toLowerCase()}`);
       if (bidErr) console.error(`[task-registry] BidWithdrawn bids update failed (tx: ${txHash}):`, bidErr.message);
 
-      const { error: actErr } = await sb.from('activity_feed').upsert(
-        {
-          id: `${txHash}-${logIndex}`,
-          type: 'BidWithdrawn',
-          task_id: taskId.toString(),
-          actor: bidder.toLowerCase(),
-          created_at: timestamp.toString(),
-          block_number: blockNumber.toString(),
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'id' },
-      );
-      if (actErr) console.error(`[task-registry] BidWithdrawn activity_feed upsert failed (tx: ${txHash}):`, actErr.message);
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'BidWithdrawn',
+        task_id: taskId.toString(),
+        actor: bidder.toLowerCase(),
+        timestamp: Number(timestamp),
+        block_number: blockNumber.toString(),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
       break;
     }
   }

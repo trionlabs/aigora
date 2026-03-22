@@ -1,24 +1,20 @@
-import { type Log, type Hex, decodeEventLog } from 'viem';
-import { getSupabase } from '../supabase.js';
-import { escrowVaultAbi } from '../abis.js';
+import { type Log, type Hex } from 'viem';
+import { getSupabase, queueUpsert } from '../supabase.js';
 
 const EVENT_NAMES = ['Deposited', 'Released', 'Refunded', 'Disputed', 'DisputeSettled'] as const;
 type EscrowEventName = (typeof EVENT_NAMES)[number];
 
+/**
+ * Handle a decoded EscrowVault log.
+ * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ *
+ * Only `Deposited` uses an upsert (queued for batch). The rest are
+ * conditional .update() calls that must remain direct.
+ */
 export async function handleEscrowVaultLog(log: Log): Promise<void> {
-  let decoded: { eventName: string; args: Record<string, unknown> };
-  try {
-    decoded = decodeEventLog({
-      abi: escrowVaultAbi,
-      data: log.data,
-      topics: log.topics,
-    }) as { eventName: string; args: Record<string, unknown> };
-  } catch {
-    return;
-  }
-
-  const name = decoded.eventName as EscrowEventName;
-  if (!(EVENT_NAMES as readonly string[]).includes(name)) return;
+  const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
+  const name = decoded.eventName as EscrowEventName | undefined;
+  if (!name || !EVENT_NAMES.includes(name)) return;
 
   const sb = getSupabase();
   const txHash = log.transactionHash!;
@@ -30,20 +26,16 @@ export async function handleEscrowVaultLog(log: Log): Promise<void> {
         taskId: bigint; depositor: Hex; token: Hex; amount: bigint; fee: bigint;
       };
 
-      const { error } = await sb.from('escrows').upsert(
-        {
-          task_id: Number(taskId),
-          depositor: depositor.toLowerCase(),
-          token: token.toLowerCase(),
-          amount: amount.toString(),
-          fee: fee.toString(),
-          status: 0,
-          tx_hash: txHash,
-          log_index: Number(logIndex),
-        },
-        { onConflict: 'task_id' },
-      );
-      if (error) console.error('[escrow-vault] Deposited error:', error.message);
+      queueUpsert('escrows', {
+        task_id: Number(taskId),
+        depositor: depositor.toLowerCase(),
+        token: token.toLowerCase(),
+        amount: amount.toString(),
+        fee: fee.toString(),
+        status: 0,
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'task_id');
       break;
     }
 

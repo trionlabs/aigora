@@ -1,20 +1,22 @@
-import { type Log, type Hex, decodeEventLog } from 'viem';
-import { getSupabase } from '../supabase.js';
-import { reputationManagerAbi } from '../abis.js';
+import { type Log, type Hex } from 'viem';
+import { getSupabase, queueUpsert } from '../supabase.js';
 
+// Must match actual contract event names from ReputationManager.sol
+// ABI event: FeedbackGiven(address indexed agent, address indexed from, uint256 quality, uint256 timeliness, uint256 accuracy)
+const EVENT_NAMES = ['FeedbackGiven'] as const;
+type EventName = (typeof EVENT_NAMES)[number];
+
+/**
+ * Handle a decoded ReputationManager log.
+ * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ *
+ * Feedbacks and activity feed entries are queued for batch upsert.
+ * The increment_feedback_count RPC remains a direct call (atomic increment).
+ */
 export async function handleReputationLog(log: Log): Promise<void> {
-  let decoded: { eventName: string; args: Record<string, unknown> };
-  try {
-    decoded = decodeEventLog({
-      abi: reputationManagerAbi,
-      data: log.data,
-      topics: log.topics,
-    }) as { eventName: string; args: Record<string, unknown> };
-  } catch {
-    return;
-  }
-
-  if (decoded.eventName !== 'NewFeedback') return;
+  const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
+  const name = decoded.eventName as EventName | undefined;
+  if (!name || !EVENT_NAMES.includes(name)) return;
 
   const sb = getSupabase();
   const txHash = log.transactionHash!;
@@ -22,67 +24,49 @@ export async function handleReputationLog(log: Log): Promise<void> {
   const blockNumber = log.blockNumber!;
   const timestamp = (log as any)._timestamp ?? 0n;
 
-  const { agentId, clientAddress, feedbackIndex, value, tag1 } = decoded.args as {
-    agentId: bigint;
-    clientAddress: Hex;
-    feedbackIndex: bigint;
-    value: bigint;
-    valueDecimals: number;
-    indexedTag1: string;
-    tag1: string;
-    tag2: string;
-    endpoint: string;
-    feedbackURI: string;
-    feedbackHash: Hex;
-  };
+  switch (name) {
+    case 'FeedbackGiven': {
+      const args = decoded.args as {
+        agent: Hex;
+        from: Hex;
+        quality: bigint;
+        timeliness: bigint;
+        accuracy: bigint;
+      };
 
-  // Map the ERC-8004 feedback value to quality/timeliness/accuracy
-  // The tag1 field indicates the dimension (e.g., "quality", "timeliness", "accuracy")
-  const score = Number(value);
+      queueUpsert('feedbacks', {
+        id: `${txHash}-${logIndex}`,
+        agent: args.agent.toLowerCase(),
+        from_address: args.from.toLowerCase(),
+        quality: Number(args.quality),
+        timeliness: Number(args.timeliness),
+        accuracy: Number(args.accuracy),
+        timestamp: Number(timestamp),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
 
-  const { error: fbErr } = await sb.from('feedbacks').upsert(
-    {
-      id: `${agentId}-${clientAddress.toLowerCase()}-${feedbackIndex}`,
-      agent: agentId.toString(),
-      from_address: clientAddress.toLowerCase(),
-      quality: tag1 === 'quality' ? score : 0,
-      timeliness: tag1 === 'timeliness' ? score : 0,
-      accuracy: tag1 === 'accuracy' ? score : 0,
-      created_at: timestamp.toString(),
-      tx_hash: txHash,
-      log_index: Number(logIndex),
-    },
-    { onConflict: 'id' },
-  );
-  if (fbErr) console.error('[reputation] NewFeedback feedbacks error:', fbErr.message);
+      // Atomic increment — no read-modify-write race (remains direct RPC)
+      const { error: incErr } = await sb.rpc('increment_feedback_count', { p_agent_address: args.agent.toLowerCase() });
+      if (incErr) console.error('[reputation] increment_feedback_count error:', incErr.message);
 
-  // Increment feedback count on agent
-  const { data: agent, error: selErr } = await sb
-    .from('agents')
-    .select('id, feedback_count')
-    .eq('id', Number(agentId))
-    .maybeSingle();
-  if (selErr) console.error('[reputation] agent select error:', selErr.message);
-
-  if (agent) {
-    await sb.from('agents')
-      .update({ feedback_count: (agent.feedback_count ?? 0) + 1 })
-      .eq('id', agent.id);
+      // Activity feed
+      queueUpsert('activity_feed', {
+        id: `${txHash}-${logIndex}`,
+        type: 'FeedbackGiven',
+        actor: args.from.toLowerCase(),
+        data: {
+          agent: args.agent.toLowerCase(),
+          quality: Number(args.quality),
+          timeliness: Number(args.timeliness),
+          accuracy: Number(args.accuracy),
+        },
+        timestamp: Number(timestamp),
+        block_number: Number(blockNumber),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+      }, 'id');
+      break;
+    }
   }
-
-  // Activity feed
-  const { error: actErr } = await sb.from('activity_feed').upsert(
-    {
-      id: `${txHash}-${logIndex}`,
-      type: 'NewFeedback',
-      actor: clientAddress.toLowerCase(),
-      data: { agentId: agentId.toString(), value: score, tag: tag1 },
-      created_at: timestamp.toString(),
-      block_number: Number(blockNumber),
-      tx_hash: txHash,
-      log_index: Number(logIndex),
-    },
-    { onConflict: 'id' },
-  );
-  if (actErr) console.error('[reputation] activity_feed error:', actErr.message);
 }
