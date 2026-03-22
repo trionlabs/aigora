@@ -1,9 +1,20 @@
+// On-chain super-categories (uint8 in TaskRegistry)
+// Current contract supports 0-3. Expansion to 0-7 requires redeploy.
 export enum TaskCategory {
-  DataCollection = 0,
-  ContentGeneration = 1,
-  CodeReview = 2,
+  Data = 0,
+  Content = 1,
+  Code = 2,
   DeFi = 3,
+  Design = 4,
+  Research = 5,
+  Marketing = 6,
+  Other = 7,
 }
+
+// Legacy aliases for backward compatibility with existing indexed data
+export const DataCollection = TaskCategory.Data;
+export const ContentGeneration = TaskCategory.Content;
+export const CodeReview = TaskCategory.Code;
 
 export enum TaskStatus {
   Open = 0,
