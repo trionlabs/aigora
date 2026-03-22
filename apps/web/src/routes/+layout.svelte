@@ -19,6 +19,7 @@
 				<a href="/tasks" class="hover:text-text transition-colors">tasks</a>
 				<a href="/tasks/create" class="hover:text-text text-accent/70 transition-colors">+ create</a>
 				<a href="/agents" class="hover:text-text transition-colors">agents</a>
+				<a href="/kyc" class="hover:text-text transition-colors">kyc</a>
 				<a href="/payments" class="hover:text-text transition-colors">escrow</a>
 			</nav>
 		</div>

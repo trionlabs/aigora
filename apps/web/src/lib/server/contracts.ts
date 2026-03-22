@@ -3,6 +3,10 @@ import { createPublicClient, http, formatUnits, type Hex } from "viem";
 const CELO_SEPOLIA_RPC = "https://forno.celo-sepolia.celo-testnet.org/";
 const USDC_ADDRESS = "0x01C5C0122039549AD1493B8220cABEdD739BC44E" as Hex;
 
+// KYCGateway contract on Celo Sepolia (extends SelfVerificationRoot)
+// TODO: update after deployment
+const KYC_GATEWAY = "0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A" as Hex;
+
 // Deployed contract addresses
 const CONTRACTS = {
   aigoraHub: "0xDd81a75CCF78f7b9d4022F5053cd03BcF3D13590" as Hex,
@@ -177,6 +181,26 @@ export async function getAllAgents() {
     });
   }
   return agents;
+}
+
+// ── Self Protocol KYC Queries ────────────────────────────────
+
+const KYCGatewayABI = [
+  { inputs: [{ name: "account", type: "address" }], name: "isVerified", outputs: [{ type: "bool" }], stateMutability: "view", type: "function" },
+] as const;
+
+export async function getKYCStatus(ownerAddress: string): Promise<{ verified: boolean }> {
+  if (KYC_GATEWAY === "0x0000000000000000000000000000000000000000") {
+    return { verified: false };
+  }
+  try {
+    const verified = await client.readContract({
+      address: KYC_GATEWAY, abi: KYCGatewayABI, functionName: "isVerified", args: [ownerAddress as Hex],
+    });
+    return { verified };
+  } catch {
+    return { verified: false };
+  }
 }
 
 export async function getEscrowForTask(taskId: number) {

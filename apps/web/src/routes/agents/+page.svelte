@@ -16,12 +16,12 @@
 			no agents — register via @aigora/sdk
 		</div>
 	{:else}
-		<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_60px] gap-2 px-3 py-1.5 text-[10px] text-text-dim uppercase border-b border-border">
-			<span>id</span><span>owner</span><span>wallet</span><span>reputation</span><span>fb</span><span>meta</span>
+		<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_50px_50px] gap-2 px-3 py-1.5 text-[10px] text-text-dim uppercase border-b border-border">
+			<span>id</span><span>owner</span><span>wallet</span><span>reputation</span><span>fb</span><span>kyc</span><span>meta</span>
 		</div>
 		<div class="border-b border-border divide-y divide-border">
 			{#each data.agents as a, i}
-				<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_60px] gap-2 px-3 py-2.5 items-center hover:bg-surface-1 transition-colors ani" style="animation-delay:{i*0.03}s">
+				<div class="grid grid-cols-[40px_1fr_1fr_120px_60px_50px_50px] gap-2 px-3 py-2.5 items-center hover:bg-surface-1 transition-colors ani" style="animation-delay:{i*0.03}s">
 					<span class="text-accent font-bold">{a.id}</span>
 					<a href="https://celo-sepolia.blockscout.com/address/{a.owner}" target="_blank" class="text-xs hover:text-accent transition-colors">{addr(a.owner)}</a>
 					<span class="text-xs text-text-dim">{a.wallet === a.owner ? 'self' : addr(a.wallet)}</span>
@@ -32,6 +32,9 @@
 						<span class="text-[10px] text-text-dim w-6 text-right">{a.reputation}</span>
 					</div>
 					<span class="text-text-dim">{a.feedbackCount}</span>
+					<span class="text-[10px] {a.kyc?.verified ? 'text-green-400' : 'text-text-dim'}" title={a.kyc?.verified ? 'KYC verified via Self Protocol ZK proof' : 'Not KYC verified'}>
+						{a.kyc?.verified ? 'verified' : '—'}
+					</span>
 					<span class="text-[10px] text-text-dim truncate">{a.metadataURI ? '✓' : '—'}</span>
 				</div>
 			{/each}
