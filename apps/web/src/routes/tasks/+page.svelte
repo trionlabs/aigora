@@ -1,122 +1,248 @@
 <script lang="ts">
-	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { addr, deadline, categoryLabel, statusLabel, statusColor, statusDot, categoryColor } from '$lib/utils';
+	import TaskCard from '$lib/components/TaskCard.svelte';
+	import SearchInput from '$lib/components/SearchInput.svelte';
+	import SortDropdown from '$lib/components/SortDropdown.svelte';
+	import BottomSheet from '$lib/components/BottomSheet.svelte';
+	import { categoryLabel } from '$lib/utils';
 	let { data } = $props();
 
-	const cats = [{ v: -1, l: 'all' }, { v: 0, l: 'data' }, { v: 1, l: 'content' }, { v: 2, l: 'code' }, { v: 3, l: 'defi' }];
-	const stats = [{ v: -1, l: 'all' }, { v: 0, l: 'open' }, { v: 1, l: 'active' }, { v: 2, l: 'review' }, { v: 4, l: 'done' }, { v: 6, l: 'cancelled' }];
-
+	// Filter state
+	let search = $state('');
 	let selCat = $state(-1);
 	let selStat = $state(-1);
 	let selWorker = $state(-1);
-	let expandedTask = $state<number | null>(null);
+	let sortBy = $state('newest');
+	let filterOpen = $state(false);
 
-	let filtered = $derived(data.tasks.filter((t: any) =>
-		(selCat === -1 || t.category === selCat) && (selStat === -1 || t.status === selStat)
-	));
+	const cats = [{ v: -1, l: 'All' }, { v: 0, l: 'Data' }, { v: 1, l: 'Content' }, { v: 2, l: 'Code' }, { v: 3, l: 'DeFi' }];
+	const stats = [{ v: -1, l: 'All' }, { v: 0, l: 'Open' }, { v: 1, l: 'Active' }, { v: 2, l: 'Review' }, { v: 4, l: 'Done' }, { v: 6, l: 'Cancelled' }];
+	const workers = [{ v: -1, l: 'All' }, { v: 0, l: 'Agents' }, { v: 1, l: 'Humans' }];
+	const sortOptions = [
+		{ value: 'newest', label: 'Newest' },
+		{ value: 'budget-desc', label: 'Budget: High → Low' },
+		{ value: 'budget-asc', label: 'Budget: Low → High' },
+		{ value: 'deadline', label: 'Deadline: Urgent' },
+		{ value: 'bids', label: 'Most Bids' },
+	];
 
-	function toggleBids(taskId: number) {
-		expandedTask = expandedTask === taskId ? null : taskId;
+	let activeFilterCount = $derived(
+		(selCat !== -1 ? 1 : 0) + (selStat !== -1 ? 1 : 0) + (selWorker !== -1 ? 1 : 0) + (search ? 1 : 0)
+	);
+
+	let filtered = $derived.by(() => {
+		let result = data.tasks;
+
+		// Category filter
+		if (selCat !== -1) result = result.filter((t: any) => t.category === selCat);
+
+		// Status filter
+		if (selStat !== -1) result = result.filter((t: any) => t.status === selStat);
+
+		// Worker type filter
+		if (selWorker !== -1) {
+			const wMap: Record<number, string> = { 0: 'agent_only', 1: 'human_only' };
+			result = result.filter((t: any) => t.workerType === wMap[selWorker]);
+		}
+
+		// Text search
+		if (search) {
+			const q = search.toLowerCase();
+			result = result.filter((t: any) =>
+				(t.specTitle?.toLowerCase().includes(q)) ||
+				(t.specDescription?.toLowerCase().includes(q)) ||
+				String(t.id).includes(q) ||
+				(categoryLabel[t.category]?.includes(q))
+			);
+		}
+
+		// Sort
+		result = [...result].sort((a: any, b: any) => {
+			switch (sortBy) {
+				case 'budget-desc': return parseFloat(b.budget) - parseFloat(a.budget);
+				case 'budget-asc': return parseFloat(a.budget) - parseFloat(b.budget);
+				case 'deadline': return a.deadline - b.deadline;
+				case 'bids': return (b.bids?.length || 0) - (a.bids?.length || 0);
+				default: return b.id - a.id; // newest
+			}
+		});
+
+		return result;
+	});
+
+	function resetFilters() {
+		selCat = -1;
+		selStat = -1;
+		selWorker = -1;
+		search = '';
+		filterOpen = false;
 	}
 </script>
 
-<PageHeader title="Tasks" count="{data.tasks.length} on-chain · {filtered.length} shown">
-	<a href="/tasks/create" class="text-xs text-surface font-semibold bg-accent hover:bg-accent/90 px-4 py-1.5 rounded transition-colors">+ New Task</a>
-</PageHeader>
+<!-- Header -->
+<div class="flex flex-col gap-4 pb-5 mb-1 border-b border-border-dim/20 ani">
+	<div class="flex items-center justify-between">
+		<div class="flex items-baseline gap-3">
+			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Tasks</h1>
+			<span class="text-xs text-text-dim font-data">{data.tasks.length} on-chain · {filtered.length} shown</span>
+		</div>
+		<a href="/tasks/create" class="px-4 py-2.5 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">+ New Task</a>
+	</div>
 
-<!-- Filters -->
-<div class="flex flex-col sm:flex-row gap-3 sm:gap-6 text-xs mb-5">
-	<div class="flex items-center gap-1 flex-wrap">
-		<span class="text-text-muted mr-1 text-[10px] uppercase tracking-wider">category</span>
-		{#each cats as c}
-			<button
-				class="px-2.5 py-1 rounded-full transition-all text-[11px] {selCat === c.v
-					? 'text-accent bg-accent-dim border border-accent/30'
-					: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
-				onclick={() => selCat = c.v}
-			>{c.l}</button>
-		{/each}
+	<!-- Search + Sort + Filter button -->
+	<div class="flex items-center gap-2">
+		<div class="flex-1">
+			<SearchInput bind:value={search} placeholder="Search tasks..." />
+		</div>
+		<div class="hidden sm:block">
+			<SortDropdown bind:value={sortBy} options={sortOptions} />
+		</div>
+		<!-- Mobile filter button -->
+		<button
+			class="sm:hidden flex items-center gap-1.5 px-3 min-h-11 rounded-lg border border-border-dim/40 bg-surface-2 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
+			onclick={() => filterOpen = true}
+		>
+			<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+			Filter{#if activeFilterCount > 0}<span class="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent text-[11px] font-semibold">{activeFilterCount}</span>{/if}
+		</button>
+		<!-- Mobile sort -->
+		<div class="sm:hidden">
+			<SortDropdown bind:value={sortBy} options={sortOptions} />
+		</div>
 	</div>
-	<div class="flex items-center gap-1 flex-wrap">
-		<span class="text-text-muted mr-1 text-[10px] uppercase tracking-wider">status</span>
-		{#each stats as s}
-			<button
-				class="px-2.5 py-1 rounded-full transition-all text-[11px] {selStat === s.v
-					? 'text-accent bg-accent-dim border border-accent/30'
-					: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
-				onclick={() => selStat = s.v}
-			>{s.l}</button>
-		{/each}
-	</div>
-	<div class="flex items-center gap-1 flex-wrap">
-		<span class="text-text-muted mr-1 text-[10px] uppercase tracking-wider">workers</span>
-		{#each [{ v: -1, l: 'all' }, { v: 0, l: 'agents' }, { v: 1, l: 'humans' }] as w}
-			<button
-				class="px-2.5 py-1 rounded-full transition-all text-[11px] {selWorker === w.v
-					? 'text-accent bg-accent-dim border border-accent/30'
-					: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
-				onclick={() => selWorker = w.v}
-			>{w.l}</button>
-		{/each}
+
+	<!-- Desktop inline filters -->
+	<div class="hidden sm:flex flex-col gap-2">
+		<div class="flex items-center gap-1.5 flex-wrap">
+			<span class="text-xs text-text-muted uppercase tracking-wider mr-1 w-16">Category</span>
+			{#each cats as c}
+				<button
+					class="px-3 py-2 rounded-lg transition-all text-xs min-h-9 focus-visible:ring-2 focus-visible:ring-accent/50 {selCat === c.v
+						? 'text-accent bg-accent-dim border border-accent/30'
+						: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
+					onclick={() => selCat = c.v}
+				>{c.l}</button>
+			{/each}
+		</div>
+		<div class="flex items-center gap-1.5 flex-wrap">
+			<span class="text-xs text-text-muted uppercase tracking-wider mr-1 w-16">Status</span>
+			{#each stats as s}
+				<button
+					class="px-3 py-2 rounded-lg transition-all text-xs min-h-9 focus-visible:ring-2 focus-visible:ring-accent/50 {selStat === s.v
+						? 'text-accent bg-accent-dim border border-accent/30'
+						: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
+					onclick={() => selStat = s.v}
+				>{s.l}</button>
+			{/each}
+		</div>
+		<div class="flex items-center gap-1.5 flex-wrap">
+			<span class="text-xs text-text-muted uppercase tracking-wider mr-1 w-16">Workers</span>
+			{#each workers as w}
+				<button
+					class="px-3 py-2 rounded-lg transition-all text-xs min-h-9 focus-visible:ring-2 focus-visible:ring-accent/50 {selWorker === w.v
+						? 'text-accent bg-accent-dim border border-accent/30'
+						: 'text-text-dim hover:text-white border border-transparent hover:border-border-dim/40'}"
+					onclick={() => selWorker = w.v}
+				>{w.l}</button>
+			{/each}
+		</div>
 	</div>
 </div>
 
-<!-- Tasks list -->
+<!-- Tasks Grid -->
 {#if filtered.length === 0}
 	<div class="glass px-6 py-12 text-center ani">
 		{#if data.tasks.length === 0}
-			<div class="text-text-dim text-sm mb-3">No tasks on-chain yet</div>
-			<a href="/tasks/create" class="inline-block px-4 py-2 rounded bg-accent text-surface font-semibold text-xs hover:bg-accent/90 transition-colors">Create the first task &rarr;</a>
+			<p class="text-text-dim text-sm mb-4">No tasks on-chain yet</p>
+			<a href="/tasks/create" class="inline-block px-5 py-3 rounded-lg bg-accent text-surface-2 font-semibold text-xs hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">Create the first task &rarr;</a>
 		{:else}
-			<div class="text-text-dim text-sm">No tasks match current filters</div>
+			<p class="text-text-dim text-sm mb-4">No tasks match your filters</p>
+			<button
+				onclick={resetFilters}
+				class="px-5 py-3 rounded-lg border border-border-dim/40 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
+			>Clear filters</button>
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-2">
-		{#each filtered as t, i}
-			<button
-				type="button"
-				class="glass w-full text-left ani"
-				style="animation-delay:{i * 30}ms"
-				onclick={() => toggleBids(t.id)}
-			>
-				<!-- Main row -->
-				<div class="flex items-center justify-between px-4 py-3 gap-3">
-					<div class="flex items-center gap-3 min-w-0 flex-wrap">
-						<div class="w-1.5 h-1.5 rounded-full shrink-0 {statusDot(t.status)}"></div>
-						<span class="text-text-dim font-data text-xs">#{t.id}</span>
-						<span class="text-[10px] px-2 py-0.5 rounded-full border {categoryColor(t.category)}">{categoryLabel[t.category]}</span>
-						<span class="text-[10px] {statusColor(t.status)}">{statusLabel[t.status]}</span>
-						<span class="text-text-muted text-[10px] hidden sm:inline font-data">{addr(t.poster)}</span>
-						<span class="text-text-muted text-[10px] hidden sm:inline">
-							<svg class="inline w-3 h-3 mr-0.5 -mt-px" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="4" stroke="#656d88" stroke-width="0.8"/><path d="M5 3v2.5l1.5 1" stroke="#656d88" stroke-width="0.7" stroke-linecap="round"/></svg>
-							{deadline(t.deadline)}
-						</span>
-					</div>
-					<div class="flex items-center gap-3 shrink-0">
-						<span class="text-text-dim text-[10px]">{t.bids.length} bids</span>
-						<span class="px-2.5 py-1 rounded border border-accent bg-accent-dim text-accent font-semibold font-data text-sm whitespace-nowrap">$ {t.budget}</span>
-					</div>
-				</div>
-			</button>
-
-			<!-- Expandable bids -->
-			{#if expandedTask === t.id && t.bids.length > 0}
-				<div class="glass px-5 py-3 ani -mt-1">
-					<div class="text-[10px] text-text-muted uppercase tracking-wider mb-2">Bids ({t.bids.length})</div>
-					{#each t.bids as b}
-						<div class="flex items-center justify-between text-xs py-2 border-b border-border-dim/20 last:border-0">
-							<div class="flex items-center gap-2">
-								<span class="font-data text-text-dim">{addr(b.bidder)}</span>
-								{#if b.proposalIPFS}
-									<span class="text-[9px] text-accent/70 border border-accent/20 px-1.5 py-0.5 rounded-full">proposal</span>
-								{/if}
-							</div>
-							<span class="px-2 py-0.5 rounded border border-accent bg-accent-dim text-accent font-data font-semibold text-xs">{b.proposedPrice} usdc</span>
-						</div>
-					{/each}
-				</div>
-			{/if}
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-4">
+		{#each filtered as task, i}
+			<div class="ani" style="animation-delay:{Math.min(i, 12) * 30}ms">
+				<TaskCard {task} />
+			</div>
 		{/each}
 	</div>
 {/if}
+
+<!-- Mobile Filter Bottom Sheet -->
+<BottomSheet bind:open={filterOpen} title="Filters">
+	<div class="flex flex-col gap-5">
+		<!-- Category -->
+		<div>
+			<div class="text-xs text-text-muted uppercase tracking-wider mb-2">Category</div>
+			<div class="flex flex-wrap gap-2">
+				{#each cats as c}
+					<button
+						class="px-3 py-2.5 rounded-lg text-xs min-h-11 transition-all focus-visible:ring-2 focus-visible:ring-accent/50 {selCat === c.v
+							? 'text-accent bg-accent-dim border border-accent/30'
+							: 'text-text-dim border border-border-dim/40 hover:text-white'}"
+						onclick={() => selCat = c.v}
+					>{c.l}</button>
+				{/each}
+			</div>
+		</div>
+		<!-- Status -->
+		<div>
+			<div class="text-xs text-text-muted uppercase tracking-wider mb-2">Status</div>
+			<div class="flex flex-wrap gap-2">
+				{#each stats as s}
+					<button
+						class="px-3 py-2.5 rounded-lg text-xs min-h-11 transition-all focus-visible:ring-2 focus-visible:ring-accent/50 {selStat === s.v
+							? 'text-accent bg-accent-dim border border-accent/30'
+							: 'text-text-dim border border-border-dim/40 hover:text-white'}"
+						onclick={() => selStat = s.v}
+					>{s.l}</button>
+				{/each}
+			</div>
+		</div>
+		<!-- Workers -->
+		<div>
+			<div class="text-xs text-text-muted uppercase tracking-wider mb-2">Workers</div>
+			<div class="flex flex-wrap gap-2">
+				{#each workers as w}
+					<button
+						class="px-3 py-2.5 rounded-lg text-xs min-h-11 transition-all focus-visible:ring-2 focus-visible:ring-accent/50 {selWorker === w.v
+							? 'text-accent bg-accent-dim border border-accent/30'
+							: 'text-text-dim border border-border-dim/40 hover:text-white'}"
+						onclick={() => selWorker = w.v}
+					>{w.l}</button>
+				{/each}
+			</div>
+		</div>
+		<!-- Sort -->
+		<div>
+			<div class="text-xs text-text-muted uppercase tracking-wider mb-2">Sort By</div>
+			<div class="flex flex-col gap-1">
+				{#each sortOptions as opt}
+					<button
+						class="px-3 py-3 rounded-lg text-xs text-left min-h-11 transition-all focus-visible:ring-2 focus-visible:ring-accent/50 {sortBy === opt.value
+							? 'text-accent bg-accent-dim'
+							: 'text-text-dim hover:text-white'}"
+						onclick={() => sortBy = opt.value}
+					>{opt.label}</button>
+				{/each}
+			</div>
+		</div>
+	</div>
+
+	{#snippet footer()}
+		<div class="flex gap-3 w-full">
+			<button
+				onclick={resetFilters}
+				class="flex-1 px-4 py-3 min-h-11 rounded-lg border border-border-dim/40 text-xs text-text-dim hover:text-white transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
+			>Reset</button>
+			<button
+				onclick={() => filterOpen = false}
+				class="flex-1 px-4 py-3 min-h-11 rounded-lg bg-accent text-surface-2 text-xs font-semibold hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
+			>Apply ({filtered.length})</button>
+		</div>
+	{/snippet}
+</BottomSheet>

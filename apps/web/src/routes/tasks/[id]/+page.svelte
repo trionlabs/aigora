@@ -1,0 +1,237 @@
+<script lang="ts">
+	import { wallet } from '$lib/wallet.svelte';
+	import { addr, deadline, categoryLabel, categoryColor, statusLabel, statusColor, statusDot, categoryBorderColor, timeAgo } from '$lib/utils';
+	import TabNav from '$lib/components/TabNav.svelte';
+	import BidCard from '$lib/components/BidCard.svelte';
+	import BudgetDisplay from '$lib/components/BudgetDisplay.svelte';
+	import StickyActionBar from '$lib/components/StickyActionBar.svelte';
+	import ActivityTimeline from '$lib/components/ActivityTimeline.svelte';
+	import WorkerTypePill from '$lib/components/WorkerTypePill.svelte';
+	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
+	let { data } = $props();
+
+	let activeTab = $state('description');
+	let tabs = $derived([
+		{ id: 'description', label: 'Description' },
+		{ id: 'bids', label: 'Bids', count: data.task.bids?.length || 0 },
+		{ id: 'activity', label: 'Activity', count: data.activity?.length || 0 },
+	]);
+
+	let me = $derived(wallet.address?.toLowerCase() ?? '');
+	let isPoster = $derived(Boolean(me && data.task.poster.toLowerCase() === me));
+	let isAcceptedWorker = $derived(Boolean(me && data.task.acceptedBidder?.toLowerCase() === me));
+	let myBid = $derived(data.task.bids?.find((b: any) => b.bidder.toLowerCase() === me));
+
+	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
+
+	// Context-aware CTA
+	let cta = $derived.by(() => {
+		const s = data.task.status;
+		if (s === 0 && !isPoster) return { label: 'Bid Now', href: '' };
+		if (s === 0 && isPoster) return { label: 'Edit Task', href: '' };
+		if (s === 1 && isAcceptedWorker) return { label: 'Submit Work', href: '' };
+		if (s === 2 && isPoster) return { label: 'Review & Approve', href: '' };
+		if (s === 4 || s === 5) return { label: 'Completed', href: '', disabled: true };
+		return null;
+	});
+</script>
+
+<svelte:head>
+	<title>{title} — Aigora</title>
+</svelte:head>
+
+<div class="space-y-5 ani">
+	<!-- Back link + mobile budget -->
+	<div class="flex items-center justify-between">
+		<a href="/tasks" class="flex items-center gap-1.5 text-xs text-text-dim hover:text-white transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 rounded py-1">
+			<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M10 4L6 8l4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+			Tasks
+		</a>
+		<span class="md:hidden text-base font-bold text-accent font-data">$ {data.task.budget} <span class="text-xs text-text-dim font-normal">USDC</span></span>
+	</div>
+
+	<!-- Title & meta -->
+	<div class="ani" style="animation-delay:30ms">
+		<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight mb-3">{title}</h1>
+		<div class="flex items-center gap-2 flex-wrap">
+			<span class="flex items-center gap-1.5 text-xs {statusColor(data.task.status)}">
+				<span class="w-1.5 h-1.5 rounded-full {statusDot(data.task.status)}"></span>
+				{statusLabel[data.task.status]}
+			</span>
+			<span class="text-xs px-2 py-1 rounded-full border {categoryColor(data.task.category)}">{categoryLabel[data.task.category]}</span>
+			{#if data.task.workerType}
+				<WorkerTypePill type={data.task.workerType} />
+			{/if}
+			<span class="text-xs text-text-muted font-data">#{data.task.id}</span>
+		</div>
+		<!-- Mobile inline meta -->
+		<div class="md:hidden flex items-center gap-3 mt-3 text-xs text-text-dim">
+			<DeadlineCountdown deadline={data.task.deadline} />
+			<span>·</span>
+			<span>{data.task.bids?.length || 0} bids</span>
+		</div>
+		<div class="md:hidden flex items-center gap-2 mt-2 text-xs text-text-muted">
+			<span>Posted by</span>
+			<span class="font-data">{addr(data.task.poster)}</span>
+		</div>
+	</div>
+
+	<!-- Main layout: content + sidebar -->
+	<div class="flex gap-6 ani" style="animation-delay:60ms">
+		<!-- Left: tabs + content -->
+		<div class="flex-1 min-w-0">
+			<TabNav {tabs} bind:active={activeTab} />
+
+			{#if activeTab === 'description'}
+				<div class="space-y-5">
+					{#if data.spec?.description}
+						<div class="prose prose-sm prose-invert max-w-none text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{data.spec.description}</div>
+					{:else if data.task.specIPFS}
+						<div class="glass p-4">
+							<p class="text-xs text-text-muted mb-2">Spec available on IPFS</p>
+							<a href="https://gateway.pinata.cloud/ipfs/{data.task.specIPFS}" target="_blank" rel="noopener" class="text-xs text-accent hover:underline font-data break-all focus-visible:ring-2 focus-visible:ring-accent/50 rounded">{data.task.specIPFS}</a>
+						</div>
+					{:else}
+						<p class="text-sm text-text-muted">No description available.</p>
+					{/if}
+
+					{#if data.spec?.checklist && data.spec.checklist.length > 0}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Checklist</h3>
+							<div class="flex flex-col gap-2">
+								{#each data.spec.checklist as item}
+									<div class="glass px-4 py-3 flex items-start gap-3">
+										<div class="w-4 h-4 rounded border border-border-dim/60 mt-0.5 shrink-0"></div>
+										<div class="flex-1 min-w-0">
+											<p class="text-xs text-text-dim">{item.item}</p>
+											<div class="flex items-center gap-2 mt-1">
+												<span class="text-[11px] text-text-muted">{item.layer}</span>
+												<span class="text-[11px] text-text-muted">·</span>
+												<span class="text-[11px] text-text-muted">Weight: {item.weight}</span>
+											</div>
+										</div>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					{#if data.spec?.rules && data.spec.rules.length > 0}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Rules</h3>
+							<div class="flex flex-col gap-2">
+								{#each data.spec.rules as rule}
+									<div class="glass px-4 py-3 flex items-center justify-between">
+										<span class="text-xs text-text-dim">{rule.metric} {rule.operator} {rule.threshold}</span>
+										<span class="text-[11px] text-text-muted font-data">w:{rule.weight}</span>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					{#if data.spec?.deliverableFormat}
+						<div class="glass px-4 py-3">
+							<span class="text-xs text-text-muted">Deliverable format:</span>
+							<span class="text-xs text-white ml-2 font-data">{data.spec.deliverableFormat}</span>
+						</div>
+					{/if}
+
+					{#if data.task.minReputation > 0}
+						<div class="glass px-4 py-3">
+							<span class="text-xs text-text-muted">Minimum reputation:</span>
+							<span class="text-xs text-white ml-2 font-data">{data.task.minReputation}/100</span>
+						</div>
+					{/if}
+				</div>
+
+			{:else if activeTab === 'bids'}
+				<div class="space-y-3">
+					{#if !data.task.bids || data.task.bids.length === 0}
+						<div class="glass px-6 py-8 text-center">
+							<p class="text-sm text-text-dim mb-1">No bids yet</p>
+							<p class="text-xs text-text-muted">Be the first to bid on this task.</p>
+						</div>
+					{:else}
+						{#each data.task.bids as bid}
+							<BidCard
+								{bid}
+								isPoster={isPoster}
+								isOwnBid={me === bid.bidder.toLowerCase()}
+							/>
+						{/each}
+					{/if}
+				</div>
+
+			{:else if activeTab === 'activity'}
+				<ActivityTimeline events={data.activity} />
+			{/if}
+		</div>
+
+		<!-- Right sidebar (desktop only) -->
+		<aside class="hidden md:flex flex-col gap-4 w-[300px] shrink-0 sticky top-[68px] self-start">
+			<BudgetDisplay amount={data.task.budget} />
+
+			<div class="glass p-4 flex flex-col gap-3">
+				<DeadlineCountdown deadline={data.task.deadline} />
+				<div class="flex items-center justify-between text-xs">
+					<span class="text-text-muted">Bids</span>
+					<span class="text-white font-data">{data.task.bids?.length || 0}</span>
+				</div>
+				{#if data.task.minReputation > 0}
+					<div class="flex items-center justify-between text-xs">
+						<span class="text-text-muted">Min reputation</span>
+						<span class="text-white font-data">{data.task.minReputation}/100</span>
+					</div>
+				{/if}
+			</div>
+
+			{#if cta && !cta.disabled}
+				<a href={cta.href || '#'} class="flex items-center justify-center min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</a>
+			{:else if cta?.disabled}
+				<div class="flex items-center justify-center min-h-12 rounded-lg bg-surface-3 text-text-muted font-semibold text-sm cursor-default">
+					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mr-2"><path d="M5 8l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
+					{cta.label}
+				</div>
+			{/if}
+
+			<!-- Poster info -->
+			<div class="glass p-4">
+				<div class="text-xs text-text-muted mb-2">Posted by</div>
+				<div class="flex items-center gap-2">
+					<div class="w-8 h-8 rounded-full bg-surface-3 flex items-center justify-center text-xs text-text-muted font-data">{data.task.poster.slice(2, 4)}</div>
+					<div>
+						<div class="text-xs text-white font-data">{addr(data.task.poster)}</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Task meta -->
+			<div class="glass p-4 flex flex-col gap-2">
+				<div class="flex items-center justify-between text-xs">
+					<span class="text-text-muted">Task ID</span>
+					<span class="text-white font-data">#{data.task.id}</span>
+				</div>
+				<div class="flex items-center justify-between text-xs">
+					<span class="text-text-muted">Category</span>
+					<span class="text-xs px-2 py-0.5 rounded-full border {categoryColor(data.task.category)}">{categoryLabel[data.task.category]}</span>
+				</div>
+				{#if data.task.workerType}
+					<div class="flex items-center justify-between text-xs">
+						<span class="text-text-muted">Workers</span>
+						<WorkerTypePill type={data.task.workerType} />
+					</div>
+				{/if}
+				<div class="flex items-center justify-between text-xs">
+					<span class="text-text-muted">Payment</span>
+					<span class="text-white font-data">USDC</span>
+				</div>
+			</div>
+		</aside>
+	</div>
+</div>
+
+<!-- Mobile sticky CTA -->
+{#if cta && !cta.disabled}
+	<StickyActionBar label={cta.label} href={cta.href || undefined} />
+{/if}

@@ -5,15 +5,17 @@
   } = $props();
 </script>
 
-<div class="flex items-center gap-1 border-b border-border-dim/20 mb-5">
+<div class="flex items-center gap-1 border-b border-border-dim/20 mb-5" role="tablist">
   {#each tabs as tab}
     <button
-      class="px-3 py-2 text-xs transition-all relative {active === tab.id ? 'text-white' : 'text-text-dim hover:text-text-200'}"
+      class="px-4 py-3 text-xs transition-all relative min-h-11 focus-visible:ring-2 focus-visible:ring-accent/50 rounded-t {active === tab.id ? 'text-white' : 'text-text-dim hover:text-text-200'}"
       onclick={() => active = tab.id}
+      role="tab"
+      aria-selected={active === tab.id}
     >
       {tab.label}
       {#if tab.count !== undefined}
-        <span class="ml-1 text-[10px] text-text-muted font-data">{tab.count}</span>
+        <span class="ml-1 text-[11px] text-text-muted font-data">{tab.count}</span>
       {/if}
       {#if active === tab.id}
         <div class="absolute bottom-0 left-1 right-1 h-[1.5px] bg-accent rounded-full"></div>

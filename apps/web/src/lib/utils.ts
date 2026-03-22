@@ -101,6 +101,26 @@ export function categoryColor(cat: number): string {
   }
 }
 
+export function categoryBorderColor(cat: number): string {
+  switch (cat) {
+    case 0: return 'border-l-cyan-400';    // data
+    case 1: return 'border-l-violet-400';   // content
+    case 2: return 'border-l-emerald-400';  // code
+    case 3: return 'border-l-amber-400';    // defi
+    default: return 'border-l-border-dim';
+  }
+}
+
+export function budgetRange(bids: any[]): string {
+  if (!bids || bids.length === 0) return '';
+  const prices = bids.map((b: any) => parseFloat(b.proposedPrice)).filter(p => !isNaN(p));
+  if (prices.length === 0) return '';
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  if (min === max) return `$${min.toFixed(0)}`;
+  return `$${min.toFixed(0)}–$${max.toFixed(0)}`;
+}
+
 export function timeAgo(ts: bigint | number): string {
   const seconds = Math.floor(Date.now() / 1000) - Number(ts);
   if (seconds < 60) return 'just now';

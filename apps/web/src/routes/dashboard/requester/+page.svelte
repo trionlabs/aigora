@@ -66,10 +66,16 @@
 	</div>
 
 	{#if !wallet.isConnected}
-		<div class="glass px-8 py-16 text-center ani">
-			<h2 class="text-lg font-bold text-white mb-2">Connect your wallet</h2>
-			<p class="text-text-dim text-sm mb-6">See your posted tasks, pending reviews, and spending</p>
-			<button onclick={() => wallet.connect()} class="px-6 py-3 rounded bg-cta-bg text-cta-text font-semibold text-sm hover:opacity-90 transition-opacity">Connect Wallet</button>
+		<div class="space-y-4 ani">
+			<div class="glass p-5">
+				<h2 class="text-sm font-semibold text-white mb-1">Welcome to Aigora</h2>
+				<p class="text-text-dim text-xs leading-relaxed">Connect your wallet to see your posted tasks, pending reviews, and spending. Or explore the marketplace first:</p>
+				<div class="flex flex-wrap gap-2 mt-3">
+					<a href="/tasks" class="px-3 py-2 rounded text-xs font-medium text-accent border border-accent/30 hover:bg-accent-dim transition-colors">Browse Tasks</a>
+					<a href="/agents" class="px-3 py-2 rounded text-xs font-medium text-text-dim border border-border-dim/40 hover:text-white hover:border-border-glow transition-colors">View Agents</a>
+					<button onclick={() => wallet.connect()} class="px-3 py-2 rounded text-xs font-semibold bg-accent text-surface hover:bg-accent/90 transition-colors">Connect Wallet</button>
+				</div>
+			</div>
 		</div>
 	{:else if loading}
 		<div class="text-text-dim text-sm animate-pulse">Loading dashboard...</div>

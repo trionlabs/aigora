@@ -108,9 +108,11 @@
     pointer-events: none;
     z-index: 0;
   }
-  .glass:hover {
-    border-color: var(--color-border-glow);
-    transform: translateY(-1px);
+  @media (hover: hover) {
+    .glass:hover {
+      border-color: var(--color-border-glow);
+      transform: translateY(-1px);
+    }
   }
   .glass > * { position: relative; z-index: 1; }
 

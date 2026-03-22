@@ -149,6 +149,29 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
   }
 }
 
+export async function fetchTask(id: number) {
+  try {
+    const raw = await indexerFetch<any>(`/tasks/${id}`);
+    return transformTask(raw);
+  } catch (e) {
+    console.error(`Indexer fetchTask(${id}) failed, falling back to list filter:`, e);
+    const tasks = await fetchTasks();
+    return tasks.find(t => t.id === id) ?? null;
+  }
+}
+
+export async function fetchTaskActivity(taskId: number, limit = 20) {
+  try {
+    return await indexerFetch<any[]>(`/tasks/${taskId}/activity`, { limit: String(limit) });
+  } catch {
+    // Fallback: filter global activity feed by task ID
+    try {
+      const all = await fetchActivity(50);
+      return all.filter((e: any) => e.taskId === taskId).slice(0, limit);
+    } catch { return []; }
+  }
+}
+
 // ── Exported: Escrows ─────────────────────────
 
 export async function fetchEscrows() {
