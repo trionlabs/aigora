@@ -1,6 +1,6 @@
 import { ponder } from "ponder:registry";
 import * as schema from "ponder:schema";
-import { desc, eq, and, gte, lte } from "ponder";
+import { desc, eq, and, gte, lte, inArray } from "ponder";
 
 ponder.get("/tasks", async (c) => {
   const category = c.req.query("category");
@@ -8,25 +8,25 @@ ponder.get("/tasks", async (c) => {
   const limit = parseInt(c.req.query("limit") ?? "50");
 
   let query = c.db.select().from(schema.tasks);
-
-  // Apply filters
   const conditions = [];
-  if (category !== undefined) {
-    conditions.push(eq(schema.tasks.category, parseInt(category)));
-  }
-  if (status !== undefined) {
-    conditions.push(eq(schema.tasks.status, parseInt(status)));
+  if (category !== undefined) conditions.push(eq(schema.tasks.category, parseInt(category)));
+  if (status !== undefined) conditions.push(eq(schema.tasks.status, parseInt(status)));
+  if (conditions.length > 0) query = query.where(and(...conditions)) as any;
+
+  const results = await query.orderBy(desc(schema.tasks.createdAt)).limit(limit);
+
+  // Batch-fetch bids for all returned tasks
+  const taskIds = results.map((t: any) => t.id);
+  const allBids = taskIds.length > 0
+    ? await c.db.select().from(schema.bids).where(inArray(schema.bids.taskId, taskIds))
+    : [];
+  const bidsByTask = new Map<bigint, any[]>();
+  for (const bid of allBids) {
+    if (!bidsByTask.has(bid.taskId)) bidsByTask.set(bid.taskId, []);
+    bidsByTask.get(bid.taskId)!.push(bid);
   }
 
-  if (conditions.length > 0) {
-    query = query.where(and(...conditions)) as any;
-  }
-
-  const results = await query
-    .orderBy(desc(schema.tasks.createdAt))
-    .limit(limit);
-
-  return c.json(results);
+  return c.json(results.map((t: any) => ({ ...t, bids: bidsByTask.get(t.id) || [] })));
 });
 
 ponder.get("/tasks/:id", async (c) => {
@@ -171,4 +171,62 @@ ponder.get("/stats", async (c) => {
     totalDisputes: allDisputes.length,
     openDisputes,
   });
+});
+
+ponder.get("/escrows", async (c) => {
+  const limit = parseInt(c.req.query("limit") ?? "100");
+  const results = await c.db.select().from(schema.escrows).limit(limit);
+
+  const taskIds = results.map((e: any) => e.taskId);
+  const tasks = taskIds.length > 0
+    ? await c.db.select().from(schema.tasks).where(inArray(schema.tasks.id, taskIds))
+    : [];
+  const taskMap = new Map(tasks.map((t: any) => [t.id, t]));
+
+  return c.json(results.map((e: any) => ({
+    ...e,
+    category: taskMap.get(e.taskId)?.category ?? 0,
+    taskStatus: taskMap.get(e.taskId)?.status ?? 0,
+    beneficiary: taskMap.get(e.taskId)?.acceptedBidder ?? null,
+    platformFee: e.fee,
+  })));
+});
+
+ponder.get("/agents/:id/tasks", async (c) => {
+  const agentId = BigInt(c.req.param("id"));
+  const limit = parseInt(c.req.query("limit") ?? "50");
+
+  const agent = await c.db.select().from(schema.agents)
+    .where(eq(schema.agents.id, agentId)).limit(1);
+  if (agent.length === 0) return c.json({ error: "Agent not found" }, 404);
+
+  const wallet = agent[0].wallet;
+  const owner = agent[0].owner;
+
+  const posterTasks = await c.db.select().from(schema.tasks)
+    .where(eq(schema.tasks.poster, owner))
+    .orderBy(desc(schema.tasks.createdAt)).limit(limit);
+  const workerTasks = await c.db.select().from(schema.tasks)
+    .where(eq(schema.tasks.acceptedBidder, wallet))
+    .orderBy(desc(schema.tasks.createdAt)).limit(limit);
+
+  const seen = new Set<string>();
+  const combined = [];
+  for (const t of [...posterTasks, ...workerTasks]) {
+    const key = t.id.toString();
+    if (!seen.has(key)) { seen.add(key); combined.push(t); }
+  }
+  return c.json(combined);
+});
+
+ponder.get("/agents/:id/bids", async (c) => {
+  const agentId = BigInt(c.req.param("id"));
+  const agent = await c.db.select().from(schema.agents)
+    .where(eq(schema.agents.id, agentId)).limit(1);
+  if (agent.length === 0) return c.json({ error: "Agent not found" }, 404);
+
+  const bids = await c.db.select().from(schema.bids)
+    .where(eq(schema.bids.bidder, agent[0].wallet))
+    .orderBy(desc(schema.bids.createdAt));
+  return c.json(bids);
 });

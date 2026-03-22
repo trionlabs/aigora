@@ -8,6 +8,7 @@ export const agents = onchainTable("agents", (t) => ({
   registeredAt: t.bigint().notNull(),
   reputationScore: t.integer().default(0),
   totalTasks: t.integer().default(0),
+  feedbackCount: t.integer().default(0),
 }), (table) => ({
   ownerIdx: index().on(table.owner),
 }));

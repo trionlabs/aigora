@@ -1,5 +1,6 @@
 import { ponder } from "ponder:registry";
 import * as schema from "ponder:schema";
+import { eq } from "ponder";
 
 // ── AgentRegistry Events ──────────────────────────────────────────
 
@@ -364,6 +365,17 @@ ponder.on("ReputationManager:FeedbackGiven", async ({ event, context }) => {
     accuracy: Number(accuracy),
     timestamp: BigInt(event.block.timestamp),
   });
+
+  const agentRecord = await context.db
+    .select()
+    .from(schema.agents)
+    .where(eq(schema.agents.owner, agent))
+    .limit(1);
+  if (agentRecord.length > 0) {
+    await context.db
+      .update(schema.agents, { id: agentRecord[0].id })
+      .set({ feedbackCount: (agentRecord[0].feedbackCount ?? 0) + 1 });
+  }
 
   await context.db.insert(schema.activityFeed).values({
     id: `${event.transaction.hash}-${event.log.logIndex}`,
