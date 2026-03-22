@@ -31,16 +31,16 @@
 		DisputeInitiated: 'Dispute',
 	};
 
-	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
+	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
+	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
 		'home-activity',
 		(ch) => ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed' }, (payload: any) => {
 			activityItems = [payload.new, ...activityItems].slice(0, 15);
-		})
+		}),
+		(s) => { realtimeStatus = s; isLive = s === 'connected'; },
 	);
-	let realtimeStatus = $state(getStatus());
-	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); isLive = true; statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
-	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
+	onMount(mountRealtime);
+	onDestroy(destroyRealtime);
 
 	// ── Stat formatting ─────────────────────────────
 	function fmtVolume(v: string | number | undefined): string {

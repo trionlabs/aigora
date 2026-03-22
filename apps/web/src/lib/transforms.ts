@@ -32,7 +32,6 @@ export interface UIBid {
   taskId: number;
   bidder: string;
   proposedPrice: string;
-  estimatedTime: number;
   status: number;
   proposalIPFS: string;
 }
@@ -91,7 +90,6 @@ export function transformBid(b: BidRow): UIBid {
     taskId: Number(b.task_id),
     bidder: b.bidder,
     proposedPrice: formatUnits(BigInt(b.proposed_price), 6),
-    estimatedTime: 0, // estimated_time not in schema
     status: b.status,
     proposalIPFS: b.proposal_ipfs || "",
   };

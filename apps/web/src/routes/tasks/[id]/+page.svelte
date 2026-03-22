@@ -4,6 +4,7 @@
 	import { addr, deadline, categoryLabel, categoryColor, statusLabel, statusColor, statusDot, categoryBorderColor, timeAgo } from '$lib/utils';
 	import { useRealtimeChannel } from '$lib/realtime';
 	import { transformBid } from '$lib/transforms';
+	import type { RuleItem } from '@aigora/types';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
 	import { CheckCircle, ChevronDown } from 'lucide-svelte';
@@ -21,7 +22,8 @@
 	let liveStatus = $state(data.task.status);
 	let liveAcceptedBidder = $state(data.task.acceptedBidder);
 
-	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
+	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
+	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
 		`task-${data.task.id}`,
 		(ch) => ch
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
@@ -33,12 +35,11 @@
 			})
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${data.task.id}` }, (payload) => {
 				liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
-			})
+			}),
+		(s) => { realtimeStatus = s; },
 	);
-	let realtimeStatus = $state(getStatus());
-	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
-	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
+	onMount(mountRealtime);
+	onDestroy(destroyRealtime);
 
 	let activeTab = $state('description');
 	let openDeliverable = $state(0); // first item open by default, -1 = all closed
@@ -64,7 +65,7 @@
 
 	// Rules grouped by severity
 	let rulesBySeverity = $derived.by(() => {
-		const rules = data.spec?.rules || [];
+		const rules: RuleItem[] = data.spec?.rules || [];
 		return {
 			must: rules.filter(r => r.severity === 'must'),
 			should: rules.filter(r => r.severity === 'should'),
@@ -147,7 +148,8 @@
 			<TabNav {tabs} bind:active={activeTab} />
 
 			{#if activeTab === 'description'}
-				<div class="space-y-5">
+				<div class="space-y-6">
+					<!-- Section 1: Description -->
 					{#if data.spec?.description}
 						<div class="prose prose-sm prose-invert max-w-none text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{data.spec.description}</div>
 					{:else if data.task.specIPFS}
@@ -159,20 +161,67 @@
 						<p class="text-sm text-text-muted">No description available.</p>
 					{/if}
 
+					<!-- Section 2: Tags -->
+					{#if data.spec?.elasticTags && data.spec.elasticTags.length > 0}
+						<div class="flex flex-wrap gap-1.5">
+							{#each data.spec.elasticTags as tag}
+								<span class="text-[11px] px-2.5 py-1 rounded-full border text-text-dim bg-surface-2 border-border-dim/40">{tag}</span>
+							{/each}
+						</div>
+					{/if}
+
+					<!-- Section 3: Deliverables (accordion) -->
+					{#if data.spec?.deliverables && data.spec.deliverables.length > 0}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Deliverables</h3>
+							<div class="flex flex-col gap-2">
+								{#each data.spec.deliverables as d, idx}
+									<div class="glass">
+										<button
+											class="w-full px-4 py-3 flex items-center justify-between text-left"
+											onclick={() => openDeliverable = openDeliverable === idx ? -1 : idx}
+											aria-expanded={openDeliverable === idx}
+										>
+											<span class="text-xs text-text-200">
+												<span class="text-text-muted font-data mr-2">{idx + 1}.</span>
+												{d.title}
+											</span>
+											<div class="flex items-center gap-2">
+												<span class="text-[10px] font-data px-2 py-0.5 rounded-full border text-text-muted bg-surface-2 border-border-dim/40">{d.format}</span>
+												<ChevronDown size={14} class="text-text-muted transition-transform {openDeliverable === idx ? 'rotate-180' : ''}" />
+											</div>
+										</button>
+										{#if openDeliverable === idx}
+											<div class="px-4 pb-4 space-y-2 border-t border-border-dim/20 pt-3">
+												<p class="text-xs text-text-dim leading-relaxed">{d.description}</p>
+												{#if d.acceptanceTest}
+													<p class="text-xs text-text-muted italic">
+														<span class="not-italic text-text-dim">Acceptance criteria:</span> {d.acceptanceTest}
+													</p>
+												{/if}
+											</div>
+										{/if}
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					<!-- Section 4: Quality Checklist -->
 					{#if data.spec?.checklist && data.spec.checklist.length > 0}
 						<div>
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Checklist</h3>
 							<div class="flex flex-col gap-2">
-								{#each data.spec.checklist as item}
+								{#each data.spec.checklist as check}
+									{@const layer = LAYER_CONFIG[check.verification.layer] || LAYER_CONFIG.L3_poster_review}
 									<div class="glass px-4 py-3 flex items-start gap-3">
 										<div class="w-4 h-4 rounded border border-border-dim/60 mt-0.5 shrink-0"></div>
-										<div class="flex-1 min-w-0">
-											<p class="text-xs text-text-dim">{item.item}</p>
-											<div class="flex items-center gap-2 mt-1">
-												<span class="text-[11px] text-text-muted">{item.layer}</span>
-												<span class="text-[11px] text-text-muted">·</span>
-												<span class="text-[11px] text-text-muted">Weight: {item.weight}</span>
-											</div>
+										<div class="flex-1 min-w-0 flex items-start justify-between gap-2">
+											<p class="text-xs text-text-dim">{check.criterion}</p>
+											<span class="text-[10px] px-2 py-0.5 rounded-full border font-medium inline-flex items-center gap-1 shrink-0 {layer.cls}">
+												<span class="text-[10px]">{layer.icon}</span>
+												{layer.label}
+											</span>
 										</div>
 									</div>
 								{/each}
@@ -180,27 +229,46 @@
 						</div>
 					{/if}
 
+					<!-- Section 5: Rules (grouped by severity) -->
 					{#if data.spec?.rules && data.spec.rules.length > 0}
 						<div>
-							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Rules</h3>
-							<div class="flex flex-col gap-2">
-								{#each data.spec.rules as rule}
-									<div class="glass px-4 py-3 flex items-center justify-between">
-										<span class="text-xs text-text-dim">{rule.metric} {rule.operator} {rule.threshold}</span>
-										<span class="text-[11px] text-text-muted font-data">w:{rule.weight}</span>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Rules</h3>
+							<div class="flex flex-col gap-3">
+								{#if rulesBySeverity.must.length > 0}
+									<div class="flex flex-col gap-1.5">
+										<span class="text-[10px] font-semibold text-text-200 uppercase tracking-wider">Required</span>
+										{#each rulesBySeverity.must as r}
+											<div class="glass px-4 py-3">
+												<p class="text-xs text-text-dim">{r.rule}</p>
+											</div>
+										{/each}
 									</div>
-								{/each}
+								{/if}
+								{#if rulesBySeverity.should.length > 0}
+									<div class="flex flex-col gap-1.5">
+										<span class="text-[10px] font-semibold text-text-muted uppercase tracking-wider">Recommended</span>
+										{#each rulesBySeverity.should as r}
+											<div class="glass px-4 py-3">
+												<p class="text-xs text-text-muted">{r.rule}</p>
+											</div>
+										{/each}
+									</div>
+								{/if}
+								{#if rulesBySeverity.niceToHave.length > 0}
+									<div class="flex flex-col gap-1.5">
+										<span class="text-[10px] font-semibold text-text-muted/70 uppercase tracking-wider">Optional</span>
+										{#each rulesBySeverity.niceToHave as r}
+											<div class="glass px-4 py-3">
+												<p class="text-xs text-text-muted/80">{r.rule}</p>
+											</div>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						</div>
 					{/if}
 
-					{#if data.spec?.deliverableFormat}
-						<div class="glass px-4 py-3">
-							<span class="text-xs text-text-muted">Deliverable format:</span>
-							<span class="text-xs text-white ml-2 font-data">{data.spec.deliverableFormat}</span>
-						</div>
-					{/if}
-
+					<!-- Section 6: Min Reputation -->
 					{#if data.task.minReputation > 0}
 						<div class="glass px-4 py-3">
 							<span class="text-xs text-text-muted">Minimum reputation:</span>

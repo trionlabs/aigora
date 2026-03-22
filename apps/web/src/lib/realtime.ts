@@ -4,34 +4,35 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 export type RealtimeStatus = 'connecting' | 'connected' | 'disconnected';
 
 /**
- * Create a managed Supabase Realtime channel.
- * Returns mount/destroy functions for use in onMount/onDestroy,
- * plus a reactive status getter for connection state.
+ * Create a managed Supabase Realtime channel with callback-based status updates.
+ * No polling needed — status changes push via the onStatus callback.
  *
  * Usage:
- *   const { mount, destroy, getStatus } = useRealtimeChannel('my-channel', (ch) =>
- *     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tasks' }, handler)
+ *   let status = $state<RealtimeStatus>('connecting');
+ *   const { mount, destroy } = useRealtimeChannel('my-channel',
+ *     (ch) => ch.on('postgres_changes', { event: 'INSERT', ... }, handler),
+ *     (s) => { status = s; }
  *   );
  *   onMount(mount);
  *   onDestroy(destroy);
  */
 export function useRealtimeChannel(
   name: string,
-  setup: (channel: RealtimeChannel) => RealtimeChannel
-): { mount: () => void; destroy: () => void; getStatus: () => RealtimeStatus } {
+  setup: (channel: RealtimeChannel) => RealtimeChannel,
+  onStatus?: (status: RealtimeStatus) => void,
+): { mount: () => void; destroy: () => void } {
   let channel: RealtimeChannel | null = null;
-  let status: RealtimeStatus = 'connecting';
 
   return {
     mount() {
       if (!supabase) return;
-      if (channel) supabase.removeChannel(channel); // prevent HMR leak
-      status = 'connecting';
+      if (channel) supabase.removeChannel(channel);
+      onStatus?.('connecting');
       channel = setup(supabase.channel(name)).subscribe((state) => {
         if (state === 'SUBSCRIBED') {
-          status = 'connected';
+          onStatus?.('connected');
         } else if (state === 'CLOSED' || state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
-          status = 'disconnected';
+          onStatus?.('disconnected');
         }
       });
     },
@@ -40,10 +41,7 @@ export function useRealtimeChannel(
         supabase.removeChannel(channel);
         channel = null;
       }
-      status = 'disconnected';
-    },
-    getStatus() {
-      return status;
+      onStatus?.('disconnected');
     },
   };
 }

@@ -22,13 +22,6 @@
   let loadingWithdraw = $state(false);
   let confirmingAccept = $state(false);
 
-  function formatTime(seconds: number): string {
-    if (!seconds) return '—';
-    if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-    if (seconds < 86400) return `${Math.round(seconds / 3600)}h`;
-    return `${Math.round(seconds / 86400)}d`;
-  }
-
   async function handleAccept() {
     if (!confirmingAccept) {
       confirmingAccept = true;
@@ -78,10 +71,6 @@
   <div class="flex items-baseline gap-2">
     <span class="text-base font-bold text-accent font-data">{bid.proposedPrice}</span>
     <span class="text-xs text-text-dim">USDC</span>
-    {#if bid.estimatedTime}
-      <span class="text-xs text-text-dim">·</span>
-      <span class="text-xs text-text-dim font-data">Est. {formatTime(bid.estimatedTime)}</span>
-    {/if}
   </div>
 
   <!-- Proposal IPFS link -->

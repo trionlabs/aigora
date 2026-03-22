@@ -157,16 +157,16 @@
 		if (reloadTimer) clearTimeout(reloadTimer);
 		reloadTimer = setTimeout(() => { if (!loading) loadData(); }, 2000);
 	}
-	const { mount: mountRealtime, destroy: destroyRealtime, getStatus } = useRealtimeChannel(
+	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
+	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
 		'dashboard',
 		(ch) => ch
 			.on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, debouncedReload)
-			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids' }, debouncedReload)
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids' }, debouncedReload),
+		(s) => { realtimeStatus = s; },
 	);
-	let realtimeStatus = $state(getStatus());
-	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
-	onDestroy(() => { clearInterval(statusTimer); if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
+	onMount(mountRealtime);
+	onDestroy(() => { if (reloadTimer) clearTimeout(reloadTimer); destroyRealtime(); });
 </script>
 
 <div class="space-y-6">
