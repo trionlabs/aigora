@@ -317,5 +317,6 @@
 		{enriching}
 		walletConnected={wallet.isConnected}
 		onEnrich={handleEnrich}
+		onConnect={() => wallet.connect()}
 	/>
 {/if}

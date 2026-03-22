@@ -8,11 +8,13 @@
 		enriching,
 		walletConnected = false,
 		onEnrich,
+		onConnect,
 	}: {
 		description: string;
 		enriching: boolean;
 		walletConnected: boolean;
 		onEnrich: () => void;
+		onConnect: () => void;
 	} = $props();
 
 	let charCount = $derived(description.length);
@@ -62,21 +64,26 @@
 
 	<!-- Action -->
 	<div class="flex items-center gap-3">
-		<button onclick={onEnrich} disabled={!canGenerate}
-			class="px-5 py-2.5 rounded bg-accent text-surface font-semibold text-sm hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-			{#if enriching}
-				<span class="flex items-center gap-2">
-					<span class="w-3.5 h-3.5 border-2 border-surface border-t-transparent rounded-full animate-spin"></span>
-					Generating...
-				</span>
-			{:else}
-				Generate Spec
-			{/if}
-		</button>
 		{#if !walletConnected}
-			<span class="text-text-muted text-[10px]">Connect wallet to continue</span>
-		{:else if charsNeeded > 0}
-			<span class="text-text-muted text-[10px]">Describe your task to continue</span>
+			<button onclick={onConnect}
+				class="px-5 py-2.5 rounded bg-accent text-surface font-semibold text-sm hover:brightness-110 transition-all">
+				Connect Wallet
+			</button>
+		{:else}
+			<button onclick={onEnrich} disabled={!canGenerate}
+				class="px-5 py-2.5 rounded bg-accent text-surface font-semibold text-sm hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+				{#if enriching}
+					<span class="flex items-center gap-2">
+						<span class="w-3.5 h-3.5 border-2 border-surface border-t-transparent rounded-full animate-spin"></span>
+						Generating...
+					</span>
+				{:else}
+					Generate Spec
+				{/if}
+			</button>
+			{#if charsNeeded > 0}
+				<span class="text-text-muted text-[10px]">Describe your task to continue</span>
+			{/if}
 		{/if}
 	</div>
 </div>
