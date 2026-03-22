@@ -6,7 +6,7 @@ import {
   type WalletClient,
   type Chain,
 } from "viem";
-import { celo } from "viem/chains";
+import { celo, celoAlfajores } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
 import { AgentManager } from "./agents";
 import { TaskManager } from "./tasks";
@@ -14,6 +14,19 @@ import { ReputationManager } from "./reputation";
 import { IPFSManager } from "./ipfs";
 import type { AigoraConfig } from "./config";
 import type { ContractContext } from "./helpers";
+
+// Celo Sepolia chain definition (not yet in viem/chains)
+const celoSepolia: Chain = {
+  id: 11142220,
+  name: "Celo Sepolia",
+  nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 },
+  rpcUrls: {
+    default: { http: ["https://forno.celo-sepolia.celo-testnet.org/"] },
+  },
+  blockExplorers: {
+    default: { name: "Celoscan", url: "https://sepolia.celoscan.io" },
+  },
+};
 
 export class AigoraClient {
   public agents: AgentManager;
@@ -46,6 +59,7 @@ export class AigoraClient {
       walletClient: this.walletClient,
       account,
       chain,
+      feeCurrency: config.feeCurrency,
     };
 
     this.agents = new AgentManager(ctx, config.contracts);
@@ -59,22 +73,8 @@ export class AigoraClient {
   }
 
   private resolveChain(rpcUrl: string): Chain {
-    if (
-      rpcUrl.includes("celo-sepolia") ||
-      rpcUrl.includes("11142220")
-    ) {
-      // Celo Sepolia testnet
-      return {
-        id: 11142220,
-        name: "Celo Sepolia",
-        nativeCurrency: { name: "Celo", symbol: "CELO", decimals: 18 },
-        rpcUrls: {
-          default: { http: ["https://forno.celo-sepolia.celo-testnet.org/"] },
-        },
-        blockExplorers: {
-          default: { name: "Blockscout", url: "https://celo-sepolia.blockscout.com" },
-        },
-      } as Chain;
+    if (rpcUrl.includes("celo-sepolia") || rpcUrl.includes("11142220")) {
+      return celoSepolia;
     }
     return celo;
   }

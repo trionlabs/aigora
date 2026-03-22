@@ -3,6 +3,7 @@ pragma solidity ^0.8.27;
 
 import "@openzeppelin/contracts/access/AccessControl.sol";
 import "./interfaces/IDisputeResolver.sol";
+import "./interfaces/ITaskRegistryResolver.sol";
 import "./AigoraHub.sol";
 
 contract DisputeResolver is IDisputeResolver, AccessControl {
@@ -19,8 +20,8 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
     AigoraHub public hub;
     uint256 private _nextDisputeId;
 
-    mapping(uint256 => Dispute) public disputes; // disputeId → Dispute
-    mapping(uint256 => uint256) public taskToDispute; // taskId → disputeId
+    mapping(uint256 => Dispute) public disputes;
+    mapping(uint256 => uint256) public taskToDispute;
 
     event DisputeInitiated(uint256 indexed disputeId, uint256 indexed taskId);
     event DisputeResolved(
@@ -41,7 +42,7 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
         require(msg.sender == taskRegistry, "Only TaskRegistry");
         require(taskToDispute[taskId] == 0, "Dispute exists");
 
-        disputeId = ++_nextDisputeId; // 1-indexed to distinguish from 0 default
+        disputeId = ++_nextDisputeId;
         disputes[disputeId] = Dispute({
             taskId: taskId,
             status: DisputeStatus.Open,
@@ -66,16 +67,11 @@ contract DisputeResolver is IDisputeResolver, AccessControl {
         d.resolution = resolution;
         d.resolvedAt = block.timestamp;
 
-        // Call TaskRegistry to execute the resolution
-        address taskRegistry = hub.taskRegistry();
-        (bool success, ) = taskRegistry.call(
-            abi.encodeWithSignature(
-                "resolveDispute(uint256,uint8)",
-                d.taskId,
-                uint8(resolution)
-            )
+        // Type-safe call to TaskRegistry via interface
+        ITaskRegistryResolver(hub.taskRegistry()).resolveDispute(
+            d.taskId,
+            resolution
         );
-        require(success, "Resolution execution failed");
 
         emit DisputeResolved(disputeId, d.taskId, resolution);
     }

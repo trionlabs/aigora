@@ -413,10 +413,16 @@ describe("TaskRegistry", () => {
       expect(task.status).to.equal(8); // Disputed
     });
 
-    it("should reject dispute from non-poster", async () => {
+    it("should allow worker to dispute", async () => {
+      await taskReg.connect(worker).disputeTask(0);
+      const task = await taskReg.getTask(0);
+      expect(task.status).to.equal(8); // Disputed
+    });
+
+    it("should reject dispute from unrelated address", async () => {
       await expect(
-        taskReg.connect(worker).disputeTask(0)
-      ).to.be.revertedWith("Not poster");
+        taskReg.connect(admin).disputeTask(0)
+      ).to.be.revertedWith("Not poster or worker");
     });
   });
 });

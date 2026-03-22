@@ -5,7 +5,7 @@ export { ReputationManager } from "./reputation";
 export type { FeedbackOptions, FeedbackEntry, ReputationSummary } from "./reputation";
 export { IPFSManager } from "./ipfs";
 export type { AigoraConfig, ContractAddresses } from "./config";
-export { ERC8004_ADDRESSES } from "./config";
+export { ERC8004_ADDRESSES, CELO_FEE_CURRENCIES } from "./config";
 export type { ContractContext } from "./helpers";
 export * from "./abis";
 export * from "./schemas";

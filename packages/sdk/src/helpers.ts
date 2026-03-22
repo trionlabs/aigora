@@ -5,6 +5,7 @@ export interface ContractContext {
   walletClient: WalletClient;
   account: Account;
   chain: Chain;
+  feeCurrency?: `0x${string}`;
 }
 
 export async function writeContract(
@@ -16,11 +17,18 @@ export async function writeContract(
     args?: readonly unknown[];
   }
 ): Promise<`0x${string}`> {
-  const hash = await ctx.walletClient.writeContract({
+  const txParams: any = {
     ...params,
     chain: ctx.chain,
     account: ctx.account,
-  } as any);
+  };
+
+  // Celo fee currency support — pay gas in USDC/stablecoins
+  if (ctx.feeCurrency) {
+    txParams.feeCurrency = ctx.feeCurrency;
+  }
+
+  const hash = await ctx.walletClient.writeContract(txParams);
   return hash;
 }
 

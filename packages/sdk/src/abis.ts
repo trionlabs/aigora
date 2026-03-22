@@ -252,6 +252,20 @@ export const TaskRegistryABI = [
     type: "function",
   },
   {
+    inputs: [{ name: "addr", type: "address" }],
+    name: "hasAgentId",
+    outputs: [{ name: "", type: "bool" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "addr", type: "address" }],
+    name: "getAgentId",
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
     inputs: [
       { name: "specIPFS", type: "string" },
       { name: "budget", type: "uint256" },
@@ -388,6 +402,7 @@ export const TaskRegistryABI = [
           { name: "deposit", type: "uint256" },
           { name: "expiresAt", type: "uint256" },
           { name: "status", type: "uint8" },
+          { name: "proposalIPFS", type: "string" },
         ],
         name: "",
         type: "tuple[]",
@@ -424,6 +439,7 @@ export const TaskRegistryABI = [
       { indexed: true, name: "taskId", type: "uint256" },
       { indexed: true, name: "bidder", type: "address" },
       { indexed: false, name: "price", type: "uint256" },
+      { indexed: false, name: "proposalIPFS", type: "string" },
     ],
     name: "BidSubmitted",
     type: "event",

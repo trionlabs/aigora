@@ -1,5 +1,5 @@
 import type { PublicClient } from "viem";
-import { toBytes, toHex } from "viem";
+import { toBytes, toHex, fromHex } from "viem";
 import { IdentityRegistryABI, TaskRegistryABI } from "./abis";
 import type { ContractAddresses } from "./config";
 import { type ContractContext, writeAndWait } from "./helpers";
@@ -132,13 +132,7 @@ export class AgentManager {
     })) as `0x${string}`;
 
     if (!bytes || bytes === "0x") return "";
-    // Decode hex bytes to UTF-8 string
-    const hex = bytes.slice(2);
-    let str = "";
-    for (let i = 0; i < hex.length; i += 2) {
-      str += String.fromCharCode(parseInt(hex.substring(i, i + 2), 16));
-    }
-    return str;
+    return fromHex(bytes, "string");
   }
 
   async isAuthorized(

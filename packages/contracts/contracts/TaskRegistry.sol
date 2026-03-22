@@ -75,6 +75,10 @@ contract TaskRegistry {
     mapping(uint256 => Bid[]) private _taskBids;
     mapping(uint256 => mapping(address => bool)) public hasBid;
 
+    // ERC-8004 agent ID mapping (1-indexed internally: stored as agentId + 1)
+    // 0 = not set, N = agentId is N-1
+    mapping(address => uint256) private _agentIdPlusOne;
+
     event TaskPosted(
         uint256 indexed taskId,
         address indexed poster,
@@ -88,7 +92,8 @@ contract TaskRegistry {
     event BidSubmitted(
         uint256 indexed taskId,
         address indexed bidder,
-        uint256 price
+        uint256 price,
+        string proposalIPFS
     );
     event BidAccepted(uint256 indexed taskId, address indexed bidder);
     event BidWithdrawn(uint256 indexed taskId, address indexed bidder);
@@ -101,7 +106,7 @@ contract TaskRegistry {
     );
     event TaskCancelled(uint256 indexed taskId);
     event TaskExpired(uint256 indexed taskId);
-    event TaskDisputed(uint256 indexed taskId);
+    event TaskDisputed(uint256 indexed taskId, address indexed disputedBy);
     event DisputeResolved(uint256 indexed taskId, Resolution resolution);
 
     constructor(
@@ -118,7 +123,26 @@ contract TaskRegistry {
         bidDepositAmount = _bidDeposit;
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────
+    // ── Agent ID Management ─────────────────────────────────────────
+
+    function setAgentId(uint256 agentId) external {
+        require(
+            identityRegistry.isAuthorizedOrOwner(msg.sender, agentId),
+            "Not agent owner"
+        );
+        _agentIdPlusOne[msg.sender] = agentId + 1;
+    }
+
+    function hasAgentId(address addr) public view returns (bool) {
+        return _agentIdPlusOne[addr] != 0;
+    }
+
+    function getAgentId(address addr) public view returns (uint256) {
+        require(_agentIdPlusOne[addr] != 0, "Agent ID not set");
+        return _agentIdPlusOne[addr] - 1;
+    }
+
+    // ── Reputation Helper ───────────────────────────────────────────
 
     function _meetsReputation(
         address agent,
@@ -126,36 +150,17 @@ contract TaskRegistry {
     ) internal view returns (bool) {
         if (minReputation == 0) return true;
 
-        address[] memory clients = reputationRegistry.getClients(
-            _agentIdOf(agent)
-        );
+        uint256 agentId = getAgentId(agent);
+        address[] memory clients = reputationRegistry.getClients(agentId);
         if (clients.length == 0) return false;
 
         (, int128 summaryValue, ) = reputationRegistry.getSummary(
-            _agentIdOf(agent),
+            agentId,
             clients,
             "starred",
             ""
         );
         return summaryValue >= int128(int256(minReputation));
-    }
-
-    /// @dev Lookup agentId for an address. Reverts if not registered.
-    ///      This assumes a 1:1 mapping maintained off-chain or via metadata.
-    ///      For MVP, we store a mapping in this contract populated at bid/post time.
-    mapping(address => uint256) public addressToAgentId;
-
-    function setAgentId(uint256 agentId) external {
-        // Verify caller owns this agent
-        require(
-            identityRegistry.isAuthorizedOrOwner(msg.sender, agentId),
-            "Not agent owner"
-        );
-        addressToAgentId[msg.sender] = agentId;
-    }
-
-    function _agentIdOf(address addr) internal view returns (uint256) {
-        return addressToAgentId[addr];
     }
 
     // ── Core Functions ───────────────────────────────────────────────
@@ -168,7 +173,7 @@ contract TaskRegistry {
         uint256 minReputation,
         address paymentToken
     ) external returns (uint256) {
-        require(addressToAgentId[msg.sender] != 0 || msg.sender == identityRegistry.ownerOf(addressToAgentId[msg.sender]), "Set agentId first");
+        require(hasAgentId(msg.sender), "Set agentId first");
         require(deadline > block.timestamp, "Invalid deadline");
         require(budget > 0, "Budget must be positive");
 
@@ -235,7 +240,7 @@ contract TaskRegistry {
         );
         hasBid[taskId][msg.sender] = true;
 
-        emit BidSubmitted(taskId, msg.sender, proposedPrice);
+        emit BidSubmitted(taskId, msg.sender, proposedPrice, proposalIPFS);
     }
 
     function withdrawBid(uint256 taskId) external {
@@ -356,10 +361,8 @@ contract TaskRegistry {
         t.status = TaskStatus.Cancelled;
         escrowVault.refund(taskId);
 
-        uint256 refundBalance = IERC20(t.paymentToken).balanceOf(address(this));
-        if (refundBalance >= t.budget) {
-            IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
-        }
+        // escrow refunds to depositor (this contract) — forward to poster
+        IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
 
         Bid[] storage bids = _taskBids[taskId];
         for (uint256 i = 0; i < bids.length; i++) {
@@ -374,7 +377,7 @@ contract TaskRegistry {
         emit TaskCancelled(taskId);
     }
 
-    // ── New: Expiry ──────────────────────────────────────────────────
+    // ── Expiry ──────────────────────────────────────────────────────
 
     function expireTask(uint256 taskId) external {
         Task storage t = tasks[taskId];
@@ -388,11 +391,8 @@ contract TaskRegistry {
         t.status = TaskStatus.Expired;
         escrowVault.refund(taskId);
 
-        // Forward refund from escrow to poster
-        uint256 refundBalance = IERC20(t.paymentToken).balanceOf(address(this));
-        if (refundBalance >= t.budget) {
-            IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
-        }
+        // Forward refund to poster
+        IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
 
         // Refund accepted bidder's deposit
         _refundBidDeposit(taskId, t.acceptedBidder, t.paymentToken);
@@ -400,17 +400,26 @@ contract TaskRegistry {
         emit TaskExpired(taskId);
     }
 
-    // ── New: Dispute ─────────────────────────────────────────────────
+    // ── Dispute ─────────────────────────────────────────────────────
 
     function disputeTask(uint256 taskId) external {
         Task storage t = tasks[taskId];
-        require(t.poster == msg.sender, "Not poster");
+        require(
+            msg.sender == t.poster || msg.sender == t.acceptedBidder,
+            "Not poster or worker"
+        );
         require(t.status == TaskStatus.UnderReview, "Not under review");
 
         t.status = TaskStatus.Disputed;
         escrowVault.dispute(taskId);
 
-        emit TaskDisputed(taskId);
+        // Register dispute in DisputeResolver if configured
+        address resolver = hub.disputeResolver();
+        if (resolver != address(0)) {
+            IDisputeResolver(resolver).initiateDispute(taskId);
+        }
+
+        emit TaskDisputed(taskId, msg.sender);
     }
 
     function resolveDispute(
@@ -431,11 +440,7 @@ contract TaskRegistry {
         } else if (resolution == Resolution.FavorPoster) {
             t.status = TaskStatus.Cancelled;
             escrowVault.resolveDispute(taskId, resolution);
-            // Forward refund to poster
-            uint256 bal = IERC20(t.paymentToken).balanceOf(address(this));
-            if (bal >= t.budget) {
-                IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
-            }
+            IERC20(t.paymentToken).safeTransfer(t.poster, t.budget);
         } else if (resolution == Resolution.Split) {
             t.status = TaskStatus.Completed;
             escrowVault.resolveDispute(taskId, resolution);
