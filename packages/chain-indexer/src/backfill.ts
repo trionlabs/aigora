@@ -19,12 +19,14 @@ import { handleTaskRegistryLog } from './handlers/task-registry.js';
 import { handleEscrowVaultLog } from './handlers/escrow-vault.js';
 import { handleDisputeResolverLog } from './handlers/dispute-resolver.js';
 import { handleReputationLog } from './handlers/reputation.js';
+import { handleKYCGatewayLog } from './handlers/kyc-gateway.js';
 import {
   agentRegistryAbi,
   taskRegistryAbi,
   escrowVaultAbi,
   disputeResolverAbi,
   reputationManagerAbi,
+  kycGatewayAbi,
 } from './abis.js';
 
 // ── Contract definitions ─────────────────────────────────────────────
@@ -66,6 +68,12 @@ export const CONTRACT_DEFS: ContractDef[] = [
     address: CONTRACTS.reputationManager,
     abi: reputationManagerAbi as unknown as Abi,
     handler: handleReputationLog,
+  },
+  {
+    name: 'KYCGateway',
+    address: CONTRACTS.kycGateway,
+    abi: kycGatewayAbi as unknown as Abi,
+    handler: handleKYCGatewayLog,
   },
 ];
 

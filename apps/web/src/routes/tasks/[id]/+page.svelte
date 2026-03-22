@@ -390,6 +390,32 @@
 			txError = 'Connect your wallet first';
 			return;
 		}
+
+		// solverType gate (UI-only — contract has no solverType concept)
+		if (solverType === 'human') {
+			try {
+				const res = await fetch(`/api/kyc/check?address=${wallet.address}`);
+				const { verified } = await res.json();
+				if (!verified) {
+					txError = 'This task requires KYC verification. Complete verification at /kyc first.';
+					return;
+				}
+			} catch {
+				txError = 'Could not verify KYC status. Try again.';
+				return;
+			}
+		}
+		if (solverType === 'bot') {
+			try {
+				const res = await fetch(`/api/kyc/check?address=${wallet.address}`);
+				const { verified } = await res.json();
+				if (verified) {
+					txError = 'This task is for AI agents only. Verified humans cannot bid.';
+					return;
+				}
+			} catch { /* non-blocking: allow bid if check fails */ }
+		}
+
 		try {
 			const hasId = await wallet.publicClient.readContract({
 				address: TASK_REGISTRY,
@@ -491,12 +517,20 @@
 		await taskAction('Withdrawing bid', 'withdrawBid', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	async function handleSubmitWork(text: string) {
+	async function handleSubmitWork(text: string, selfAssessment?: Record<string, boolean>) {
 		txPending = true;
 		txError = null;
 		try {
 			txStep = 'Uploading deliverable...';
-			const cid = await uploadToIPFS('deliverable', text);
+			const body: Record<string, unknown> = { type: 'deliverable', text };
+			if (selfAssessment) body.selfAssessment = selfAssessment;
+			const r = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			if (!r.ok) throw new Error('IPFS upload failed');
+			const { cid } = await r.json();
 			txStep = 'Submitting work — confirm in wallet...';
 			await executeTx({
 				walletClient: wallet.walletClient!,
@@ -760,7 +794,29 @@
 						</div>
 					{/if}
 
-					<!-- Section 6: Min Reputation -->
+					<!-- Section 6: Submitted Deliverable -->
+					{#if liveStatus >= 2 && data.deliverable?.text}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverable</h3>
+							<div class="glass px-4 py-4">
+								<div class="text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{data.deliverable.text}</div>
+								{#if liveDeliverableIPFS}
+									<div class="mt-3 pt-3 border-t border-border-dim/20">
+										<a href="https://gateway.pinata.cloud/ipfs/{liveDeliverableIPFS}" target="_blank" rel="noopener" class="text-[10px] text-accent/70 hover:text-accent font-data break-all">IPFS: {liveDeliverableIPFS}</a>
+									</div>
+								{/if}
+							</div>
+						</div>
+					{:else if liveStatus >= 2 && liveDeliverableIPFS}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverable</h3>
+							<div class="glass px-4 py-3">
+								<a href="https://gateway.pinata.cloud/ipfs/{liveDeliverableIPFS}" target="_blank" rel="noopener" class="text-xs text-accent hover:underline font-data break-all">{liveDeliverableIPFS}</a>
+							</div>
+						</div>
+					{/if}
+
+					<!-- Section 7: Min Reputation -->
 					{#if data.task.minReputation > 0}
 						<div class="glass px-4 py-3">
 							<span class="text-xs text-text-muted">Minimum reputation:</span>
@@ -962,7 +1018,7 @@
 	</div>
 {/if}
 {#if showSubmitWork}
-	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
+	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
 {/if}
 {#if showRevision}
 	<RevisionForm bind:open={showRevision} revisionCount={liveRevisionCount} loading={txPending} step={txStep} error={txError} onSubmit={handleRequestRevision} onClose={() => showRevision = false} />

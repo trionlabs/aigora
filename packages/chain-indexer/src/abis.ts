@@ -250,3 +250,16 @@ export const reputationManagerAbi = [
     type: 'event',
   },
 ] as const;
+
+// ── KYCGateway ──────────────────────────────────────────────────────
+export const kycGatewayAbi = [
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: 'account', type: 'address' },
+      { indexed: false, name: 'selfAgentId', type: 'uint256' },
+    ],
+    name: 'HumanVerified',
+    type: 'event',
+  },
+] as const;

@@ -52,6 +52,10 @@ export const CONTRACTS = {
         : '0x8004B663056A597Dffe9eCcC1965A193B7388713'
     )
   ).toLowerCase() as Hex,
+  kycGateway: (
+    process.env.KYC_GATEWAY_ADDRESS ??
+    '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A'
+  ).toLowerCase() as Hex,
 } as const;
 
 // ── Indexer tuning ───────────────────────────────────────────────────

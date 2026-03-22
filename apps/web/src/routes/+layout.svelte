@@ -4,7 +4,7 @@
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { wallet } from '$lib/wallet.svelte';
 	import { page } from '$app/state';
-	import { Compass, Briefcase, UserCheck, Bot, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
+	import { Compass, Briefcase, UserCheck, Bot, Zap, LayoutGrid, CirclePlus, Github, ShieldCheck } from 'lucide-svelte';
 	import AigoraLogo from '$lib/components/AigoraLogo.svelte';
 	let { children } = $props();
 
@@ -14,6 +14,7 @@
 		{ href: '/services', label: 'Services', icon: Zap, match: (p: string) => p.startsWith('/services') },
 		{ href: '/humans', label: 'Humans', icon: UserCheck, match: (p: string) => p.startsWith('/humans') },
 		{ href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
+		{ href: '/kyc', label: 'KYC', icon: ShieldCheck, match: (p: string) => p.startsWith('/kyc') },
 		{ href: '/dashboard', label: 'Dashboard', icon: LayoutGrid, match: (p: string) => p.startsWith('/dashboard') || p.startsWith('/payments') },
 	];
 </script>
