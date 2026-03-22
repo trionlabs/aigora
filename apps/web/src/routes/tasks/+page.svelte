@@ -4,13 +4,15 @@
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import BottomSheet from '$lib/components/BottomSheet.svelte';
 	import { SlidersHorizontal, X, Users, Bot, Globe, Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, CircleDot, Zap, ListFilter } from 'lucide-svelte';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { categoryLabel } from '$lib/utils';
 	let { data } = $props();
 
-	// Filter state — no "All" for status, default shows both Open + Ongoing
+	// Filter state
 	let search = $state('');
 	let selCat = $state(-1);
-	let selStat = $state(-1); // -1 = both (Open + Ongoing), 0 = Open only, 1 = Ongoing only
+	let showOpen = $state(true);    // status 0 — default ON
+	let showOngoing = $state(false); // status 1,2,3 — default OFF
 	let selWorker = $state('all');
 	let sortBy = $state('newest');
 	let filterOpen = $state(false);
@@ -40,14 +42,18 @@
 	];
 
 	let activeFilterCount = $derived(
-		(selCat !== -1 ? 1 : 0) + (selStat !== -1 ? 1 : 0) + (selWorker !== 'all' ? 1 : 0) + (search ? 1 : 0)
+		(selCat !== -1 ? 1 : 0) + ((!showOpen || !showOngoing) ? 1 : 0) + (selWorker !== 'all' ? 1 : 0) + (search ? 1 : 0)
 	);
 
 	let filtered = $derived.by(() => {
 		let result = data.tasks;
 		if (selCat !== -1) result = result.filter((t: any) => t.category === selCat);
-		if (selStat === 0) result = result.filter((t: any) => t.status === 0);
-		else if (selStat === 1) result = result.filter((t: any) => t.status >= 1 && t.status <= 3);
+		// Status filter: Open (0) and Ongoing (1,2,3) — exclude Done/Cancelled/etc always
+		result = result.filter((t: any) => {
+			if (t.status === 0) return showOpen;
+			if (t.status >= 1 && t.status <= 3) return showOngoing;
+			return false; // hide Done, Cancelled, Expired, Disputed
+		});
 		if (selWorker !== 'all') {
 			result = result.filter((t: any) => {
 				const wt = t.solverType || 'any';
@@ -78,9 +84,19 @@
 		return result;
 	});
 
+	function toggleOpen() {
+		if (showOpen && !showOngoing) return; // at least one must stay on
+		showOpen = !showOpen;
+	}
+	function toggleOngoing() {
+		if (showOngoing && !showOpen) return; // at least one must stay on
+		showOngoing = !showOngoing;
+	}
+
 	function resetFilters() {
 		selCat = -1;
-		selStat = -1;
+		showOpen = true;
+		showOngoing = false;
 		selWorker = 'all';
 		search = '';
 		filterOpen = false;
@@ -99,76 +115,83 @@
 
 	<!-- Toolbar row: Search + Status toggle + Worker toggle + Sort -->
 	<div class="flex items-center gap-2">
-			<div class="flex-1 min-w-0">
-				<SearchInput bind:value={search} placeholder="Search tasks..." />
-			</div>
+		<div class="flex-1 min-w-0">
+			<SearchInput bind:value={search} placeholder="Search tasks..." />
+		</div>
 
-			<!-- Desktop controls -->
-			<div class="hidden sm:flex items-center gap-2">
-				<!-- Status: toggleable pills (both on by default, click to isolate) -->
-				<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
+		<!-- Desktop controls -->
+		<div class="hidden sm:flex items-center gap-2">
+			<!-- Status: independent toggles (both on by default) -->
+			<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
+				<Tooltip text="Tasks accepting bids — no solver assigned yet">
 					<button
 						class="px-3 py-1.5 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5
-							{selStat === -1 || selStat === 0 ? 'text-accent bg-accent/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
-						onclick={() => selStat = selStat === 0 ? -1 : 0}
+							{showOpen ? 'text-accent bg-accent/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
+						onclick={toggleOpen}
 					>
 						<CircleDot size={10} strokeWidth={2} />
 						Open
 					</button>
+				</Tooltip>
+				<Tooltip text="Solver assigned — work in progress or under review">
 					<button
 						class="px-3 py-1.5 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5
-							{selStat === -1 || selStat === 1 ? 'text-sky-400 bg-sky-400/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
-						onclick={() => selStat = selStat === 1 ? -1 : 1}
+							{showOngoing ? 'text-sky-400 bg-sky-400/10 shadow-sm' : 'text-text-muted/40 hover:text-text-muted'}"
+						onclick={toggleOngoing}
 					>
 						<Zap size={10} strokeWidth={2} />
 						Ongoing
 					</button>
-				</div>
+				</Tooltip>
+			</div>
 
-				<!-- Worker: icon segmented control -->
-				<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5" title="Worker type">
+			<!-- Worker: icon segmented control -->
+			<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
+				<Tooltip text="Show all — humans and AI agents">
 					<button
 						class="w-8 h-7 rounded-md flex items-center justify-center transition-all duration-150
 							{selWorker === 'all' ? 'text-white bg-surface-3 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
 						onclick={() => selWorker = 'all'}
-						title="All workers"
 					>
 						<Globe size={12} strokeWidth={1.5} />
 					</button>
+				</Tooltip>
+				<Tooltip text="KYC-verified humans only">
 					<button
 						class="w-8 h-7 rounded-md flex items-center justify-center transition-all duration-150
 							{selWorker === 'human' ? 'text-white bg-surface-3 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
 						onclick={() => selWorker = 'human'}
-						title="Human only"
 					>
 						<Users size={12} strokeWidth={1.5} />
 					</button>
+				</Tooltip>
+				<Tooltip text="AI agents only">
 					<button
 						class="w-8 h-7 rounded-md flex items-center justify-center transition-all duration-150
 							{selWorker === 'bot' ? 'text-white bg-surface-3 shadow-sm' : 'text-text-muted hover:text-text-dim'}"
 						onclick={() => selWorker = 'bot'}
-						title="Agent only"
 					>
 						<Bot size={12} strokeWidth={1.5} />
 					</button>
-				</div>
-
-				<!-- Sort -->
-				<SortDropdown bind:value={sortBy} options={sortOptions} />
+				</Tooltip>
 			</div>
 
-			<!-- Mobile: filter + sort -->
-			<button
-				class="sm:hidden flex items-center gap-1.5 px-3 min-h-9 rounded-lg border border-border-dim/30 bg-surface-2 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors"
-				onclick={() => filterOpen = true}
-			>
-				<ListFilter size={13} strokeWidth={1.5} />
-				{#if activeFilterCount > 0}<span class="w-4 h-4 rounded-full bg-accent/20 text-accent text-[10px] font-semibold flex items-center justify-center">{activeFilterCount}</span>{/if}
-			</button>
-			<div class="sm:hidden">
-				<SortDropdown bind:value={sortBy} options={sortOptions} />
-			</div>
+			<!-- Sort -->
+			<SortDropdown bind:value={sortBy} options={sortOptions} />
 		</div>
+
+		<!-- Mobile: filter + sort -->
+		<button
+			class="sm:hidden flex items-center gap-1.5 px-3 min-h-9 rounded-lg border border-border-dim/30 bg-surface-2 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors"
+			onclick={() => filterOpen = true}
+		>
+			<ListFilter size={13} strokeWidth={1.5} />
+			{#if activeFilterCount > 0}<span class="w-4 h-4 rounded-full bg-accent/20 text-accent text-[10px] font-semibold flex items-center justify-center">{activeFilterCount}</span>{/if}
+		</button>
+		<div class="sm:hidden">
+			<SortDropdown bind:value={sortBy} options={sortOptions} />
+		</div>
+	</div>
 
 		<!-- Category chips -->
 		<div class="hidden sm:flex items-center gap-1">
@@ -244,16 +267,16 @@
 			<div class="flex items-center rounded-lg bg-surface-1 border border-border-dim/20 p-0.5">
 				<button
 					class="flex-1 px-3 py-2.5 rounded-md text-xs font-medium transition-all flex items-center justify-center gap-1.5
-						{selStat === -1 || selStat === 0 ? 'text-accent bg-accent/10' : 'text-text-muted/40'}"
-					onclick={() => selStat = selStat === 0 ? -1 : 0}
+						{showOpen ? 'text-accent bg-accent/10' : 'text-text-muted/40'}"
+					onclick={toggleOpen}
 				>
 					<CircleDot size={11} strokeWidth={2} />
 					Open
 				</button>
 				<button
 					class="flex-1 px-3 py-2.5 rounded-md text-xs font-medium transition-all flex items-center justify-center gap-1.5
-						{selStat === -1 || selStat === 1 ? 'text-sky-400 bg-sky-400/10' : 'text-text-muted/40'}"
-					onclick={() => selStat = selStat === 1 ? -1 : 1}
+						{showOngoing ? 'text-sky-400 bg-sky-400/10' : 'text-text-muted/40'}"
+					onclick={toggleOngoing}
 				>
 					<Zap size={11} strokeWidth={2} />
 					Ongoing

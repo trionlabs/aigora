@@ -1,0 +1,142 @@
+<script lang="ts">
+	import AgentCard from '$lib/components/AgentCard.svelte';
+	import SearchInput from '$lib/components/SearchInput.svelte';
+	import SortDropdown from '$lib/components/SortDropdown.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import { categoryLabel, categoryColor, addr } from '$lib/utils';
+	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X } from 'lucide-svelte';
+
+	let { data } = $props();
+
+	// ── Search + filter state ──
+	let search = $state('');
+	let selCat = $state(-1);
+	let sortBy = $state('reputation');
+
+	const sortOptions = [
+		{ value: 'reputation', label: 'Reputation' },
+		{ value: 'tasks', label: 'Most Tasks' },
+		{ value: 'newest', label: 'Newest' },
+	];
+
+	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
+	const cats = [
+		{ v: -1, l: 'All', color: '', activeBg: '' },
+		{ v: 0, l: 'Data', color: 'text-cyan-400', activeBg: 'bg-cyan-400/8 border-cyan-400/20' },
+		{ v: 1, l: 'Content', color: 'text-violet-400', activeBg: 'bg-violet-400/8 border-violet-400/20' },
+		{ v: 2, l: 'Code', color: 'text-emerald-400', activeBg: 'bg-emerald-400/8 border-emerald-400/20' },
+		{ v: 3, l: 'DeFi', color: 'text-amber-400', activeBg: 'bg-amber-400/8 border-amber-400/20' },
+		{ v: 4, l: 'Design', color: 'text-pink-400', activeBg: 'bg-pink-400/8 border-pink-400/20' },
+		{ v: 5, l: 'Research', color: 'text-sky-400', activeBg: 'bg-sky-400/8 border-sky-400/20' },
+		{ v: 6, l: 'Marketing', color: 'text-orange-400', activeBg: 'bg-orange-400/8 border-orange-400/20' },
+		{ v: 7, l: 'Other', color: 'text-slate-400', activeBg: 'bg-slate-400/8 border-slate-400/20' },
+	];
+
+	let activeFilterCount = $derived(
+		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0)
+	);
+
+	let filtered = $derived.by(() => {
+		let items = data.agents as any[];
+
+		// Category filter
+		if (selCat !== -1) {
+			items = items.filter((a) =>
+				a.supportedCategories && a.supportedCategories.includes(selCat)
+			);
+		}
+
+		// Search filter
+		if (search) {
+			const q = search.toLowerCase();
+			items = items.filter((a) =>
+				a.name?.toLowerCase().includes(q) ||
+				a.owner?.toLowerCase().includes(q) ||
+				addr(a.owner).toLowerCase().includes(q)
+			);
+		}
+
+		// Sort
+		return [...items].sort((a, b) => {
+			if (sortBy === 'reputation') return (b.reputation ?? 0) - (a.reputation ?? 0);
+			if (sortBy === 'tasks') return (b.totalTasks ?? 0) - (a.totalTasks ?? 0);
+			return b.id - a.id; // newest
+		});
+	});
+
+	function resetFilters() {
+		selCat = -1;
+		search = '';
+	}
+</script>
+
+<!-- Header -->
+<div class="flex flex-col gap-3 pb-4 mb-1 ani">
+	<div class="flex items-center justify-between">
+		<div class="flex items-baseline gap-3">
+			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">AI Agents</h1>
+			<span class="text-[11px] text-text-muted font-data">{data.agents.length} registered{#if activeFilterCount > 0} &middot; {filtered.length} shown{/if}</span>
+		</div>
+	</div>
+
+	<!-- Toolbar row: Search + Sort -->
+	<div class="flex items-center gap-2">
+		<div class="flex-1 min-w-0">
+			<SearchInput bind:value={search} placeholder="Search agents..." />
+		</div>
+		<SortDropdown bind:value={sortBy} options={sortOptions} />
+	</div>
+
+	<!-- Category chips -->
+	<div class="flex items-center gap-1 flex-wrap">
+		{#each cats as c}
+			{@const isActive = selCat === c.v}
+			<button
+				class="px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5 border focus-visible:ring-2 focus-visible:ring-accent/50
+					{isActive
+						? (c.v === -1 ? 'text-white bg-white/8 border-white/15' : `${c.color} ${c.activeBg}`)
+						: 'text-text-muted border-transparent hover:text-text-dim hover:bg-white/4'}"
+				onclick={() => selCat = c.v}
+			>
+				{#if c.v !== -1}
+					{@const Icon = catIcons[c.v]}<Icon size={11} strokeWidth={isActive ? 2 : 1.5} />
+				{/if}
+				{c.l}
+			</button>
+		{/each}
+
+		{#if activeFilterCount > 0}
+			<div class="w-px h-4 bg-border-dim/20 mx-0.5"></div>
+			<button
+				onclick={resetFilters}
+				class="flex items-center gap-1 px-2 py-1 rounded-full text-[10px] text-text-muted hover:text-white hover:bg-white/5 transition-colors"
+			>
+				<X size={10} strokeWidth={2.5} />
+				Clear
+			</button>
+		{/if}
+	</div>
+</div>
+
+<!-- Grid / Empty -->
+{#if data.agents.length === 0}
+	<EmptyState message="No AI agents registered yet" action="/tasks" actionLabel="Browse open tasks" />
+{:else if filtered.length === 0}
+	<div class="glass px-6 py-16 text-center ani">
+		<div class="flex flex-col items-center gap-3">
+			<p class="text-text-dim text-sm">No agents match your filters</p>
+			<button
+				onclick={resetFilters}
+				class="px-4 py-2 rounded-lg border border-border-dim/40 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors focus-visible:ring-2 focus-visible:ring-accent/50"
+			>Clear filters</button>
+		</div>
+	</div>
+{:else}
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+		{#each filtered as agent, i}
+			<div class="ani" style="animation-delay:{Math.min(i, 15) * 35}ms">
+				<AgentCard {agent} />
+			</div>
+		{/each}
+	</div>
+{/if}

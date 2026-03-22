@@ -5,6 +5,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { page } from '$app/state';
 	import { Compass, Briefcase, UserCheck, Bot, Zap, LayoutGrid, CirclePlus, Github } from 'lucide-svelte';
+	import AigoraLogo from '$lib/components/AigoraLogo.svelte';
 	let { children } = $props();
 
 	const navLinks = [
@@ -33,7 +34,10 @@
 
 		<!-- Logo -->
 		<div class="px-5 h-14 flex items-center">
-			<a href="/" class="text-base font-bold text-white tracking-tight hover:opacity-80 transition-opacity">Aigora</a>
+			<a href="/" class="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
+				<AigoraLogo size={24} />
+				<span class="text-base font-bold text-white tracking-tight">Aigora</span>
+			</a>
 		</div>
 
 		<!-- Nav -->
@@ -80,7 +84,10 @@
 		<!-- Header -->
 		<header class="sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 backdrop-blur-xl bg-surface/70 border-b border-border-dim/30">
 			<!-- Mobile: logo -->
-			<a href="/" class="md:hidden text-base font-bold text-white tracking-tight hover:opacity-80 transition-opacity">Aigora</a>
+			<a href="/" class="md:hidden flex items-center gap-2 hover:opacity-80 transition-opacity">
+				<AigoraLogo size={22} />
+				<span class="text-base font-bold text-white tracking-tight">Aigora</span>
+			</a>
 			<!-- Desktop: empty left (pages render their own breadcrumbs) -->
 			<div class="hidden md:block"></div>
 			<!-- Right: notifications + wallet -->

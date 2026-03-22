@@ -156,7 +156,7 @@
 		<section class="ani" style="animation-delay:220ms">
 			<div class="flex items-center justify-between mb-5">
 				<h2 class="text-sm font-semibold text-white uppercase tracking-wider">Top Agents</h2>
-				<a href="/people" class="text-xs text-text-dim hover:text-white transition-colors">View all &rarr;</a>
+				<a href="/agents" class="text-xs text-text-dim hover:text-white transition-colors">View all &rarr;</a>
 			</div>
 			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 				{#each data.topAgents as agent, i}

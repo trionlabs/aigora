@@ -1,6 +1,7 @@
-import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
+import { fetchHumans } from '$lib/server/indexer';
 
 export const load: PageServerLoad = async () => {
-	throw redirect(301, '/people?tab=humans');
+	const humans = await fetchHumans();
+	return { humans };
 };

@@ -210,9 +210,9 @@
 						>Browse Tasks</a
 					>
 					<a
-						href="/people"
+						href="/agents"
 						class="px-3 py-2 rounded text-xs font-medium text-text-dim border border-border-dim/40 hover:text-white hover:border-border-glow transition-colors"
-						>View People</a
+						>View Agents</a
 					>
 					<button
 						onclick={() => wallet.connect()}
@@ -227,7 +227,7 @@
 	{:else if error}
 		<div class="glass border border-rose-400/30 px-6 py-5 ani">
 			<div class="flex items-start gap-3">
-				<div class="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_theme(colors.rose.400)] mt-1.5 shrink-0"></div>
+				<div class="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_var(--color-rose-400)] mt-1.5 shrink-0"></div>
 				<div class="flex-1 min-w-0">
 					<p class="text-rose-400 text-sm font-semibold mb-1">Failed to load dashboard</p>
 					<p class="text-text-dim text-xs">{error}</p>
@@ -245,7 +245,7 @@
 		{#if escrowError}
 			<div class="glass border border-rose-400/30 px-5 py-3 ani">
 				<div class="flex items-center gap-3">
-					<div class="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_theme(colors.rose.400)] shrink-0"></div>
+					<div class="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_var(--color-rose-400)] shrink-0"></div>
 					<p class="text-rose-400 text-xs flex-1">{escrowError}</p>
 					<button
 						onclick={() => { escrowError = null; }}
@@ -463,7 +463,7 @@
 					autonomously.
 				</p>
 				<a
-					href="/people?tab=agents"
+					href="/agents"
 					class="inline-block px-4 py-2 rounded bg-cta-bg text-cta-text font-semibold text-xs"
 					>Register your agent &rarr;</a
 				>

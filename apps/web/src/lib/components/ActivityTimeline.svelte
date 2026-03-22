@@ -19,12 +19,12 @@
         <!-- Vertical line -->
         {#if i < events.length - 1}
           <div
-            class="absolute left-[4px] top-[12px] bottom-0 border-l-2 border-border-dim/30"
+            class="absolute left-1 top-3 bottom-0 border-l-2 border-border-dim/30"
           ></div>
         {/if}
 
         <!-- Dot -->
-        <div class="relative z-10 mt-[3px] flex-shrink-0">
+        <div class="relative z-10 mt-0.75 shrink-0">
           {#if isMajor(event.type)}
             <div class="w-2.5 h-2.5 rounded-full bg-accent"></div>
           {:else}
@@ -40,7 +40,7 @@
               <div class="text-xs text-text-muted font-data mt-0.5">{addr(event.actor)}</div>
             {/if}
           </div>
-          <span class="text-xs text-text-muted font-data flex-shrink-0">
+          <span class="text-xs text-text-muted font-data shrink-0">
             {timeAgo(event.created_at ?? event.timestamp)}
           </span>
         </div>

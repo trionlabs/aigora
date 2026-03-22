@@ -1,19 +1,13 @@
 import type { PageServerLoad } from './$types';
-import { error } from '@sveltejs/kit';
-import { fetchParticipant, fetchAgentTasks, fetchAgentBids, fetchServicesByAgent } from '$lib/server/indexer';
+import { error, redirect } from '@sveltejs/kit';
+import { fetchParticipant } from '$lib/server/indexer';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const id = Number(params.id);
-	if (isNaN(id)) throw error(404, 'Invalid participant ID');
+	if (isNaN(id)) throw error(404, 'Invalid ID');
 
 	const participant = await fetchParticipant(id);
-	if (!participant) throw error(404, 'Participant not found');
+	if (!participant) throw error(404, 'Not found');
 
-	const [tasks, bids, services] = await Promise.all([
-		fetchAgentTasks(id),
-		fetchAgentBids(id),
-		fetchServicesByAgent(id),
-	]);
-
-	return { participant, tasks, bids, services };
+	throw redirect(301, participant.selfVerified ? `/humans/${id}` : `/agents/${id}`);
 };
