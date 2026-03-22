@@ -1,0 +1,56 @@
+import { json, error } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { supabaseAdmin } from '$lib/server/supabase.server';
+import { guardSession } from '$lib/server/auth';
+import { isRateLimited } from '$lib/server/rate-limit';
+
+/**
+ * POST /api/services/[id]/log
+ * Beacon endpoint — records a service call after it happens.
+ * Client reports the outcome; trigger auto-updates call_count/total_earned.
+ */
+export const POST: RequestHandler = async ({ params, request, cookies, getClientAddress }) => {
+  const auth = guardSession(cookies);
+  if (auth instanceof Response) return auth;
+
+  if (isRateLimited(getClientAddress(), 30)) {
+    throw error(429, 'Rate limit exceeded');
+  }
+
+  const serviceId = params.id;
+  if (!serviceId) throw error(400, 'Service ID required');
+
+  const sb = supabaseAdmin;
+  if (!sb) return json({ ok: true }); // dev mode — silently accept
+
+  // Validate service exists
+  const { data: service } = await sb
+    .from('services')
+    .select('id, endpoint_url, agent_id, agent:agents(wallet)')
+    .eq('id', serviceId)
+    .maybeSingle();
+
+  if (!service) throw error(404, 'Service not found');
+
+  const body = await request.json().catch(() => ({}));
+  const success = body.success === true;
+  const status = typeof body.status === 'number' ? body.status : 0;
+  const amountRaw = typeof body.amountRaw === 'number' && body.amountRaw > 0
+    ? body.amountRaw
+    : 0;
+
+  // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
+  await sb.from('x402_payments').insert({
+    service_id: serviceId,
+    endpoint: service.endpoint_url,
+    payer: auth.address.toLowerCase(),
+    payee: (service as any).agent?.wallet?.toLowerCase() || '',
+    amount_raw: amountRaw,
+    asset: 'USDC',
+    network: 'eip155:11142220',
+    status: success && amountRaw > 0 ? 1 : 0, // 1=settled (paid), 0=pending (free/failed)
+    settled_at: success && amountRaw > 0 ? new Date().toISOString() : null,
+  });
+
+  return json({ ok: true });
+};

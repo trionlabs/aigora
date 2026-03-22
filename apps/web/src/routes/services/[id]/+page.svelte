@@ -54,6 +54,9 @@
 		tryResult = null;
 		tryError = null;
 
+		let success = false;
+		let paymentAmount = 0;
+
 		try {
 			const res = await fetchWithPayment(safeUrl, {
 				method: 'POST',
@@ -61,7 +64,21 @@
 				body: tryInput.trim() ? JSON.stringify({ prompt: tryInput }) : undefined,
 			});
 
+			// Try to extract payment amount from response headers
+			const payResp = res.headers.get('PAYMENT-RESPONSE');
+			if (payResp) {
+				try {
+					const parsed = JSON.parse(atob(payResp));
+					paymentAmount = parseInt(parsed?.accepted?.maxAmountRequired || '0') || 0;
+				} catch {}
+			}
+			// Fallback: use service's listed price
+			if (!paymentAmount && s.price && parseFloat(s.price) > 0) {
+				paymentAmount = Math.round(parseFloat(s.price) * 1_000_000);
+			}
+
 			if (res.ok) {
+				success = true;
 				const data = await res.json();
 				tryResult = JSON.stringify(data, null, 2);
 			} else {
@@ -71,6 +88,14 @@
 			tryError = e.message || 'Request failed';
 		} finally {
 			trying = false;
+
+			// Beacon: report call to Aigora for stats tracking
+			fetch(`/api/services/${s.id}/log`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ success, status: success ? 200 : 0, amountRaw: paymentAmount }),
+				keepalive: true,
+			}).catch(() => {});
 		}
 	}
 

@@ -4,7 +4,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { xmtp } from '$lib/xmtp.svelte';
 	import { addr, timeAgo } from '$lib/utils';
-	import { MessageSquare, Send, Loader2 } from 'lucide-svelte';
+	import { MessageSquare, Send, Loader2, ArrowUpRight, CheckCircle, ExternalLink } from 'lucide-svelte';
 	import type { Hex } from 'viem';
 
 	let {
@@ -170,7 +170,24 @@
 						<div class="max-w-[75%] px-3 py-2 rounded-xl text-xs {mine
 							? 'bg-accent/15 text-white rounded-br-sm'
 							: 'bg-surface-3 text-text-dim rounded-bl-sm'}">
-							{#if msg.content?.text}
+							{#if msg.content?.transactionReference}
+								<div class="flex items-center gap-2 py-1">
+									<ArrowUpRight size={12} class="text-emerald-400 shrink-0" />
+									<div class="flex-1 min-w-0">
+										<p class="text-[10px] text-text-muted">Transaction</p>
+										<a
+											href="https://celoscan.io/tx/{msg.content.transactionReference.transactionHash}"
+											target="_blank"
+											rel="noopener noreferrer"
+											class="text-[10px] text-accent font-data truncate block hover:underline"
+										>
+											{msg.content.transactionReference.transactionHash.slice(0, 10)}...{msg.content.transactionReference.transactionHash.slice(-8)}
+											<ExternalLink size={9} class="inline ml-0.5" />
+										</a>
+									</div>
+									<CheckCircle size={12} class="text-emerald-400 shrink-0" />
+								</div>
+							{:else if msg.content?.text}
 								<p>{msg.content.text}</p>
 							{:else if typeof msg.content === 'string'}
 								<p>{msg.content}</p>
