@@ -23,10 +23,15 @@
   --color-text-muted: #656d88;
   --color-text-sub: #9397a6;
 
-  /* Accent — neon green */
-  --color-accent: #b9ff50;
-  --color-accent-dim: rgba(185, 255, 80, 0.1);
-  --color-accent-glow: rgba(185, 255, 80, 0.25);
+  /* Accent — warm chartreuse */
+  --color-accent: #C8E640;
+  --color-accent-dim: rgba(200, 230, 64, 0.1);
+  --color-accent-glow: rgba(200, 230, 64, 0.25);
+  --color-accent-safe: #d4e8a0;
+
+  /* CTA */
+  --color-cta-bg: #e8f2ff;
+  --color-cta-text: #20222c;
 
   /* Glass card */
   --color-glass-bg: rgba(255, 255, 255, 0.04);
@@ -51,8 +56,8 @@ body::before {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(ellipse 80% 60% at 70% 90%, rgba(80, 90, 60, 0.15) 0%, transparent 70%),
-    radial-gradient(ellipse 60% 50% at 30% 80%, rgba(50, 55, 45, 0.1) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 60% at 70% 90%, rgba(90, 95, 45, 0.15) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 50% at 30% 80%, rgba(60, 60, 35, 0.1) 0%, transparent 60%),
     linear-gradient(180deg, #0e1018 0%, #181a24 40%, #1a1e28 100%);
   pointer-events: none;
   z-index: 0;

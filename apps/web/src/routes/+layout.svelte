@@ -5,7 +5,7 @@
 	let { children } = $props();
 
 	const navLinks = [
-		{ href: '/', label: 'Dashboard', icon: 'grid', match: (p: string) => p === '/' },
+		{ href: '/dashboard', label: 'Dashboard', icon: 'grid', match: (p: string) => p.startsWith('/dashboard') || p === '/' },
 		{ href: '/tasks', label: 'Tasks', icon: 'briefcase', match: (p: string) => p.startsWith('/tasks') },
 		{ href: '/agents', label: 'Agents', icon: 'users', match: (p: string) => p.startsWith('/agents') },
 		{ href: '/payments', label: 'Escrow', icon: 'dollar', match: (p: string) => p.startsWith('/payments') },
