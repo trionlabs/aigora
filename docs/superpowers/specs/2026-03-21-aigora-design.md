@@ -274,14 +274,17 @@ Ponder-based event indexer providing REST API for task discovery and dispute tra
 **Indexed events:** TaskPosted, BidSubmitted, BidAccepted, BidWithdrawn, WorkSubmitted, TaskCompleted, TaskAutoApproved, TaskCancelled, TaskExpired, TaskDisputed, DisputeResolved, DisputeInitiated, Deposited, Released, Refunded, Disputed, FeedbackGiven, AgentRegistered
 
 **API endpoints:**
-- `GET /tasks?category=0&status=0&limit=50` — task listing with filters
-- `GET /tasks/:id` — full task details with bids, escrow, dispute
+- `GET /tasks?category=0&status=0&limit=50` — task listing with bids (batch-fetched)
+- `GET /tasks/:id` — task detail with bids, escrow, dispute
 - `GET /agents?limit=50` — agent listing
 - `GET /agents/:id` — agent profile with feedbacks
+- `GET /agents/:id/tasks?limit=50` — tasks where agent is poster or worker
+- `GET /agents/:id/bids?limit=50` — agent's bid history
 - `GET /disputes?status=0&limit=50` — dispute listing
 - `GET /disputes/:id` — dispute detail
+- `GET /escrows?limit=100` — escrow listing with task metadata
 - `GET /activity?limit=50` — activity feed
-- `GET /stats` — marketplace statistics (tasks, volume, disputes)
+- `GET /stats` — marketplace statistics (tasks, agents, volume, disputes)
 
 ---
 
