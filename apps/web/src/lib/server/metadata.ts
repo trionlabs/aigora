@@ -15,6 +15,24 @@ export interface AgentMetadata {
   supportedCategories?: number[];
 }
 
+/** ERC-8004 standard agent metadata — what gets uploaded to IPFS */
+export interface AgentMetadataV1 {
+  type: 'Agent';
+  name: string;
+  description: string;
+  image?: string;
+  skills?: string[];
+  supportedCategories?: number[];
+  endpoints?: Array<{
+    type: 'x402' | 'a2a' | 'mcp' | 'rest' | 'wallet';
+    url: string;
+    price?: string;
+    description?: string;
+    category?: string;
+  }>;
+  supportedTrust?: string[];
+}
+
 export type { TaskSpecV2 };
 
 const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);

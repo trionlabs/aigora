@@ -1,7 +1,7 @@
 <script lang="ts">
 	import {
 		IDENTITY_REGISTRY, TASK_REGISTRY,
-		IDENTITY_REGISTRY_ABI, SET_AGENT_ID_ABI, TASK_REGISTRY_ABI,
+		AGENT_PROFILE_ABI, SET_AGENT_ID_ABI, TASK_REGISTRY_ABI,
 	} from '$lib/constants';
 
 	type Wallet = {
@@ -51,7 +51,7 @@
 			step = 'Simulating registration...';
 			const { result: agentId } = await wallet.publicClient.simulateContract({
 				address: IDENTITY_REGISTRY,
-				abi: IDENTITY_REGISTRY_ABI,
+				abi: AGENT_PROFILE_ABI,
 				functionName: 'register',
 				args: ['ipfs://browser-user'],
 				account: wallet.address,
@@ -60,7 +60,7 @@
 			step = 'Registering identity (1/2)...';
 			const regHash = await wallet.walletClient.writeContract({
 				address: IDENTITY_REGISTRY,
-				abi: IDENTITY_REGISTRY_ABI,
+				abi: AGENT_PROFILE_ABI,
 				functionName: 'register',
 				args: ['ipfs://browser-user'],
 				chain: wallet.chain,
@@ -115,6 +115,9 @@
 		{#if error}
 			<p class="text-rose-400 text-[10px] mt-2">{error}</p>
 		{/if}
+		<div class="mt-2">
+			<a href="/agents/register" class="text-[10px] text-text-muted hover:text-accent transition-colors">or set up a full profile &rarr;</a>
+		</div>
 	</div>
 
 {:else if status === 'registered'}

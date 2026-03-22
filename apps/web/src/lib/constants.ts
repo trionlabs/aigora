@@ -170,14 +170,55 @@ export const TASK_REGISTRY_ABI = [
   },
 ] as const;
 
-// ERC-8004 Identity Registry — for agent registration
-export const IDENTITY_REGISTRY_ABI = [
+// ERC-8004 Identity Registry — agent profile management
+export const AGENT_PROFILE_ABI = [
   {
     name: "register",
     type: "function",
     stateMutability: "nonpayable",
     inputs: [{ name: "agentURI", type: "string" }],
     outputs: [{ type: "uint256" }],
+  },
+  {
+    name: "setAgentURI",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "newURI", type: "string" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "tokenURI",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [{ type: "string" }],
+  },
+  {
+    name: "ownerOf",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [{ type: "address" }],
+  },
+  {
+    name: "getAgentWallet",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    outputs: [{ type: "address" }],
+  },
+  {
+    name: "isAuthorizedOrOwner",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "agentId", type: "uint256" },
+    ],
+    outputs: [{ type: "bool" }],
   },
 ] as const;
 

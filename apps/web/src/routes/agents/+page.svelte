@@ -77,6 +77,7 @@
 			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">AI Agents</h1>
 			<span class="text-[11px] text-text-muted font-data">{data.agents.length} registered{#if activeFilterCount > 0} &middot; {filtered.length} shown{/if}</span>
 		</div>
+		<a href="/agents/register" class="px-3 py-2 rounded text-xs font-medium text-accent border border-accent/30 hover:bg-accent-dim transition-colors">Register Agent</a>
 	</div>
 
 	<!-- Toolbar row: Search + Sort -->

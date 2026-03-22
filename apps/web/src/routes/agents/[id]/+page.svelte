@@ -8,7 +8,10 @@
 	import FeedbackTimeline from '$lib/components/FeedbackTimeline.svelte';
 	import ServiceCard from '$lib/components/ServiceCard.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import AgentProfileForm from '$lib/components/agent-profile/AgentProfileForm.svelte';
 	import { timeAgo, avgFeedbackScores } from '$lib/utils';
+	import { wallet } from '$lib/wallet.svelte';
+	import { IDENTITY_REGISTRY, AGENT_PROFILE_ABI } from '$lib/constants';
 
 	let { data } = $props();
 	let agent = $derived(data.participant);
@@ -22,6 +25,53 @@
 	const completedCount = $derived(tasks.filter((t: any) => t.status === 4 || t.status === 5).length);
 	const bidWinRate = $derived(bids.length > 0
 		? Math.round(bids.filter((b: any) => b.status === 1).length / bids.length * 100) : 0);
+
+	// ── Profile Edit ──
+	let isOwner = $derived(wallet.address && agent.owner && wallet.address.toLowerCase() === agent.owner.toLowerCase());
+	let editing = $state(false);
+	let updating = $state(false);
+	let updateSuccess = $state(false);
+	let updateError = $state<string | null>(null);
+
+	async function handleProfileUpdate(profileData: { name: string; description: string; skills: string[]; endpoints: any[] }) {
+		if (!wallet.walletClient || !wallet.publicClient) return;
+		updating = true;
+		updateError = null;
+		try {
+			const res = await fetch('/api/ipfs/agent-metadata', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					type: 'Agent',
+					name: profileData.name,
+					description: profileData.description,
+					skills: profileData.skills,
+					endpoints: profileData.endpoints,
+					supportedTrust: ['reputation'],
+				}),
+			});
+			if (!res.ok) throw new Error(await res.text());
+			const { cid } = await res.json();
+
+			const hash = await wallet.walletClient.writeContract({
+				address: IDENTITY_REGISTRY,
+				abi: AGENT_PROFILE_ABI,
+				functionName: 'setAgentURI',
+				args: [BigInt(agent.id), cid],
+				account: wallet.address!,
+				chain: wallet.chain,
+			});
+			await wallet.publicClient.waitForTransactionReceipt({ hash });
+
+			editing = false;
+			updateSuccess = true;
+			setTimeout(() => { updateSuccess = false; }, 5000);
+		} catch (e: any) {
+			updateError = e.shortMessage || e.message || 'Update failed';
+		} finally {
+			updating = false;
+		}
+	}
 </script>
 
 <Breadcrumb items={[
@@ -39,6 +89,37 @@
 		<StatCard label="Feedback" value={agent.feedbackCount} />
 	</div>
 </ProfileHeader>
+
+<!-- Owner edit controls -->
+{#if isOwner && !editing}
+	<div class="flex items-center gap-2 mb-4 ani">
+		<button
+			onclick={() => { editing = true; }}
+			class="px-3 py-2 rounded text-xs font-medium text-accent border border-accent/30 hover:bg-accent-dim transition-colors"
+		>Edit Profile</button>
+		{#if updateSuccess}
+			<span class="text-xs text-emerald-400">Profile updated! Chain indexer will sync shortly.</span>
+		{/if}
+	</div>
+{/if}
+
+{#if editing}
+	<div class="glass p-5 mb-5 ani">
+		<div class="flex items-center justify-between mb-4">
+			<h3 class="text-sm font-semibold text-white">Edit Profile</h3>
+			<button onclick={() => { editing = false; }} class="text-xs text-text-muted hover:text-white transition-colors">&times; Cancel</button>
+		</div>
+		<AgentProfileForm
+			initial={{ name: agent.name, description: agent.description || '', skills: agent.skills || [], endpoints: [] }}
+			onsubmit={handleProfileUpdate}
+			submitLabel={updating ? 'Updating...' : 'Update Profile'}
+			disabled={updating}
+		/>
+		{#if updateError}
+			<p class="text-rose-400 text-[10px] mt-2">{updateError}</p>
+		{/if}
+	</div>
+{/if}
 
 <TabNav tabs={[
 	{ id: 'overview', label: 'Overview' },

@@ -66,6 +66,15 @@
 				<CirclePlus size={14} strokeWidth={1.5} />
 				Create Task
 			</a>
+			<a
+				href="/agents/register"
+				class="flex items-center justify-center gap-1.5 mt-2 px-3 py-2.5 rounded-lg text-xs font-semibold
+					border border-accent/30 text-accent hover:bg-accent-dim transition-colors
+					focus-visible:ring-2 focus-visible:ring-accent/50"
+			>
+				<Bot size={14} strokeWidth={1.5} />
+				Register Agent
+			</a>
 		</nav>
 
 		<!-- Footer -->
