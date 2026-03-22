@@ -173,7 +173,6 @@ contract TaskRegistry {
         uint256 minReputation,
         address paymentToken
     ) external returns (uint256) {
-        require(hasAgentId(msg.sender), "Set agentId first");
         require(deadline > block.timestamp, "Invalid deadline");
         require(budget > 0, "Budget must be positive");
 

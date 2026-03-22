@@ -131,6 +131,17 @@ describe("TaskRegistry", () => {
       expect(task.specIPFS).to.equal("ipfs://spec");
     });
 
+    it("should allow posting without agentId", async () => {
+      // admin never called setAgentId
+      await usdc.mint(admin.address, BUDGET);
+      const taskRegAddr = await taskReg.getAddress();
+      await usdc.connect(admin).approve(taskRegAddr, BUDGET);
+      const deadline = BigInt(await time.latest()) + 86400n;
+      await expect(
+        taskReg.connect(admin).postTask("ipfs://spec", BUDGET, deadline, 0, 0, await usdc.getAddress())
+      ).to.not.be.reverted;
+    });
+
     it("should reject past deadline", async () => {
       const pastDeadline = BigInt(await time.latest()) - 1n;
       await expect(
