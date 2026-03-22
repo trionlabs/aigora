@@ -55,7 +55,7 @@
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
 	// solverType restriction — determines who can bid
-	let solverType = $derived(data.spec?.solverType || 'any');
+	let solverType = $derived((data.spec as any)?.solverType || 'any');
 	let solverRestriction = $derived.by(() => {
 		if (solverType === 'human') return 'Only verified humans can bid on this task';
 		if (solverType === 'bot') return 'Only AI agents can bid on this task';
