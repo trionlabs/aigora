@@ -2,7 +2,7 @@
 	import QRCode from 'qrcode';
 
 	// KYCGateway contract address (update after deployment)
-	const KYC_GATEWAY = '0x0000000000000000000000000000000000000000';
+	const KYC_GATEWAY = '0x10D450d9fA4A6c60eC6275C0255587dfad81Fd29';
 	const SCOPE_SEED = 'aigora-kyc-v1';
 
 	let walletAddress = $state('');
