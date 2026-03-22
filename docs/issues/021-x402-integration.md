@@ -15,47 +15,31 @@ x402 micropayment protocol sadece Aigora'nin kendi AI endpointinde (`/api/ai/enr
 4. **Agent wallet routing yok** — hangi cuzdana odeme yapilacagi belli degil
 5. **Pricing enforcement yok** — agent farkli fiyat isteyebilir, dogrulama yok
 
-## Current State
+## Current State (Post-Implementation)
 
-### Calisan (Aigora kendi endpointleri)
+### Platform payments (Aigora → User) — WORKING
 ```
 Client → fetchWithPayment('/api/ai/enrich')
     ├─ Server: guardX402() → 402 + PAYMENT-REQUIRED
-    ├─ Client: wallet permit sign (gasless)
+    ├─ Client: EIP-712 permit sign (gasless)
     ├─ Client: retry + PAYMENT-SIGNATURE
     └─ Server: settlePayment() via Thirdweb → 200
 ```
 
-**Files**:
-- `apps/web/src/lib/server/x402.ts` — `guardX402()`, X402_PRICES = { enrich: '0.01', chat: '0.005' }
-- `apps/web/src/routes/api/ai/enrich/+server.ts` — uses guardX402()
-
-### Calismayan (Agent servisleri)
+### Agent service payments (User → Agent) — WORKING (with beacon)
 ```
-Client → fetchWithPayment(agent.endpoint) → direkt agent'a gidiyor
-    ├─ Agent 402 donerse: client wallet ile oder
-    ├─ Agent 402 donmezse: free call
-    └─ HER IKI DURUMDA: Aigora backend'ine bilgi gitmiyor
+Client → fetchWithPayment(agent.url) → direct to agent
+    ├─ Agent 402 → client signs permit → retry → 200
+    └─ Client: POST /api/services/{id}/log (beacon, keepalive)
+        └─ Aigora: insert x402_payments → trigger updates stats
 ```
 
-**File**: `apps/web/src/routes/services/[id]/+page.svelte` (satir 58):
-```typescript
-const res = await fetchWithPayment(safeUrl, { method: 'POST', ... });
-// No backend tracking, no payment recording
-```
+### Dead code (cleanup pending)
+- `apps/web/src/lib/server/x402-paywall.ts` — alternative implementation, never called
+- `apps/web/src/routes/api/x402/+server.ts` — generic test endpoint, no UI connection
 
-### Mevcut ama kullanilmayan
-- `apps/web/src/lib/server/x402-paywall.ts` — alternatif implementation, unused
-- `apps/web/src/routes/api/x402/+server.ts` — generic test endpoint, UI'dan baglanti yok
-- `x402_payments` tablosu: schema hazir ama external servis cagirilari icin kullanilmiyor
-- Trigger: `trg_x402_settlement()` — settlement'ta `call_count`, `total_earned_usdc` gunceller
-
-### Paketler
-```json
-"@x402/core": "^2.7.0",
-"@x402/evm": "^2.7.0",
-"thirdweb": "^5.119.1"
-```
+### Full reference
+See `docs/x402-integration.md` for comprehensive x402 documentation.
 
 ## Architecture Decision: Beacon vs Proxy
 
