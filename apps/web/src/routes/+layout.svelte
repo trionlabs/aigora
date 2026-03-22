@@ -16,6 +16,18 @@
 	}
 </script>
 
+{#snippet navIcon(icon: string, size: number, color: string)}
+	{#if icon === 'compass'}
+		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={color} stroke-width="1.2"/><path d="M10.5 5.5L9 9 5.5 10.5 7 7z" fill={color} opacity="0.7"/></svg>
+	{:else if icon === 'briefcase'}
+		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={color} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={color} stroke-width="1.2"/></svg>
+	{:else if icon === 'users'}
+		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={color} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={color} stroke-width="1.2"/><circle cx="11" cy="5.5" r="2" stroke={color} stroke-width="1"/><path d="M12 9c2 .5 3.5 2.5 3.5 5" stroke={color} stroke-width="1"/></svg>
+	{:else if icon === 'grid'}
+		<svg width={size} height={size} viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" fill={color}/><rect x="9" y="2" width="5" height="5" rx="1" fill={color}/><rect x="2" y="9" width="5" height="5" rx="1" fill={color}/><rect x="9" y="9" width="5" height="5" rx="1" fill={color}/></svg>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>Aigora</title>
 </svelte:head>
@@ -46,15 +58,7 @@
 						{active ? 'text-white bg-white/6 font-medium' : 'text-text-dim hover:text-white hover:bg-white/3'}"
 					aria-current={active ? 'page' : undefined}
 				>
-					{#if link.icon === 'compass'}
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={ic(active)} stroke-width="1.2"/><path d="M10.5 5.5L9 9 5.5 10.5 7 7z" fill={ic(active)} opacity="0.7"/></svg>
-					{:else if link.icon === 'briefcase'}
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={ic(active)} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={ic(active)} stroke-width="1.2"/></svg>
-					{:else if link.icon === 'users'}
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={ic(active)} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={ic(active)} stroke-width="1.2"/><circle cx="11" cy="5.5" r="2" stroke={ic(active)} stroke-width="1"/><path d="M12 9c2 .5 3.5 2.5 3.5 5" stroke={ic(active)} stroke-width="1"/></svg>
-					{:else if link.icon === 'grid'}
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" fill={ic(active)}/><rect x="9" y="2" width="5" height="5" rx="1" fill={ic(active)}/><rect x="2" y="9" width="5" height="5" rx="1" fill={ic(active)}/><rect x="9" y="9" width="5" height="5" rx="1" fill={ic(active)}/></svg>
-					{/if}
+					{@render navIcon(link.icon, 16, ic(active))}
 					{link.label}
 				</a>
 			{/each}
@@ -115,15 +119,7 @@
 					{active ? 'text-white font-medium' : 'text-text-muted'}"
 				aria-current={active ? 'page' : undefined}
 			>
-				{#if link.icon === 'compass'}
-					<svg width="20" height="20" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke={ic(active, false)} stroke-width="1.2"/><path d="M10.5 5.5L9 9 5.5 10.5 7 7z" fill={ic(active, false)} opacity="0.7"/></svg>
-				{:else if link.icon === 'briefcase'}
-					<svg width="20" height="20" viewBox="0 0 16 16" fill="none"><rect x="2" y="5" width="12" height="8" rx="1.5" stroke={ic(active, false)} stroke-width="1.2"/><path d="M5 5V3.5A1.5 1.5 0 016.5 2h3A1.5 1.5 0 0111 3.5V5" stroke={ic(active, false)} stroke-width="1.2"/></svg>
-				{:else if link.icon === 'users'}
-					<svg width="20" height="20" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke={ic(active, false)} stroke-width="1.2"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke={ic(active, false)} stroke-width="1.2"/><circle cx="11" cy="5.5" r="2" stroke={ic(active, false)} stroke-width="1"/><path d="M12 9c2 .5 3.5 2.5 3.5 5" stroke={ic(active, false)} stroke-width="1"/></svg>
-				{:else if link.icon === 'grid'}
-					<svg width="20" height="20" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" fill={ic(active, false)}/><rect x="9" y="2" width="5" height="5" rx="1" fill={ic(active, false)}/><rect x="2" y="9" width="5" height="5" rx="1" fill={ic(active, false)}/><rect x="9" y="9" width="5" height="5" rx="1" fill={ic(active, false)}/></svg>
-				{/if}
+				{@render navIcon(link.icon, 20, ic(active, false))}
 				{link.label}
 			</a>
 		{/each}
