@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import WalletButton from '$lib/components/WalletButton.svelte';
 	let { children } = $props();
 </script>
 
@@ -16,15 +17,13 @@
 			<nav class="flex gap-3">
 				<a href="/" class="hover:text-text transition-colors">dashboard</a>
 				<a href="/tasks" class="hover:text-text transition-colors">tasks</a>
+				<a href="/tasks/create" class="hover:text-text text-accent/70 transition-colors">+ create</a>
 				<a href="/agents" class="hover:text-text transition-colors">agents</a>
 				<a href="/payments" class="hover:text-text transition-colors">escrow</a>
 			</nav>
 		</div>
 		<div class="flex items-center gap-3">
-			<div class="flex items-center gap-1.5">
-				<div class="w-1.5 h-1.5 rounded-full bg-accent"></div>
-				<span>celo-sepolia</span>
-			</div>
+			<WalletButton />
 			<span class="text-border">│</span>
 			<a href="https://github.com/yamancan/aigora" target="_blank" class="hover:text-text transition-colors">github↗</a>
 		</div>
