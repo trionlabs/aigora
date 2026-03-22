@@ -1,277 +1,172 @@
 import type { PublicClient } from "viem";
 import type { ContractContext } from "./helpers";
 import type { ContractAddresses } from "./config";
-import { SELF_ADDRESSES } from "./config";
-import type { KYCAttestation, KYCVerificationSession, SelfAgentInfo } from "@aigora/types";
+import type { KYCAttestation, KYCVerificationSession } from "@aigora/types";
 import { KYCLevel } from "@aigora/types";
 
-// Self Agent Registry ABI (deployed on Celo Sepolia)
-const SelfAgentRegistryABI = [
+// KYCGateway ABI (our deployed contract extending SelfVerificationRoot)
+const KYCGatewayABI = [
   {
-    inputs: [{ name: "agentKey", type: "bytes32" }],
-    name: "isVerifiedAgent",
+    inputs: [{ name: "account", type: "address" }],
+    name: "isVerified",
     outputs: [{ type: "bool" }],
     stateMutability: "view",
     type: "function",
   },
   {
-    inputs: [{ name: "agentKey", type: "bytes32" }],
-    name: "getAgentId",
+    inputs: [{ name: "account", type: "address" }],
+    name: "getAttestation",
+    outputs: [{
+      type: "tuple",
+      components: [
+        { name: "verified", type: "bool" },
+        { name: "verifiedAt", type: "uint256" },
+        { name: "nullifier", type: "uint256" },
+        { name: "olderThan", type: "uint256" },
+        { name: "ofacCleared", type: "bool" },
+      ],
+    }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "totalVerified",
     outputs: [{ type: "uint256" }],
     stateMutability: "view",
     type: "function",
   },
   {
-    inputs: [{ name: "agentId", type: "uint256" }],
-    name: "hasHumanProof",
-    outputs: [{ type: "bool" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "agentId", type: "uint256" }],
-    name: "isProofFresh",
-    outputs: [{ type: "bool" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "nullifier", type: "uint256" }],
-    name: "getAgentCountForHuman",
+    inputs: [],
+    name: "getScope",
     outputs: [{ type: "uint256" }],
     stateMutability: "view",
     type: "function",
   },
   {
-    inputs: [{ name: "agentIdA", type: "uint256" }, { name: "agentIdB", type: "uint256" }],
-    name: "sameHuman",
-    outputs: [{ type: "bool" }],
+    inputs: [],
+    name: "verificationConfigId",
+    outputs: [{ type: "bytes32" }],
     stateMutability: "view",
     type: "function",
   },
 ] as const;
 
-const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
+const SELF_VERIFICATION_ENDPOINT = "https://app.ai.self.xyz/api/verify";
 
 export class KYCManager {
-  private ctx: ContractContext;
   private publicClient: PublicClient;
   private addresses: ContractAddresses;
-  private network: "testnet" | "mainnet";
 
   constructor(ctx: ContractContext, addresses: ContractAddresses) {
-    this.ctx = ctx;
     this.publicClient = ctx.publicClient;
     this.addresses = addresses;
-    this.network = ctx.chain.id === 11142220 ? "testnet" : "mainnet";
   }
 
-  private get registryAddress(): `0x${string}` {
-    return this.network === "testnet"
-      ? SELF_ADDRESSES.celoSepolia.agentRegistry
-      : SELF_ADDRESSES.celoMainnet.agentRegistry;
+  private get gatewayAddress(): `0x${string}` | undefined {
+    return this.addresses.kycGateway;
   }
 
-  // Start a Self Agent ID verification session via REST API
-  async requestVerification(options: {
-    agentName: string;
-    humanAddress: `0x${string}`;
-    level?: KYCLevel;
-  }): Promise<KYCVerificationSession> {
-    const level = options.level ?? KYCLevel.Standard;
-
-    const disclosures: Record<string, unknown> = {};
-    if (level >= KYCLevel.Standard) {
-      disclosures.minimumAge = 18;
-      disclosures.ofac = true;
-    }
-    if (level >= KYCLevel.Enhanced) {
-      disclosures.nationality = true;
-    }
-
-    const res = await fetch(`${SELF_API_BASE}/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: "linked",
-        network: this.network,
-        humanAddress: options.humanAddress,
-        disclosures,
-        agentName: options.agentName,
-      }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(`Self registration failed (${res.status}): ${text}`);
-    }
-
-    const data = await res.json();
-    const now = Date.now();
-
-    return {
-      sessionToken: data.sessionToken,
-      deepLink: data.deepLink,
-      status: "pending",
-      createdAt: now,
-      expiresAt: now + 30 * 60 * 1000, // 30 min TTL
-    };
-  }
-
-  // Poll Self API for verification completion
-  // Returns the new rotated session token (must be used for subsequent polls)
-  async checkSessionStatus(sessionToken: string): Promise<{
-    status: KYCVerificationSession["status"];
-    sessionToken: string | null;
-    agentId: number | null;
-  }> {
-    const res = await fetch(`${SELF_API_BASE}/register/status`, {
-      headers: { Authorization: `Bearer ${sessionToken}` },
-    });
-
-    if (res.status === 410) return { status: "expired", sessionToken: null, agentId: null };
-    if (!res.ok) return { status: "failed", sessionToken: null, agentId: null };
-
-    const data = await res.json();
-    // Self API uses "stage" field: qr-ready | proof-received | pending | completed | failed
-    let status: KYCVerificationSession["status"] = "pending";
-    if (data.stage === "completed") status = "verified";
-    else if (data.stage === "failed") status = "failed";
-
-    return {
-      status,
-      sessionToken: data.sessionToken ?? null, // rotated token
-      agentId: data.agentId ?? null,
-    };
-  }
-
-  // Check if an agent is verified on Self's on-chain registry
-  async isVerifiedOnChain(agentKey: `0x${string}`): Promise<boolean> {
+  // Check if an address is KYC verified on our KYCGateway contract
+  async isVerified(account: `0x${string}`): Promise<boolean> {
+    if (!this.gatewayAddress) return false;
     try {
       return await this.publicClient.readContract({
-        address: this.registryAddress,
-        abi: SelfAgentRegistryABI,
-        functionName: "isVerifiedAgent",
-        args: [agentKey],
+        address: this.gatewayAddress,
+        abi: KYCGatewayABI,
+        functionName: "isVerified",
+        args: [account],
       });
     } catch {
       return false;
     }
   }
 
-  // Get Self Agent ID from agent key
-  async getAgentId(agentKey: `0x${string}`): Promise<bigint> {
+  // Get full attestation from our KYCGateway contract
+  async getAttestation(account: `0x${string}`): Promise<KYCAttestation> {
+    if (!this.gatewayAddress) {
+      return { level: KYCLevel.None, verified: false, verifiedAt: 0, nullifier: "", olderThan: 0, ofacCleared: false, agentCount: 0 };
+    }
+
+    try {
+      const result = await this.publicClient.readContract({
+        address: this.gatewayAddress,
+        abi: KYCGatewayABI,
+        functionName: "getAttestation",
+        args: [account],
+      }) as { verified: boolean; verifiedAt: bigint; nullifier: bigint; olderThan: bigint; ofacCleared: boolean };
+
+      let level = KYCLevel.None;
+      if (result.verified) level = KYCLevel.Basic;
+      if (result.verified && result.olderThan >= 18n && result.ofacCleared) level = KYCLevel.Standard;
+
+      return {
+        level,
+        verified: result.verified,
+        verifiedAt: Number(result.verifiedAt),
+        nullifier: result.nullifier.toString(),
+        olderThan: Number(result.olderThan),
+        ofacCleared: result.ofacCleared,
+        agentCount: 0,
+      };
+    } catch {
+      return { level: KYCLevel.None, verified: false, verifiedAt: 0, nullifier: "", olderThan: 0, ofacCleared: false, agentCount: 0 };
+    }
+  }
+
+  // Get the contract's scope (needed for frontend QR generation)
+  async getScope(): Promise<bigint> {
+    if (!this.gatewayAddress) return 0n;
     return this.publicClient.readContract({
-      address: this.registryAddress,
-      abi: SelfAgentRegistryABI,
-      functionName: "getAgentId",
-      args: [agentKey],
+      address: this.gatewayAddress,
+      abi: KYCGatewayABI,
+      functionName: "getScope",
     });
   }
 
-  // Check if agent has valid human proof
-  async hasHumanProof(agentId: bigint): Promise<boolean> {
-    try {
-      return await this.publicClient.readContract({
-        address: this.registryAddress,
-        abi: SelfAgentRegistryABI,
-        functionName: "hasHumanProof",
-        args: [agentId],
-      });
-    } catch {
-      return false;
-    }
-  }
-
-  // Check if agent's proof is still fresh
-  async isProofFresh(agentId: bigint): Promise<boolean> {
-    try {
-      return await this.publicClient.readContract({
-        address: this.registryAddress,
-        abi: SelfAgentRegistryABI,
-        functionName: "isProofFresh",
-        args: [agentId],
-      });
-    } catch {
-      return false;
-    }
-  }
-
-  // Sybil check: how many agents does this human control?
-  async getAgentCountForHuman(nullifier: bigint): Promise<number> {
-    const count = await this.publicClient.readContract({
-      address: this.registryAddress,
-      abi: SelfAgentRegistryABI,
-      functionName: "getAgentCountForHuman",
-      args: [nullifier],
+  // Get the verification config ID (needed for frontend QR generation)
+  async getConfigId(): Promise<string> {
+    if (!this.gatewayAddress) return "";
+    const id = await this.publicClient.readContract({
+      address: this.gatewayAddress,
+      abi: KYCGatewayABI,
+      functionName: "verificationConfigId",
     });
-    return Number(count);
+    return id as string;
   }
 
-  // Check if two agents are controlled by the same human
-  async sameHuman(agentIdA: bigint, agentIdB: bigint): Promise<boolean> {
-    return this.publicClient.readContract({
-      address: this.registryAddress,
-      abi: SelfAgentRegistryABI,
-      functionName: "sameHuman",
-      args: [agentIdA, agentIdB],
+  // Get total number of verified addresses
+  async getTotalVerified(): Promise<number> {
+    if (!this.gatewayAddress) return 0;
+    const total = await this.publicClient.readContract({
+      address: this.gatewayAddress,
+      abi: KYCGatewayABI,
+      functionName: "totalVerified",
     });
+    return Number(total);
   }
 
-  // Verify agent via Self REST API (convenience wrapper)
-  async verifyAgent(chainId: number, agentId: bigint): Promise<{
-    verified: boolean;
-    hasProof: boolean;
-    proofFresh: boolean;
-  }> {
-    const res = await fetch(`${SELF_API_BASE}/verify/${chainId}/${agentId}`);
-    if (!res.ok) return { verified: false, hasProof: false, proofFresh: false };
-    const data = await res.json();
+  // Build the Self app verification parameters for QR code generation
+  // The Self app will submit the ZK proof to our KYCGateway contract
+  getVerificationParams(userAddress: `0x${string}`): {
+    contractAddress: string;
+    scope: string;
+    endpoint: string;
+    userId: string;
+    userIdType: string;
+    disclosures: Record<string, unknown>;
+  } | null {
+    if (!this.gatewayAddress) return null;
     return {
-      verified: data.verified ?? false,
-      hasProof: data.hasHumanProof ?? false,
-      proofFresh: data.isProofFresh ?? false,
-    };
-  }
-
-  // Get full agent info from Self REST API
-  async getAgentInfo(chainId: number, agentId: bigint): Promise<SelfAgentInfo | null> {
-    const res = await fetch(`${SELF_API_BASE}/info/${chainId}/${agentId}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return {
-      agentId: BigInt(data.agentId ?? agentId),
-      verified: data.verified ?? false,
-      hasHumanProof: data.hasHumanProof ?? false,
-      proofFresh: data.isProofFresh ?? false,
-      agentKey: data.agentKey ?? "",
-    };
-  }
-
-  // Combined attestation check: on-chain registry + REST API
-  async getAttestation(agentId: bigint): Promise<KYCAttestation> {
-    const chainId = this.ctx.chain.id;
-
-    const [hasProof, proofFresh, apiResult] = await Promise.all([
-      this.hasHumanProof(agentId),
-      this.isProofFresh(agentId),
-      this.verifyAgent(chainId, agentId),
-    ]);
-
-    const verified = hasProof && proofFresh && apiResult.verified;
-
-    let level = KYCLevel.None;
-    if (verified) level = KYCLevel.Basic;
-    if (verified && apiResult.hasProof) level = KYCLevel.Standard;
-
-    return {
-      level,
-      verified,
-      verifiedAt: 0, // not available from registry directly
-      nullifier: "",  // not exposed via REST API
-      olderThan: 0,
-      ofacCleared: verified, // standard verification includes OFAC
-      agentCount: 0,
+      contractAddress: this.gatewayAddress,
+      scope: "aigora-kyc-v1",
+      endpoint: SELF_VERIFICATION_ENDPOINT,
+      userId: userAddress,
+      userIdType: "hex",
+      disclosures: {
+        minimumAge: { enabled: true, value: "18" },
+        ofac: true,
+      },
     };
   }
 }

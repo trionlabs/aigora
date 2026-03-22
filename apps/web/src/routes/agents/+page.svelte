@@ -32,8 +32,8 @@
 						<span class="text-[10px] text-text-dim w-6 text-right">{a.reputation}</span>
 					</div>
 					<span class="text-text-dim">{a.feedbackCount}</span>
-					<span class="text-[10px] {a.kyc?.hasProof && a.kyc?.proofFresh ? 'text-green-400' : 'text-text-dim'}" title={a.kyc?.hasProof ? (a.kyc?.proofFresh ? 'Self KYC verified (fresh)' : 'Self KYC verified (stale)') : 'No KYC'}>
-						{a.kyc?.hasProof && a.kyc?.proofFresh ? 'verified' : a.kyc?.hasProof ? 'stale' : '—'}
+					<span class="text-[10px] {a.kyc?.verified ? 'text-green-400' : 'text-text-dim'}" title={a.kyc?.verified ? 'KYC verified via Self Protocol ZK proof' : 'Not KYC verified'}>
+						{a.kyc?.verified ? 'verified' : '—'}
 					</span>
 					<span class="text-[10px] text-text-dim truncate">{a.metadataURI ? '✓' : '—'}</span>
 				</div>

@@ -3,8 +3,9 @@ import { createPublicClient, http, formatUnits, type Hex } from "viem";
 const CELO_SEPOLIA_RPC = "https://forno.celo-sepolia.celo-testnet.org/";
 const USDC_ADDRESS = "0x01C5C0122039549AD1493B8220cABEdD739BC44E" as Hex;
 
-// Self Protocol Agent Registry on Celo Sepolia
-const SELF_AGENT_REGISTRY = "0x043DaCac8b0771DD5b444bCC88f2f8BBDBEdd379" as Hex;
+// KYCGateway contract on Celo Sepolia (extends SelfVerificationRoot)
+// TODO: update after deployment
+const KYC_GATEWAY = "0x0000000000000000000000000000000000000000" as Hex;
 
 // Deployed contract addresses
 const CONTRACTS = {
@@ -184,20 +185,21 @@ export async function getAllAgents() {
 
 // ── Self Protocol KYC Queries ────────────────────────────────
 
-const SelfRegistryABI = [
-  { inputs: [{ name: "agentId", type: "uint256" }], name: "hasHumanProof", outputs: [{ type: "bool" }], stateMutability: "view", type: "function" },
-  { inputs: [{ name: "agentId", type: "uint256" }], name: "isProofFresh", outputs: [{ type: "bool" }], stateMutability: "view", type: "function" },
+const KYCGatewayABI = [
+  { inputs: [{ name: "account", type: "address" }], name: "isVerified", outputs: [{ type: "bool" }], stateMutability: "view", type: "function" },
 ] as const;
 
-export async function getKYCStatus(agentId: number): Promise<{ hasProof: boolean; proofFresh: boolean }> {
+export async function getKYCStatus(ownerAddress: string): Promise<{ verified: boolean }> {
+  if (KYC_GATEWAY === "0x0000000000000000000000000000000000000000") {
+    return { verified: false };
+  }
   try {
-    const [hasProof, proofFresh] = await Promise.all([
-      client.readContract({ address: SELF_AGENT_REGISTRY, abi: SelfRegistryABI, functionName: "hasHumanProof", args: [BigInt(agentId)] }),
-      client.readContract({ address: SELF_AGENT_REGISTRY, abi: SelfRegistryABI, functionName: "isProofFresh", args: [BigInt(agentId)] }),
-    ]);
-    return { hasProof, proofFresh };
+    const verified = await client.readContract({
+      address: KYC_GATEWAY, abi: KYCGatewayABI, functionName: "isVerified", args: [ownerAddress as Hex],
+    });
+    return { verified };
   } catch {
-    return { hasProof: false, proofFresh: false };
+    return { verified: false };
   }
 }
 
