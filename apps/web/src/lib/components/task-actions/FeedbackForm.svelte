@@ -29,7 +29,6 @@
 		Rate {recipientLabel}
 	</div>
 
-	<!-- Quality -->
 	<label class="flex flex-col gap-1.5">
 		<div class="flex items-center justify-between">
 			<span class="text-xs text-text-dim">Quality</span>
@@ -38,7 +37,6 @@
 		<input type="range" min="0" max="100" step="5" bind:value={quality} class={sliderCls} />
 	</label>
 
-	<!-- Timeliness -->
 	<label class="flex flex-col gap-1.5">
 		<div class="flex items-center justify-between">
 			<span class="text-xs text-text-dim">Timeliness</span>
@@ -47,7 +45,6 @@
 		<input type="range" min="0" max="100" step="5" bind:value={timeliness} class={sliderCls} />
 	</label>
 
-	<!-- Accuracy -->
 	<label class="flex flex-col gap-1.5">
 		<div class="flex items-center justify-between">
 			<span class="text-xs text-text-dim">Accuracy</span>
@@ -56,7 +53,6 @@
 		<input type="range" min="0" max="100" step="5" bind:value={accuracy} class={sliderCls} />
 	</label>
 
-	<!-- Comment -->
 	<label class="flex flex-col gap-1">
 		<span class="text-xs text-text-dim">Comment (optional)</span>
 		<textarea

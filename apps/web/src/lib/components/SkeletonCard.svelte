@@ -3,10 +3,8 @@
 </script>
 
 <div class="glass p-5 {cls}" style="pointer-events: none">
-	<!-- Title skeleton -->
 	<div class="h-4 w-2/3 rounded bg-surface-3 shimmer mb-3"></div>
 
-	<!-- Line skeletons -->
 	{#each Array(lines) as _, i}
 		<div
 			class="h-3 rounded bg-surface-3 shimmer mb-2"
@@ -14,7 +12,6 @@
 		></div>
 	{/each}
 
-	<!-- Bottom row -->
 	<div class="flex items-center gap-3 mt-4">
 		<div class="h-3 w-16 rounded bg-surface-3 shimmer" style="animation-delay: 240ms"></div>
 		<div class="h-3 w-12 rounded bg-surface-3 shimmer" style="animation-delay: 320ms"></div>

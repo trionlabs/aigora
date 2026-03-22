@@ -405,12 +405,12 @@
 		}
 	}
 
-	function handleAcceptBid(bidder: string) {
-		taskAction('Accepting bid', 'acceptBid', [BigInt(data.task.id), bidder as `0x${string}`]);
+	async function handleAcceptBid(bidder: string) {
+		await taskAction('Accepting bid', 'acceptBid', [BigInt(data.task.id), bidder as `0x${string}`]);
 	}
 
-	function handleWithdrawBid() {
-		taskAction('Withdrawing bid', 'withdrawBid', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	async function handleWithdrawBid() {
+		await taskAction('Withdrawing bid', 'withdrawBid', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
 	async function handleSubmitWork(text: string) {
@@ -440,8 +440,8 @@
 		}
 	}
 
-	function handleApprove() {
-		taskAction('Approving work', 'approve', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	async function handleApprove() {
+		await taskAction('Approving work', 'approve', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
 	async function handleRequestRevision(feedback: string) {
@@ -471,20 +471,20 @@
 		}
 	}
 
-	function handleCancel() {
-		taskAction('Cancelling task', 'cancel', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	async function handleCancel() {
+		await taskAction('Cancelling task', 'cancel', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	function handleDispute() {
-		taskAction('Opening dispute', 'disputeTask', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	async function handleDispute() {
+		await taskAction('Opening dispute', 'disputeTask', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	function handleTriggerAutoApprove() {
-		taskAction('Triggering auto-approve', 'triggerAutoApprove', [BigInt(data.task.id)]);
+	async function handleTriggerAutoApprove() {
+		await taskAction('Triggering auto-approve', 'triggerAutoApprove', [BigInt(data.task.id)]);
 	}
 
-	function handleExpireSubmission() {
-		taskAction('Expiring overdue task', 'expireSubmission', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	async function handleExpireSubmission() {
+		await taskAction('Expiring overdue task', 'expireSubmission', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 </script>
 
@@ -704,8 +704,8 @@
 								{bid}
 								isPoster={isPoster && liveStatus === 0}
 								isOwnBid={me === bid.bidder.toLowerCase()}
-								onAccept={isPoster && liveStatus === 0 ? (b) => handleAcceptBid(b.bidder) : undefined}
-								onWithdraw={me === bid.bidder.toLowerCase() && liveStatus === 0 && bid.status === 0 ? () => handleWithdrawBid() : undefined}
+								onAccept={isPoster && liveStatus === 0 ? async (b: any) => { await handleAcceptBid(b.bidder); } : undefined}
+								onWithdraw={me === bid.bidder.toLowerCase() && liveStatus === 0 && bid.status === 0 ? async () => { await handleWithdrawBid(); } : undefined}
 							/>
 						{/each}
 					{/if}

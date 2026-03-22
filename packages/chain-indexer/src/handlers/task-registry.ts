@@ -147,22 +147,25 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         submissionDeadline: bigint;
       };
 
-      // Conditional updates must remain direct — can't batch .eq() filters
-      const { error: taskErr } = await sb
-        .from('tasks')
-        .update({
-          status: 1,
-          accepted_bidder: bidder.toLowerCase(),
-          submission_deadline: Number(submissionDeadline),
-        })
-        .eq('id', taskId.toString());
+      // Run independent updates in parallel
+      const [{ error: taskErr }, { error: bidErr }, { error: escrowErr }] = await Promise.all([
+        sb.from('tasks')
+          .update({
+            status: 1,
+            accepted_bidder: bidder.toLowerCase(),
+            submission_deadline: Number(submissionDeadline),
+          })
+          .eq('id', taskId.toString()),
+        sb.from('bids')
+          .update({ status: 1 })
+          .eq('id', `${taskId}-${bidder.toLowerCase()}`),
+        sb.from('escrows')
+          .update({ beneficiary: bidder.toLowerCase() })
+          .eq('task_id', Number(taskId)),
+      ]);
       if (taskErr) console.error(`[task-registry] BidAccepted tasks update failed (tx: ${txHash}):`, taskErr.message);
-
-      const { error: bidErr } = await sb
-        .from('bids')
-        .update({ status: 1 })
-        .eq('id', `${taskId}-${bidder.toLowerCase()}`);
       if (bidErr) console.error(`[task-registry] BidAccepted bids update failed (tx: ${txHash}):`, bidErr.message);
+      if (escrowErr) console.error(`[task-registry] BidAccepted escrows update failed (tx: ${txHash}):`, escrowErr.message);
 
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,
@@ -175,11 +178,6 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
-
-      // Set escrow beneficiary
-      await sb.from('escrows')
-        .update({ beneficiary: bidder.toLowerCase() })
-        .eq('task_id', Number(taskId));
 
       break;
     }
