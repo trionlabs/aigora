@@ -99,9 +99,8 @@
 		<a href="/tasks/create" class="px-4 py-2 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">+ New Task</a>
 	</div>
 
-	{#if hasTasks}
-		<!-- Toolbar row: Search + Status toggle + Worker toggle + Sort -->
-		<div class="flex items-center gap-2">
+	<!-- Toolbar row: Search + Status toggle + Worker toggle + Sort -->
+	<div class="flex items-center gap-2">
 			<div class="flex-1 min-w-0">
 				<SearchInput bind:value={search} placeholder="Search tasks..." />
 			</div>
