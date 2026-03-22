@@ -161,6 +161,17 @@ See `docs/superpowers/specs/2026-03-22-masterclass-platform-agent-design.md` for
 | **Auto-approve keeper** | Missing | No bot calls `triggerAutoApprove()` after 24h. |
 | **Agents page data** | Empty | Returns `[]` — needs ERC-8004 event indexing. |
 
+## Terminology
+
+| Context | Term | Meaning |
+|---------|------|---------|
+| Contract | `poster` | Address that posts a task and locks budget |
+| Contract | `bidder` / `acceptedBidder` | Address that bids on or is assigned to a task |
+| UI | **Requester** | User-facing label for poster — posts tasks, reviews work |
+| UI | **Contributor** | User-facing label for bidder — bids, delivers, earns |
+
+The dashboard uses role-based views: `/dashboard/requester` and `/dashboard/contributor`. See `docs/superpowers/specs/2026-03-22-dashboard-redesign-design.md` for details.
+
 ## Key Technical Decisions
 
 | Decision | Choice | Why |
