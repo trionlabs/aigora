@@ -7,14 +7,19 @@ import { VALID_SOLVER_TYPES } from "@aigora/types";
 import { OPENROUTER_URL, buildHeaders, getModel } from "$lib/server/ai/openrouter";
 import { isRateLimited } from "$lib/server/rate-limit";
 import { guardSession } from "$lib/server/auth";
+import { guardX402 } from "$lib/server/x402";
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress, url }) => {
   const auth = guardSession(cookies);
   if (auth instanceof Response) return auth;
 
   if (isRateLimited(getClientAddress(), 5)) {
     return new Response("Rate limit exceeded", { status: 429 });
   }
+
+  // x402 micropayment gate (returns 402 with payment requirements if no payment)
+  const paymentResult = await guardX402(request, 'enrich', url);
+  if (paymentResult) return paymentResult;
 
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) {

@@ -9,6 +9,7 @@
 		ERC20_ABI, TASK_REGISTRY_ABI,
 	} from '$lib/constants';
 	import { defaultDraft, categoryNameToIndex, SUPER_CATEGORY_NAMES } from '@aigora/types';
+	import { fetchWithPayment } from '$lib/x402-client';
 	import type { TaskDraft, ChatMessage, TaskSpecV2, BudgetSuggestion } from '@aigora/types';
 	import { Check, AlertTriangle } from 'lucide-svelte';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
@@ -67,7 +68,7 @@
 		enrichAbort = abort;
 		const timeout = setTimeout(() => abort.abort(), 30_000);
 		try {
-			const res = await fetch('/api/ai/enrich', {
+			const res = await fetchWithPayment('/api/ai/enrich', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ description: draft.description }),

@@ -89,6 +89,9 @@
 					Cancel
 				</button>
 			{/if}
+			{#if !enriching}
+				<span class="text-[10px] text-text-muted font-data">0.01 USDC</span>
+			{/if}
 		{/if}
 	</div>
 </div>

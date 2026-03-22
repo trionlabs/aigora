@@ -8,6 +8,7 @@ import {
   type Hex,
 } from "viem";
 import { celoSepolia } from "viem/chains";
+import { initX402Client, clearX402Client } from "./x402-client";
 
 let address = $state<Hex | null>(null);
 let chainId = $state<number | null>(null);
@@ -121,6 +122,9 @@ async function connect(): Promise<void> {
     // Create authenticated session (sign message → verify on server → set cookie)
     await createAuthSession(accounts[0], provider);
 
+    // Init x402 client for micropayments (uses wallet's viem signer)
+    try { initX402Client(walletClient); } catch { /* x402 optional */ }
+
     // Clean up any previous listeners before adding new ones
     removeListeners();
 
@@ -150,7 +154,7 @@ function disconnect(): void {
   walletClient = null;
   publicClient = null;
   error = null;
-  // Clear server session
+  clearX402Client();
   fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
 }
 
