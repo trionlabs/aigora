@@ -1,63 +1,21 @@
-import { env } from "$env/dynamic/private";
-import { formatUnits } from "viem";
+import { supabaseAdmin } from "./supabase.server";
 import { resolveMetadata, type AgentMetadata } from "./metadata";
+import { transformTask, transformEscrow, groupBidsByTask, type UITask, type UIAgent, type UIEscrow } from "$lib/transforms";
 
-const INDEXER_URL = env.INDEXER_URL || "http://localhost:42069";
+const EMPTY_STATS = { totalTasks: 0, totalAgents: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0 };
 
-async function indexerFetch<T>(path: string, params?: Record<string, string>): Promise<T> {
-  const url = new URL(path, INDEXER_URL);
-  if (params) {
-    for (const [k, v] of Object.entries(params)) {
-      if (v !== undefined) url.searchParams.set(k, v);
-    }
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5_000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) throw new Error(`Indexer ${res.status}`);
-    return res.json() as Promise<T>;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+// ── Agent transform (server-only, needs metadata resolution) ─
 
-function transformTask(raw: any): any {
-  return {
-    id: Number(raw.id),
-    poster: raw.poster,
-    budget: formatUnits(BigInt(raw.budget), 6),
-    budgetRaw: raw.budget.toString(),
-    paymentToken: raw.paymentToken,
-    deadline: Number(raw.deadline),
-    category: raw.category,
-    minReputation: Number(raw.minReputation),
-    status: raw.status,
-    specIPFS: raw.specIPFS,
-    acceptedBidder: raw.acceptedBidder ?? null,
-    deliverableIPFS: raw.deliverableIPFS ?? null,
-    revisionCount: raw.revisionCount ?? 0,
-    reviewDeadline: Number(raw.reviewDeadline ?? 0),
-    bids: (raw.bids || []).map((b: any) => ({
-      bidder: b.bidder,
-      proposedPrice: formatUnits(BigInt(b.proposedPrice), 6),
-      estimatedTime: Number(b.estimatedTime ?? 0),
-      status: b.status,
-      proposalIPFS: b.proposalIPFS || "",
-    })),
-  };
-}
-
-function transformAgent(raw: any, metadata?: AgentMetadata | null): any {
+function transformAgent(raw: any, metadata?: AgentMetadata | null): UIAgent {
   return {
     id: Number(raw.id),
     owner: raw.owner,
     wallet: raw.wallet,
-    metadataURI: raw.metadataURI,
-    reputation: raw.reputationScore ?? 0,
-    feedbackCount: raw.feedbackCount ?? 0,
-    totalTasks: raw.totalTasks ?? 0,
-    registeredAt: Number(raw.registeredAt),
+    metadataURI: raw.metadata_uri,
+    reputation: raw.reputation_score ?? 0,
+    feedbackCount: raw.feedback_count ?? 0,
+    totalTasks: raw.total_tasks ?? 0,
+    registeredAt: Number(raw.registered_at),
     name: metadata?.name || `Agent #${Number(raw.id)}`,
     description: metadata?.description || null,
     skills: metadata?.skills || [],
@@ -65,134 +23,278 @@ function transformAgent(raw: any, metadata?: AgentMetadata | null): any {
   };
 }
 
-function transformEscrow(raw: any): any {
-  return {
-    taskId: Number(raw.taskId),
-    depositor: raw.depositor,
-    beneficiary: raw.beneficiary ?? raw.depositor,
-    token: raw.token,
-    amount: formatUnits(BigInt(raw.amount), 6),
-    platformFee: formatUnits(BigInt(raw.platformFee ?? raw.fee ?? 0), 6),
-    status: raw.status ?? 0,
-    category: raw.category ?? 0,
-    taskStatus: raw.taskStatus ?? 0,
-  };
+// ── Batch bid loader (prevents N+1) ─────────────────────────
+
+async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>> {
+  if (taskIds.length === 0 || !supabaseAdmin) return new Map();
+
+  const { data } = await supabaseAdmin
+    .from("bids")
+    .select("*")
+    .in("task_id", taskIds);
+
+  return groupBidsByTask(data || []);
 }
 
 // ── Exported: Agents ──────────────────────────
 
-export async function fetchAgents(params?: { limit?: number }) {
-  try {
-    const raw = await indexerFetch<any[]>("/agents", {
-      limit: String(params?.limit ?? 50),
-    });
-    const agents = await Promise.all(
-      raw.map(async (a: any) => {
-        const meta = await resolveMetadata(a.metadataURI);
-        return transformAgent(a, meta);
-      })
-    );
-    return agents;
-  } catch (e) {
-    console.error("Indexer fetchAgents failed, falling back to RPC:", e);
-    const { getAllAgents } = await import("./contracts");
-    return getAllAgents();
+export async function fetchAgents(params?: { limit?: number }): Promise<UIAgent[]> {
+  if (!supabaseAdmin) return [];
+
+  const { data: raw, error } = await supabaseAdmin
+    .from("agents")
+    .select("*")
+    .order("registered_at", { ascending: false })
+    .limit(params?.limit ?? 50);
+
+  if (error) {
+    console.error("fetchAgents error:", error);
+    return [];
   }
+
+  return Promise.all(
+    (raw || []).map(async (a: any) => {
+      const meta = await resolveMetadata(a.metadata_uri);
+      return transformAgent(a, meta);
+    })
+  );
 }
 
 export async function fetchAgent(id: number) {
-  try {
-    const raw = await indexerFetch<any>(`/agents/${id}`);
-    const meta = await resolveMetadata(raw.metadataURI);
-    return {
-      ...transformAgent(raw, meta),
-      feedbacks: (raw.feedbacks || []).map((f: any) => ({
-        from: f.from,
-        quality: f.quality,
-        timeliness: f.timeliness,
-        accuracy: f.accuracy,
-        timestamp: Number(f.timestamp),
-      })),
-    };
-  } catch (e) {
-    console.error("Indexer fetchAgent failed:", e);
-    return null;
-  }
+  if (!supabaseAdmin) return null;
+
+  const { data: raw, error } = await supabaseAdmin
+    .from("agents")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error || !raw) return null;
+
+  const [meta, { data: feedbacks }] = await Promise.all([
+    resolveMetadata(raw.metadata_uri),
+    supabaseAdmin
+      .from("feedbacks")
+      .select("*")
+      .eq("agent", raw.owner)
+      .order("timestamp", { ascending: false })
+      .limit(100),
+  ]);
+
+  return {
+    ...transformAgent(raw, meta),
+    feedbacks: (feedbacks || []).map((f: any) => ({
+      from: f.from_address,
+      quality: f.quality,
+      timeliness: f.timeliness,
+      accuracy: f.accuracy,
+      timestamp: Number(f.timestamp),
+    })),
+  };
 }
 
-export async function fetchAgentTasks(agentId: number) {
-  try {
-    const raw = await indexerFetch<any[]>(`/agents/${agentId}/tasks`);
-    return raw.map(transformTask);
-  } catch { return []; }
+export async function fetchAgentTasks(agentId: number): Promise<UITask[]> {
+  if (!supabaseAdmin) return [];
+
+  const { data: agent } = await supabaseAdmin
+    .from("agents")
+    .select("owner, wallet")
+    .eq("id", agentId)
+    .single();
+
+  if (!agent) return [];
+
+  const { data: raw } = await supabaseAdmin
+    .from("tasks")
+    .select("*")
+    .or(`poster.eq.${agent.owner},accepted_bidder.eq.${agent.wallet}`)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  const tasks = raw || [];
+  const bidMap = await fetchBidsForTasks(tasks.map((t: any) => Number(t.id)));
+  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
 }
 
 export async function fetchAgentBids(agentId: number) {
-  try {
-    return await indexerFetch<any[]>(`/agents/${agentId}/bids`);
-  } catch { return []; }
+  if (!supabaseAdmin) return [];
+
+  const { data: agent } = await supabaseAdmin
+    .from("agents")
+    .select("wallet")
+    .eq("id", agentId)
+    .single();
+
+  if (!agent) return [];
+
+  const { data } = await supabaseAdmin
+    .from("bids")
+    .select("*")
+    .eq("bidder", agent.wallet)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  return data || [];
 }
 
 // ── Exported: Tasks ───────────────────────────
 
-export async function fetchTasks(params?: { category?: number; status?: number; limit?: number }) {
-  try {
-    const qp: Record<string, string> = { limit: String(params?.limit ?? 200) };
-    if (params?.category !== undefined) qp.category = String(params.category);
-    if (params?.status !== undefined) qp.status = String(params.status);
-    const raw = await indexerFetch<any[]>("/tasks", qp);
-    return raw.map(transformTask);
-  } catch (e) {
-    console.error("Indexer fetchTasks failed, falling back to RPC:", e);
-    const { getAllTasks } = await import("./contracts");
-    return getAllTasks();
+export async function fetchTasks(params?: { category?: number; status?: number; limit?: number }): Promise<UITask[]> {
+  if (!supabaseAdmin) return [];
+
+  let query = supabaseAdmin
+    .from("tasks")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(params?.limit ?? 200);
+
+  if (params?.category !== undefined) query = query.eq("category", params.category);
+  if (params?.status !== undefined) query = query.eq("status", params.status);
+
+  const { data: raw, error } = await query;
+  if (error) {
+    console.error("fetchTasks error:", error);
+    return [];
   }
+
+  const tasks = raw || [];
+  const bidMap = await fetchBidsForTasks(tasks.map((t: any) => Number(t.id)));
+  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
 }
 
 export async function fetchTask(id: number) {
-  try {
-    const raw = await indexerFetch<any>(`/tasks/${id}`);
-    return transformTask(raw);
-  } catch (e) {
-    console.error(`Indexer fetchTask(${id}) failed, falling back to list filter:`, e);
-    const tasks = await fetchTasks();
-    return tasks.find(t => t.id === id) ?? null;
-  }
+  if (!supabaseAdmin) return null;
+
+  const { data: raw, error } = await supabaseAdmin
+    .from("tasks")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error || !raw) return null;
+
+  const [{ data: bids }, { data: escrow }, { data: dispute }] = await Promise.all([
+    supabaseAdmin.from("bids").select("*").eq("task_id", id),
+    supabaseAdmin.from("escrows").select("*, task:tasks(category, status, accepted_bidder)").eq("task_id", id).maybeSingle(),
+    supabaseAdmin.from("disputes").select("*").eq("task_id", id).maybeSingle(),
+  ]);
+
+  return {
+    ...transformTask({ ...raw, bids: bids || [] }),
+    escrow: escrow ? transformEscrow(escrow) : null,
+    dispute: dispute ?? null,
+  };
 }
 
 export async function fetchTaskActivity(taskId: number, limit = 20) {
-  try {
-    return await indexerFetch<any[]>(`/tasks/${taskId}/activity`, { limit: String(limit) });
-  } catch {
-    // Fallback: filter global activity feed by task ID
-    try {
-      const all = await fetchActivity(50);
-      return all.filter((e: any) => e.taskId === taskId).slice(0, limit);
-    } catch { return []; }
-  }
+  if (!supabaseAdmin) return [];
+
+  const { data } = await supabaseAdmin
+    .from("activity_feed")
+    .select("*")
+    .eq("task_id", taskId)
+    .order("timestamp", { ascending: false })
+    .limit(limit);
+
+  return data || [];
 }
 
 // ── Exported: Escrows ─────────────────────────
 
-export async function fetchEscrows() {
-  try {
-    const raw = await indexerFetch<any[]>("/escrows", { limit: "200" });
-    return raw.map(transformEscrow);
-  } catch { return []; }
+export async function fetchEscrows(): Promise<UIEscrow[]> {
+  if (!supabaseAdmin) return [];
+
+  const { data: raw } = await supabaseAdmin
+    .from("escrows")
+    .select("*, task:tasks(category, status, accepted_bidder)")
+    .limit(200);
+
+  return (raw || []).map(transformEscrow);
 }
 
 // ── Exported: Stats + Activity ────────────────
 
 export async function fetchStats() {
-  try {
-    return await indexerFetch<any>("/stats");
-  } catch {
-    return { totalTasks: 0, totalAgents: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0 };
+  if (!supabaseAdmin) return EMPTY_STATS;
+
+  const { data, error } = await supabaseAdmin.rpc("get_stats");
+
+  if (error) {
+    console.error("fetchStats error:", error);
+    return EMPTY_STATS;
   }
+
+  return data;
 }
 
 export async function fetchActivity(limit = 10) {
+  if (!supabaseAdmin) return [];
+
+  const { data } = await supabaseAdmin
+    .from("activity_feed")
+    .select("*")
+    .order("timestamp", { ascending: false })
+    .limit(limit);
+
+  return data || [];
+}
+
+// ── Exported: Humans ──────────────────────────
+// NOTE: Requires PR #4 (HumanRegistry) to add `humans` and `human_badges` tables.
+// Until then, these functions return empty data gracefully.
+
+export async function fetchHumans(params?: { limit?: number }) {
+  if (!supabaseAdmin) return [];
+
   try {
-    return await indexerFetch<any[]>("/activity", { limit: String(limit) });
-  } catch { return []; }
+    const { data: raw, error } = await supabaseAdmin
+      .from("humans")
+      .select("*, badges:human_badges(*)")
+      .order("registered_at", { ascending: false })
+      .limit(params?.limit ?? 50);
+
+    if (error) return [];
+
+    return (raw || []).map((h: any) => ({
+      id: Number(h.id),
+      address: h.address,
+      registeredAt: Number(h.registered_at),
+      tasksCompleted: h.tasks_completed ?? 0,
+      badges: (h.badges || []).map((b: any) => ({
+        key: b.key,
+        value: b.value,
+        earnedAt: b.earned_at ? Number(b.earned_at) : undefined,
+      })),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchHuman(id: number) {
+  if (!supabaseAdmin) return null;
+
+  try {
+    const { data: raw, error } = await supabaseAdmin
+      .from("humans")
+      .select("*, badges:human_badges(*)")
+      .eq("id", id)
+      .single();
+
+    if (error || !raw) return null;
+
+    return {
+      id: Number(raw.id),
+      address: raw.address,
+      registeredAt: Number(raw.registered_at),
+      tasksCompleted: raw.tasks_completed ?? 0,
+      badges: (raw.badges || []).map((b: any) => ({
+        key: b.key,
+        value: b.value,
+        earnedAt: b.earned_at ? Number(b.earned_at) : undefined,
+      })),
+    };
+  } catch {
+    return null;
+  }
 }
