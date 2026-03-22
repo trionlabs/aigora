@@ -1,0 +1,45 @@
+import type { RequestHandler } from './$types';
+import { json } from '@sveltejs/kit';
+import { createSession, clearSession, getSession } from '$lib/server/auth';
+import { isRateLimited } from '$lib/server/rate-limit';
+
+/** POST: Create session (wallet signs a message, we verify and set cookie) */
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  if (isRateLimited(getClientAddress(), 10)) {
+    return new Response('Rate limit exceeded', { status: 429 });
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response('Invalid JSON', { status: 400 });
+  }
+
+  const { address, signature, timestamp } = body;
+  if (!address || !signature || !timestamp) {
+    return json({ ok: false, error: 'Missing address, signature, or timestamp' }, { status: 400 });
+  }
+
+  const result = await createSession(cookies, address, signature, timestamp);
+  if (!result.ok) {
+    return json({ ok: false, error: result.error }, { status: 401 });
+  }
+
+  return json({ ok: true });
+};
+
+/** GET: Check current session */
+export const GET: RequestHandler = async ({ cookies }) => {
+  const session = getSession(cookies);
+  if (!session) {
+    return json({ authenticated: false });
+  }
+  return json({ authenticated: true, address: session.address });
+};
+
+/** DELETE: Clear session (logout) */
+export const DELETE: RequestHandler = async ({ cookies }) => {
+  clearSession(cookies);
+  return json({ ok: true });
+};

@@ -1,10 +1,19 @@
 import { json, error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
+import { isRateLimited } from "$lib/server/rate-limit";
+import { requireSession } from "$lib/server/auth";
 
 const MAX_BODY_SIZE = 512 * 1024; // 512 KB max spec size
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  if (!requireSession(cookies)) {
+    throw error(401, "Authentication required");
+  }
+
+  if (isRateLimited(getClientAddress(), 5)) {
+    throw error(429, "Rate limit exceeded");
+  }
   // Validate content-type
   const contentType = request.headers.get("content-type");
   if (!contentType?.includes("application/json")) {
@@ -29,12 +38,63 @@ export const POST: RequestHandler = async ({ request }) => {
     throw error(400, "Invalid JSON body");
   }
 
-  // Validate spec structure
+  // Validate spec structure (supports v1 and v2)
   if (!body || typeof body !== "object") {
     throw error(400, "Body must be a JSON object");
   }
-  if (!body.category || !body.description) {
-    throw error(400, "Spec must have category and description");
+  const isV2 = body.specVersion === 2;
+  if (isV2) {
+    // Required fields
+    if (!body.title || typeof body.title !== "string" || body.title.length < 3) {
+      throw error(400, "Title must be at least 3 characters");
+    }
+    if (!body.description || typeof body.description !== "string" || body.description.length < 10) {
+      throw error(400, "Description must be at least 10 characters");
+    }
+    if (body.description.length > 5000) {
+      throw error(400, "Description must be under 5000 characters");
+    }
+    if (!Array.isArray(body.deliverables) || body.deliverables.length === 0) {
+      throw error(400, "At least one deliverable is required");
+    }
+    // Validate deliverables have required fields
+    for (const d of body.deliverables) {
+      if (!d || typeof d !== "object" || !d.id || !d.title) {
+        throw error(400, "Each deliverable must have an id and title");
+      }
+    }
+    // Validate checklist weights if present
+    if (Array.isArray(body.checklist) && body.checklist.length > 0) {
+      const totalWeight = body.checklist.reduce((s: number, i: any) => s + (Number(i.weight) || 0), 0);
+      if (totalWeight < 0.9 || totalWeight > 1.1) {
+        throw error(400, `Checklist weights must sum to ~1.0, got ${totalWeight.toFixed(2)}`);
+      }
+    }
+    // Validate category
+    const validCategories = [
+      'Data', 'Content', 'Code', 'DeFi', 'Design', 'Research', 'Marketing', 'Other',
+      'DataScraping', 'DataCleaning', 'DataLabeling', 'APIIntegration', 'DataAnalysis',
+      'BlogPost', 'TechnicalDocs', 'Translation', 'Copywriting', 'SocialMedia', 'Newsletter',
+      'SecurityAudit', 'CodeReview', 'BugFix', 'SmartContract', 'Frontend', 'Backend',
+      'Swap', 'LiquidityProvision', 'YieldStrategy', 'BridgeOp', 'Staking',
+      'UIDesign', 'LogoDesign', 'Wireframing', 'Branding', 'Illustration',
+      'MarketResearch', 'CompetitorAnalysis', 'TechResearch', 'Benchmarking', 'Survey',
+      'SEO', 'CommunityManagement', 'GrowthHacking', 'Analytics', 'ContentDistribution',
+      'Custom', 'MultiCategory', 'Experimental',
+      // Legacy names
+      'DataCollection', 'ContentGeneration',
+    ];
+    if (body.category && !validCategories.includes(body.category)) {
+      throw error(400, `Invalid category: ${String(body.category).slice(0, 50)}`);
+    }
+    // Validate solverType
+    if (body.solverType && !['any', 'human', 'bot', 'human+bot'].includes(body.solverType)) {
+      throw error(400, "Invalid solverType");
+    }
+  } else {
+    if (!body.category || !body.description) {
+      throw error(400, "Spec must have category and description");
+    }
   }
 
   const apiKey = env.PINATA_API_KEY;

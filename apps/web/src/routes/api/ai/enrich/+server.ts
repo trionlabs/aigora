@@ -1,0 +1,98 @@
+import type { RequestHandler } from "./$types";
+import { env } from "$env/dynamic/private";
+import { json, error } from "@sveltejs/kit";
+import { buildPromptV2 } from "$lib/server/ai/prompts-v2";
+import { parseSpecResponse, sanitizeInput, sanitizeField } from "$lib/server/ai/spec-parser";
+import { OPENROUTER_URL, buildHeaders, getModel } from "$lib/server/ai/openrouter";
+import { isRateLimited } from "$lib/server/rate-limit";
+import { requireSession } from "$lib/server/auth";
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  if (!requireSession(cookies)) {
+    return new Response("Authentication required", { status: 401 });
+  }
+
+  if (isRateLimited(getClientAddress(), 5)) {
+    return new Response("Rate limit exceeded", { status: 429 });
+  }
+
+  const apiKey = env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return new Response("AI service not configured", { status: 503 });
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response("Invalid JSON body", { status: 400 });
+  }
+
+  const description = typeof body.description === "string"
+    ? sanitizeInput(body.description.trim())
+    : "";
+
+  if (description.length < 10) {
+    throw error(400, "Description must be at least 10 characters");
+  }
+
+  if (description.length > 5000) {
+    throw error(400, "Description must be under 5000 characters");
+  }
+
+  // Build context from user-provided optional fields (sanitized)
+  const context: string[] = [`Task description: ${description}`];
+  if (body.budget) context.push(`Preferred budget: ${sanitizeField(String(body.budget), 20)} USDC`);
+  if (body.deadline) context.push(`Deadline: ${sanitizeField(String(body.deadline), 30)}`);
+  if (body.solverType) {
+    const valid = ['any', 'human', 'bot', 'human+bot'];
+    const st = String(body.solverType).toLowerCase();
+    if (valid.includes(st)) context.push(`Solver type preference: ${st}`);
+  }
+  if (body.minReputation) {
+    const rep = Number(body.minReputation);
+    if (!isNaN(rep) && rep >= 0 && rep <= 100) context.push(`Minimum reputation: ${rep}`);
+  }
+
+  const systemPrompt = buildPromptV2("enrich");
+  const userMessage = context.join("\n");
+
+  const res = await fetch(OPENROUTER_URL, {
+    method: "POST",
+    headers: buildHeaders(apiKey),
+    body: JSON.stringify({
+      model: getModel(),
+      max_tokens: 4096,
+      stream: false,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const status = res.status === 429 ? 429 : 502;
+    return new Response("AI service temporarily unavailable", { status });
+  }
+
+  const data = await res.json();
+  const content = data.choices?.[0]?.message?.content;
+
+  if (!content || typeof content !== "string") {
+    throw error(502, "AI returned empty response");
+  }
+
+  const result = parseSpecResponse(content);
+
+  if (!result.ok) {
+    return json({ ok: false, error: result.error, rawResponse: result.rawResponse }, { status: 422 });
+  }
+
+  return json({
+    ok: true,
+    spec: result.spec,
+    warnings: result.warnings,
+    model: getModel(),
+  });
+};

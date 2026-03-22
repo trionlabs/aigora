@@ -51,11 +51,32 @@ function extractJson(text: string): string | null {
 /** Sanitize user input to prevent prompt injection */
 export function sanitizeInput(input: string): string {
   return input
+    // LLM special tokens (Qwen, LLaMA, ChatML)
     .replace(/<\|im_start\|>/g, '')
     .replace(/<\|im_end\|>/g, '')
-    .replace(/<system>/gi, '')
-    .replace(/<\/system>/gi, '')
-    .replace(/<\|system\|>/g, '');
+    .replace(/<\|system\|>/g, '')
+    .replace(/<\|user\|>/g, '')
+    .replace(/<\|assistant\|>/g, '')
+    .replace(/<\|endoftext\|>/g, '')
+    // XML-style role injection
+    .replace(/<\/?system>/gi, '')
+    .replace(/<\/?user>/gi, '')
+    .replace(/<\/?assistant>/gi, '')
+    .replace(/<\/?instruction>/gi, '')
+    // Common injection patterns
+    .replace(/\bignore\s+(all\s+)?previous\s+instructions?\b/gi, '')
+    .replace(/\byou\s+are\s+now\b/gi, '')
+    .replace(/\bsystem\s*prompt\b/gi, '')
+    .replace(/\boverride\b/gi, '');
+}
+
+/** Sanitize a short field value (budget, deadline, etc.) — strict whitelist */
+export function sanitizeField(input: string, maxLength: number = 100): string {
+  // Only allow alphanumeric, spaces, common punctuation, and date/time chars
+  return input
+    .slice(0, maxLength)
+    .replace(/[^\w\s.,:\-/+()@]/g, '')
+    .trim();
 }
 
 /** Validate and auto-fix a parsed spec */

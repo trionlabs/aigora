@@ -1,16 +1,21 @@
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
-import { buildSystemPrompt } from "$lib/server/ai/prompts";
+import { buildPromptV2 } from "$lib/server/ai/prompts-v2";
+import { sanitizeInput } from "$lib/server/ai/spec-parser";
 import {
   OPENROUTER_URL,
   buildHeaders,
   getModel,
   sanitizeMessages,
-  isValidCategory,
 } from "$lib/server/ai/openrouter";
 import { isRateLimited } from "$lib/server/rate-limit";
+import { requireSession } from "$lib/server/auth";
 
-export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  if (!requireSession(cookies)) {
+    return new Response("Authentication required", { status: 401 });
+  }
+
   if (isRateLimited(getClientAddress(), 10)) {
     return new Response("Rate limit exceeded", { status: 429 });
   }
@@ -32,8 +37,17 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     return new Response("Invalid messages format", { status: 400 });
   }
 
-  const category = isValidCategory(body.category) ? body.category : undefined;
-  const systemPrompt = buildSystemPrompt(category);
+  // Sanitize all messages to prevent prompt injection
+  const sanitizedMessages = messages.map(msg => ({
+    ...msg,
+    content: sanitizeInput(msg.content),
+  }));
+
+  // Use edit mode if draft is present, otherwise conversational
+  const hasDraft = body.draft && typeof body.draft === 'object' && body.draft.title;
+  const systemPrompt = hasDraft
+    ? buildPromptV2('edit', body.draft)
+    : buildPromptV2('chat');
 
   const res = await fetch(OPENROUTER_URL, {
     method: "POST",
@@ -44,7 +58,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
       stream: true,
       messages: [
         { role: "system", content: systemPrompt },
-        ...messages,
+        ...sanitizedMessages,
       ],
     }),
   });

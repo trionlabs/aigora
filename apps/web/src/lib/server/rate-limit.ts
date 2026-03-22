@@ -8,11 +8,12 @@ export function isRateLimited(ip: string, maxPerMinute: number): boolean {
   const timestamps = store.get(ip) ?? [];
   const recent = timestamps.filter((t) => now - t < WINDOW_MS);
 
+  // Clean up stale entries
   if (recent.length === 0) {
     store.delete(ip);
-    if (recent.length >= maxPerMinute) return true;
   }
 
+  // Enforce rate limit
   if (recent.length >= maxPerMinute) {
     store.set(ip, recent);
     return true;

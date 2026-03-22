@@ -11,8 +11,13 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "$lib/server/ai/openrouter";
 import { isRateLimited } from "$lib/server/rate-limit";
+import { requireSession } from "$lib/server/auth";
 
-export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  if (!requireSession(cookies)) {
+    throw error(401, "Authentication required");
+  }
+
   if (isRateLimited(getClientAddress(), 5)) {
     throw error(429, "Rate limit exceeded");
   }

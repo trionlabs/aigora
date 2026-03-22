@@ -27,6 +27,25 @@ function getProvider(): any | null {
   return (window as any).ethereum ?? null;
 }
 
+async function createAuthSession(addr: Hex, provider: any): Promise<void> {
+  try {
+    const timestamp = Date.now();
+    const message = `Aigora session: ${addr.toLowerCase()}:${timestamp}`;
+    const signature = await provider.request({
+      method: 'personal_sign',
+      params: [message, addr],
+    });
+    await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: addr, signature, timestamp }),
+    });
+  } catch (e: any) {
+    // Session creation failed — AI features will be unavailable but wallet still works
+    console.warn('Session creation failed:', e.message);
+  }
+}
+
 function removeListeners() {
   if (activeProvider && accountsHandler) {
     activeProvider.removeListener("accountsChanged", accountsHandler);
@@ -99,6 +118,9 @@ async function connect(): Promise<void> {
     address = accounts[0];
     chainId = celoSepolia.id;
 
+    // Create authenticated session (sign message → verify on server → set cookie)
+    await createAuthSession(accounts[0], provider);
+
     // Clean up any previous listeners before adding new ones
     removeListeners();
 
@@ -125,6 +147,8 @@ function disconnect(): void {
   walletClient = null;
   publicClient = null;
   error = null;
+  // Clear server session
+  fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
 }
 
 function shortAddress(addr: Hex | null): string {
