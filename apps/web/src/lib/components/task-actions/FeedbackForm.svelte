@@ -7,18 +7,17 @@
 		disabled = false,
 	}: {
 		recipientLabel?: string;
-		onsubmit: (data: { quality: number; timeliness: number; accuracy: number; comment: string }) => void;
+		onsubmit: (data: { quality: number; timeliness: number; comment: string }) => void;
 		disabled?: boolean;
 	} = $props();
 
 	let quality = $state(80);
 	let timeliness = $state(80);
-	let accuracy = $state(80);
 	let comment = $state('');
 
 	function handleSubmit(e: Event) {
 		e.preventDefault();
-		onsubmit({ quality, timeliness, accuracy, comment });
+		onsubmit({ quality, timeliness, comment });
 	}
 
 	const sliderCls = 'w-full accent-accent h-1.5 rounded-full appearance-none bg-surface-3 cursor-pointer';
@@ -43,14 +42,6 @@
 			<span class="text-xs font-data text-accent">{timeliness}</span>
 		</div>
 		<input type="range" min="0" max="100" step="5" bind:value={timeliness} class={sliderCls} />
-	</label>
-
-	<label class="flex flex-col gap-1.5">
-		<div class="flex items-center justify-between">
-			<span class="text-xs text-text-dim">Accuracy</span>
-			<span class="text-xs font-data text-accent">{accuracy}</span>
-		</div>
-		<input type="range" min="0" max="100" step="5" bind:value={accuracy} class={sliderCls} />
 	</label>
 
 	<label class="flex flex-col gap-1">

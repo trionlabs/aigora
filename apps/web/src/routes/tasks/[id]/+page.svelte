@@ -178,13 +178,13 @@
 	);
 	let feedbackRecipientLabel = $derived(isPoster ? 'the worker' : 'the poster');
 
-	async function handleFeedback(fb: { quality: number; timeliness: number; accuracy: number; comment: string }) {
+	async function handleFeedback(fb: { quality: number; timeliness: number; comment: string }) {
 		if (!wallet.walletClient || !wallet.publicClient) return;
 		feedbackPending = true;
 		feedbackError = null;
 
 		try {
-			const avgScore = Math.round((fb.quality + fb.timeliness + fb.accuracy) / 3);
+			const avgScore = Math.round((fb.quality + fb.timeliness) / 2);
 			const recipientAddr = isPoster ? liveAcceptedBidder : data.task.poster;
 			if (!recipientAddr) throw new Error('No recipient address');
 
@@ -201,6 +201,22 @@
 				? keccak256(toBytes(fb.comment))
 				: ('0x' + '0'.repeat(64)) as `0x${string}`;
 
+			// Upload feedback details to IPFS if comment provided
+			let feedbackURI = '';
+			if (fb.comment.trim()) {
+				try {
+					const res = await fetch('/api/ipfs/feedback', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ taskId: data.task.id, comment: fb.comment, score: avgScore, timestamp: Date.now() }),
+					});
+					if (res.ok) {
+						const { cid } = await res.json();
+						feedbackURI = `ipfs://${cid}`;
+					}
+				} catch { /* IPFS upload is best-effort, feedback still goes on-chain */ }
+			}
+
 			await executeTx({
 				walletClient: wallet.walletClient!,
 				publicClient: wallet.publicClient!,
@@ -209,7 +225,7 @@
 				address: CONTRACTS.reputationRegistry,
 				abi: REPUTATION_REGISTRY_ABI,
 				functionName: 'giveFeedback',
-				args: [agentId, BigInt(avgScore), 0, 'task', `task-${data.task.id}`, '', '', feedbackHash],
+				args: [agentId, BigInt(avgScore), 0, 'starred', '', '', feedbackURI, feedbackHash],
 			});
 			feedbackDone = true;
 			showFeedback = false;

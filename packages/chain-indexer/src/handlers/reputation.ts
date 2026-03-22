@@ -44,12 +44,16 @@ export async function handleReputationLog(log: Log): Promise<void> {
       // value is int128 — can represent quality score (0-100) or arbitrary rating
       const score = Number(args.value);
 
+      // Map ERC-8004 tags to columns: "starred" → quality, "delivery" → timeliness
+      const isStarred = !args.tag1 || args.tag1 === 'starred' || args.tag1 === 'task';
+      const isDelivery = args.tag1 === 'delivery';
+
       queueUpsert('feedbacks', {
         id: `${txHash}-${logIndex}`,
         agent: args.agentId.toString(),
         from_address: args.clientAddress.toLowerCase(),
-        quality: score,
-        timeliness: 0,
+        quality: isStarred ? score : 0,
+        timeliness: isDelivery ? score : 0,
         accuracy: 0,
         value_decimals: Number(args.valueDecimals),
         tag1: args.tag1 || '',
