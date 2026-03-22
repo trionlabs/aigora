@@ -69,3 +69,5 @@ pnpm-debug.log*
 
 # Misc
 *.tsbuildinfo
+
+.env
