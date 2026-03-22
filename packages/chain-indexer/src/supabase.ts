@@ -19,12 +19,13 @@ export function getSupabase(): SupabaseClient {
 export async function acquireAdvisoryLock(): Promise<boolean> {
   const sb = getSupabase();
 
-  // Try to claim the lock by updating a special row
+  // Try to claim the lock — also claim if stale (>5 min old, likely crashed process)
+  const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   const { data, error } = await sb
     .from('indexer_state')
     .update({ status: 'running', last_processed_at: new Date().toISOString() })
     .eq('contract_name', '_lock')
-    .eq('status', 'idle')
+    .or(`status.eq.idle,last_processed_at.lt.${fiveMinAgo}`)
     .select();
 
   if (error) {

@@ -46,14 +46,12 @@ async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>>
 
 // ── Exported: Participants (unified agents + humans) ─────────
 
-const PARTICIPANT_COLS = "id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id";
-
 export async function fetchParticipants(params?: { limit?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation' }) {
   if (!_sb) return [];
   const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
   let query = sb()
     .from("agents")
-    .select(PARTICIPANT_COLS)
+    .select("*")
     .order(col, { ascending: false })
     .limit(params?.limit ?? 50);
 
@@ -81,7 +79,7 @@ export async function fetchParticipant(id: number) {
   if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("agents")
-    .select(PARTICIPANT_COLS)
+    .select("*")
     .eq("id", id)
     .single();
 
