@@ -2,19 +2,16 @@ import type { PageServerLoad } from './$types';
 import { fetchTasks } from '$lib/server/indexer';
 import { resolveTaskSpec } from '$lib/server/metadata';
 
-export const load: PageServerLoad = async () => {
-  const tasks = await fetchTasks();
+const PAGE_SIZE = 30;
 
-  // Resolve IPFS specs in parallel for titles/descriptions
+export const load: PageServerLoad = async () => {
+  const tasks = await fetchTasks({ limit: PAGE_SIZE });
+
   const enriched = await Promise.allSettled(
     tasks.map(async (t: any) => {
       if (!t.specIPFS) return t;
       const spec = await resolveTaskSpec(t.specIPFS);
-      return {
-        ...t,
-        specTitle: spec?.title || null,
-        specDescription: spec?.description || null,
-      };
+      return { ...t, specTitle: spec?.title || null, specDescription: spec?.description || null };
     })
   );
 
@@ -22,5 +19,5 @@ export const load: PageServerLoad = async () => {
     r.status === 'fulfilled' ? r.value : tasks[i]
   );
 
-  return { tasks: result };
+  return { tasks: result, hasMore: tasks.length === PAGE_SIZE };
 };

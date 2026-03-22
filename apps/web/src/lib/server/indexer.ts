@@ -46,14 +46,16 @@ async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>>
 
 // ── Exported: Participants (unified agents + humans) ─────────
 
-export async function fetchParticipants(params?: { limit?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation' }) {
+export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation' }) {
   if (!_sb) return [];
   const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
+  const limit = params?.limit ?? 30;
+  const offset = params?.offset ?? 0;
   let query = sb()
     .from("agents")
     .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id")
     .order(col, { ascending: false })
-    .limit(params?.limit ?? 50);
+    .range(offset, offset + limit - 1);
 
   if (params?.filter === 'humans') query = query.eq('self_verified', true);
   else if (params?.filter === 'agents') query = query.eq('self_verified', false);
@@ -174,13 +176,15 @@ export async function fetchAgentBids(agentId: number) {
 
 // ── Exported: Tasks ───────────────────────────
 
-export async function fetchTasks(params?: { category?: number; status?: number; limit?: number }) {
+export async function fetchTasks(params?: { category?: number; status?: number; limit?: number; offset?: number }) {
   if (!_sb) return [];
+  const limit = params?.limit ?? 30;
+  const offset = params?.offset ?? 0;
   let query = sb()
     .from("tasks")
     .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
     .order("created_at", { ascending: false })
-    .limit(params?.limit ?? 200);
+    .range(offset, offset + limit - 1);
 
   if (params?.category !== undefined) query = query.eq("category", params.category);
   if (params?.status !== undefined) query = query.eq("status", params.status);

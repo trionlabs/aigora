@@ -5,8 +5,28 @@
 	import BottomSheet from '$lib/components/BottomSheet.svelte';
 	import { SlidersHorizontal, X, Users, Bot, Globe, Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, CircleDot, Zap, ListFilter } from 'lucide-svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import SkeletonGrid from '$lib/components/SkeletonGrid.svelte';
+	import { Loader2 } from 'lucide-svelte';
 	import { categoryLabel } from '$lib/utils';
 	let { data } = $props();
+
+	// Pagination
+	let allTasks = $state([...data.tasks]);
+	let hasMore = $state(data.hasMore);
+	let loadingMore = $state(false);
+
+	$effect(() => { allTasks = [...data.tasks]; hasMore = data.hasMore; });
+
+	async function loadMore() {
+		if (loadingMore || !hasMore) return;
+		loadingMore = true;
+		try {
+			const res = await fetch(`/api/tasks?offset=${allTasks.length}&limit=30`);
+			const json = await res.json();
+			allTasks = [...allTasks, ...json.tasks];
+			hasMore = json.hasMore;
+		} catch {} finally { loadingMore = false; }
+	}
 
 	// Filter state
 	let search = $state('');
@@ -17,7 +37,7 @@
 	let sortBy = $state('newest');
 	let filterOpen = $state(false);
 
-	const hasTasks = $derived(data.tasks.length > 0);
+	const hasTasks = $derived(allTasks.length > 0);
 
 	// Category definitions
 	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
@@ -47,7 +67,7 @@
 	);
 
 	let filtered = $derived.by(() => {
-		let result = data.tasks;
+		let result = allTasks;
 		if (selCat !== -1) result = result.filter((t: any) => t.category === selCat);
 		// Status filter: Open (0) and Ongoing (1,2,3) — exclude Done/Cancelled/etc always
 		result = result.filter((t: any) => {
@@ -109,7 +129,7 @@
 	<div class="flex items-center justify-between">
 		<div class="flex items-baseline gap-3">
 			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Tasks</h1>
-			<span class="text-[11px] text-text-muted font-data">{data.tasks.length} on-chain{#if activeFilterCount > 0} · {filtered.length} shown{/if}</span>
+			<span class="text-[11px] text-text-muted font-data">{allTasks.length} loaded{#if activeFilterCount > 0} · {filtered.length} shown{/if}</span>
 		</div>
 		<a href="/tasks/create" class="px-4 py-2 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">+ New Task</a>
 	</div>
@@ -257,6 +277,23 @@
 			</div>
 		{/each}
 	</div>
+
+	{#if loadingMore}
+		<div class="mt-4">
+			<SkeletonGrid count={3} lines={2} />
+		</div>
+	{/if}
+
+	{#if hasMore && !loadingMore}
+		<div class="flex justify-center mt-6">
+			<button
+				onclick={loadMore}
+				class="px-6 py-2.5 rounded-lg border border-border-dim/40 text-xs text-text-dim hover:text-white hover:border-border-glow transition-colors flex items-center gap-2"
+			>
+				Load more tasks
+			</button>
+		</div>
+	{/if}
 {/if}
 
 <!-- Mobile Filter Bottom Sheet -->
