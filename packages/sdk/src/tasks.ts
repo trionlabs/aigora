@@ -41,12 +41,26 @@ export class TaskManager {
     return 0n;
   }
 
-  async bid(taskId: bigint, proposedPrice: bigint, estimatedTime: bigint): Promise<void> {
+  async bid(
+    taskId: bigint,
+    proposedPrice: bigint,
+    estimatedTime: bigint,
+    proposalIPFS: string = ""
+  ): Promise<void> {
     await writeAndWait(this.ctx, {
       address: this.addresses.taskRegistry,
       abi: TaskRegistryABI as any,
       functionName: "bid",
-      args: [taskId, proposedPrice, estimatedTime],
+      args: [taskId, proposedPrice, estimatedTime, proposalIPFS],
+    });
+  }
+
+  async withdrawBid(taskId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI as any,
+      functionName: "withdrawBid",
+      args: [taskId],
     });
   }
 
@@ -86,11 +100,38 @@ export class TaskManager {
     });
   }
 
+  async triggerAutoApprove(taskId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI as any,
+      functionName: "triggerAutoApprove",
+      args: [taskId],
+    });
+  }
+
   async cancel(taskId: bigint): Promise<void> {
     await writeAndWait(this.ctx, {
       address: this.addresses.taskRegistry,
       abi: TaskRegistryABI as any,
       functionName: "cancel",
+      args: [taskId],
+    });
+  }
+
+  async expireTask(taskId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI as any,
+      functionName: "expireTask",
+      args: [taskId],
+    });
+  }
+
+  async disputeTask(taskId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI as any,
+      functionName: "disputeTask",
       args: [taskId],
     });
   }

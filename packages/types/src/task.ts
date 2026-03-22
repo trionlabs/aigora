@@ -56,4 +56,52 @@ export interface Bid {
   deposit: bigint;
   expiresAt: bigint;
   status: BidStatus;
+  proposalIPFS: string;
+}
+
+// ── Verification & Agreement Protocol ────────────────────────
+
+export type ChecklistType = 'precondition' | 'postcondition' | 'invariant';
+export type VerificationLayer = 'L1_deterministic' | 'L2_ai_review' | 'L3_poster_review';
+export type AutomatedCheckType = 'schema' | 'count' | 'format' | 'threshold' | 'regex' | 'custom';
+export type RuleSeverity = 'must' | 'should' | 'nice-to-have';
+
+export interface BDDCriteria {
+  given: string;
+  when: string;
+  then: string;
+}
+
+export interface AutomatedCheck {
+  type: AutomatedCheckType;
+  config: Record<string, unknown>;
+}
+
+export interface VerificationConfig {
+  layer: VerificationLayer;
+  automatedCheck?: AutomatedCheck;
+  aiPrompt?: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  criterion: string;
+  type: ChecklistType;
+  bdd?: BDDCriteria;
+  verification: VerificationConfig;
+  weight: number;
+  passThreshold: number;
+}
+
+export interface RuleItem {
+  id: string;
+  rule: string;
+  severity: RuleSeverity;
+}
+
+export interface EnhancedTaskSpec extends TaskSpec {
+  checklist: ChecklistItem[];
+  rules: RuleItem[];
+  generatedBy: 'human' | 'ai-assisted';
+  aiConversationCID?: string;
 }

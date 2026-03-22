@@ -1,51 +1,42 @@
 // ABI fragments for contract interactions
-// Generated from compiled artifacts
 
-export const AgentRegistryABI = [
+// ── ERC-8004 Identity Registry ─────────────────────────────────────
+
+export const IdentityRegistryABI = [
   {
-    inputs: [{ name: "metadataURI", type: "string" }],
-    name: "registerAgent",
-    outputs: [{ name: "", type: "uint256" }],
+    inputs: [],
+    name: "register",
+    outputs: [{ name: "agentId", type: "uint256" }],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "agentURI", type: "string" }],
+    name: "register",
+    outputs: [{ name: "agentId", type: "uint256" }],
     stateMutability: "nonpayable",
     type: "function",
   },
   {
     inputs: [
-      { name: "agentId", type: "uint256" },
-      { name: "wallet", type: "address" },
+      { name: "agentURI", type: "string" },
+      {
+        components: [
+          { name: "metadataKey", type: "string" },
+          { name: "metadataValue", type: "bytes" },
+        ],
+        name: "metadata",
+        type: "tuple[]",
+      },
     ],
-    name: "setAgentWallet",
-    outputs: [],
+    name: "register",
+    outputs: [{ name: "agentId", type: "uint256" }],
     stateMutability: "nonpayable",
     type: "function",
   },
   {
-    inputs: [
-      { name: "agentId", type: "uint256" },
-      { name: "metadataURI", type: "string" },
-    ],
-    name: "updateMetadata",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "owner", type: "address" }],
-    name: "getAgentId",
-    outputs: [{ name: "", type: "uint256" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "", type: "address" }],
-    name: "isRegistered",
-    outputs: [{ name: "", type: "bool" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "", type: "uint256" }],
-    name: "agentWallets",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    name: "ownerOf",
     outputs: [{ name: "", type: "address" }],
     stateMutability: "view",
     type: "function",
@@ -58,16 +49,50 @@ export const AgentRegistryABI = [
     type: "function",
   },
   {
-    inputs: [],
-    name: "totalAgents",
-    outputs: [{ name: "", type: "uint256" }],
+    inputs: [{ name: "agentId", type: "uint256" }],
+    name: "getAgentWallet",
+    outputs: [{ name: "", type: "address" }],
     stateMutability: "view",
     type: "function",
   },
   {
-    inputs: [{ name: "tokenId", type: "uint256" }],
-    name: "ownerOf",
-    outputs: [{ name: "", type: "address" }],
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "metadataKey", type: "string" },
+    ],
+    name: "getMetadata",
+    outputs: [{ name: "", type: "bytes" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "metadataKey", type: "string" },
+      { name: "metadataValue", type: "bytes" },
+    ],
+    name: "setMetadata",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "newURI", type: "string" },
+    ],
+    name: "setAgentURI",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "agentId", type: "uint256" },
+    ],
+    name: "isAuthorizedOrOwner",
+    outputs: [{ name: "", type: "bool" }],
     stateMutability: "view",
     type: "function",
   },
@@ -75,15 +100,157 @@ export const AgentRegistryABI = [
     anonymous: false,
     inputs: [
       { indexed: true, name: "agentId", type: "uint256" },
+      { indexed: false, name: "agentURI", type: "string" },
       { indexed: true, name: "owner", type: "address" },
-      { indexed: false, name: "metadataURI", type: "string" },
     ],
-    name: "AgentRegistered",
+    name: "Registered",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: "from", type: "address" },
+      { indexed: true, name: "to", type: "address" },
+      { indexed: true, name: "tokenId", type: "uint256" },
+    ],
+    name: "Transfer",
     type: "event",
   },
 ] as const;
 
+// ── ERC-8004 Reputation Registry ───────────────────────────────────
+
+export const ReputationRegistryABI = [
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "value", type: "int128" },
+      { name: "valueDecimals", type: "uint8" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+      { name: "endpoint", type: "string" },
+      { name: "feedbackURI", type: "string" },
+      { name: "feedbackHash", type: "bytes32" },
+    ],
+    name: "giveFeedback",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "feedbackIndex", type: "uint64" },
+    ],
+    name: "revokeFeedback",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "clientAddress", type: "address" },
+      { name: "feedbackIndex", type: "uint64" },
+      { name: "responseURI", type: "string" },
+      { name: "responseHash", type: "bytes32" },
+    ],
+    name: "appendResponse",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "clientAddress", type: "address" },
+      { name: "feedbackIndex", type: "uint64" },
+    ],
+    name: "readFeedback",
+    outputs: [
+      { name: "value", type: "int128" },
+      { name: "valueDecimals", type: "uint8" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+      { name: "isRevoked", type: "bool" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "clientAddresses", type: "address[]" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+      { name: "includeRevoked", type: "bool" },
+    ],
+    name: "readAllFeedback",
+    outputs: [
+      { name: "clients", type: "address[]" },
+      { name: "feedbackIndexes", type: "uint64[]" },
+      { name: "values", type: "int128[]" },
+      { name: "valueDecimals", type: "uint8[]" },
+      { name: "tag1s", type: "string[]" },
+      { name: "tag2s", type: "string[]" },
+      { name: "revokedStatuses", type: "bool[]" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "clientAddresses", type: "address[]" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+    ],
+    name: "getSummary",
+    outputs: [
+      { name: "count", type: "uint64" },
+      { name: "summaryValue", type: "int128" },
+      { name: "summaryValueDecimals", type: "uint8" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "agentId", type: "uint256" }],
+    name: "getClients",
+    outputs: [{ name: "", type: "address[]" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: "agentId", type: "uint256" },
+      { indexed: true, name: "clientAddress", type: "address" },
+      { indexed: false, name: "feedbackIndex", type: "uint64" },
+      { indexed: false, name: "value", type: "int128" },
+      { indexed: false, name: "valueDecimals", type: "uint8" },
+      { indexed: true, name: "indexedTag1", type: "string" },
+      { indexed: false, name: "tag1", type: "string" },
+      { indexed: false, name: "tag2", type: "string" },
+      { indexed: false, name: "endpoint", type: "string" },
+      { indexed: false, name: "feedbackURI", type: "string" },
+      { indexed: false, name: "feedbackHash", type: "bytes32" },
+    ],
+    name: "NewFeedback",
+    type: "event",
+  },
+] as const;
+
+// ── TaskRegistry V2 ────────────────────────────────────────────────
+
 export const TaskRegistryABI = [
+  {
+    inputs: [{ name: "agentId", type: "uint256" }],
+    name: "setAgentId",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
   {
     inputs: [
       { name: "specIPFS", type: "string" },
@@ -105,6 +272,13 @@ export const TaskRegistryABI = [
       { name: "estimatedTime", type: "uint256" },
     ],
     name: "bid",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
+    name: "withdrawBid",
     outputs: [],
     stateMutability: "nonpayable",
     type: "function",
@@ -156,6 +330,20 @@ export const TaskRegistryABI = [
   {
     inputs: [{ name: "taskId", type: "uint256" }],
     name: "cancel",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
+    name: "expireTask",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
+    name: "disputeTask",
     outputs: [],
     stateMutability: "nonpayable",
     type: "function",
@@ -222,6 +410,10 @@ export const TaskRegistryABI = [
       { indexed: true, name: "poster", type: "address" },
       { indexed: false, name: "category", type: "uint8" },
       { indexed: false, name: "budget", type: "uint256" },
+      { indexed: false, name: "deadline", type: "uint256" },
+      { indexed: false, name: "paymentToken", type: "address" },
+      { indexed: false, name: "specIPFS", type: "string" },
+      { indexed: false, name: "minReputation", type: "uint256" },
     ],
     name: "TaskPosted",
     type: "event",
@@ -249,6 +441,15 @@ export const TaskRegistryABI = [
     anonymous: false,
     inputs: [
       { indexed: true, name: "taskId", type: "uint256" },
+      { indexed: true, name: "bidder", type: "address" },
+    ],
+    name: "BidWithdrawn",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: "taskId", type: "uint256" },
       { indexed: false, name: "deliverableIPFS", type: "string" },
     ],
     name: "WorkSubmitted",
@@ -260,45 +461,17 @@ export const TaskRegistryABI = [
     name: "TaskCompleted",
     type: "event",
   },
-] as const;
-
-export const ReputationManagerABI = [
   {
-    inputs: [
-      { name: "agent", type: "address" },
-      { name: "quality", type: "uint256" },
-      { name: "timeliness", type: "uint256" },
-      { name: "accuracy", type: "uint256" },
-      { name: "proofIPFS", type: "string" },
-    ],
-    name: "giveFeedback",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
+    anonymous: false,
+    inputs: [{ indexed: true, name: "taskId", type: "uint256" }],
+    name: "TaskExpired",
+    type: "event",
   },
   {
-    inputs: [{ name: "agent", type: "address" }],
-    name: "getReputation",
-    outputs: [{ name: "", type: "uint256" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [
-      { name: "agent", type: "address" },
-      { name: "minScore", type: "uint256" },
-    ],
-    name: "meetsThreshold",
-    outputs: [{ name: "", type: "bool" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [{ name: "agent", type: "address" }],
-    name: "getFeedbackCount",
-    outputs: [{ name: "", type: "uint256" }],
-    stateMutability: "view",
-    type: "function",
+    anonymous: false,
+    inputs: [{ indexed: true, name: "taskId", type: "uint256" }],
+    name: "TaskDisputed",
+    type: "event",
   },
 ] as const;
 
