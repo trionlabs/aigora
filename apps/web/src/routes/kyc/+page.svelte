@@ -1,7 +1,7 @@
 <script lang="ts">
 	import QRCode from 'qrcode';
 
-	const KYC_GATEWAY = '0x8b991084bCbA55089E3BF6334877900807394DaD';
+	const KYC_GATEWAY = '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A';
 	const SELF_API = 'https://app.ai.self.xyz/api/agent';
 
 	let walletAddress = $state('');

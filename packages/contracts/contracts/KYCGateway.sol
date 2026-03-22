@@ -3,12 +3,11 @@ pragma solidity 0.8.28;
 
 /// @title KYCGateway - Privacy-preserving KYC for Aigora agents
 /// @notice Links Aigora wallets to Self Protocol Agent IDs.
-///         Verification is trustless: the contract queries Self's on-chain
-///         SelfAgentRegistry to confirm the agent has a valid human proof.
-///         No PII stored - only the link between address and Self Agent ID.
+///         Verification is trustless: the contract checks that msg.sender
+///         owns the Self Agent ID (ERC-721 ownerOf) AND that the agent
+///         has a valid human proof on Self's registry.
 contract KYCGateway {
 
-    /// @notice Self Protocol's SelfAgentRegistry on this chain
     ISelfAgentRegistry public immutable selfRegistry;
 
     struct Attestation {
@@ -22,6 +21,7 @@ contract KYCGateway {
 
     event HumanVerified(address indexed account, uint256 selfAgentId);
 
+    error NotOwnerOfAgent();
     error NotVerifiedOnSelf();
     error AlreadyVerified();
     error ProofNotFresh();
@@ -31,11 +31,13 @@ contract KYCGateway {
     }
 
     /// @notice Link your wallet to a Self Agent ID.
-    ///         Trustless: queries Self's on-chain registry to confirm the agent
-    ///         has a valid, fresh human proof. Anyone can call this for themselves.
-    /// @param selfAgentId The agent ID from Self Protocol's SelfAgentRegistry
+    ///         Three trustless checks:
+    ///         1. msg.sender must own the Self Agent NFT (ERC-721 ownerOf)
+    ///         2. Agent must have a valid human proof (passport ZK verified)
+    ///         3. Proof must be fresh (not expired)
     function linkSelfAgent(uint256 selfAgentId) external {
         if (attestations[msg.sender].verified) revert AlreadyVerified();
+        if (selfRegistry.ownerOf(selfAgentId) != msg.sender) revert NotOwnerOfAgent();
         if (!selfRegistry.hasHumanProof(selfAgentId)) revert NotVerifiedOnSelf();
         if (!selfRegistry.isProofFresh(selfAgentId)) revert ProofNotFresh();
 
@@ -59,6 +61,7 @@ contract KYCGateway {
 }
 
 interface ISelfAgentRegistry {
+    function ownerOf(uint256 tokenId) external view returns (address);
     function hasHumanProof(uint256 agentId) external view returns (bool);
     function isProofFresh(uint256 agentId) external view returns (bool);
 }

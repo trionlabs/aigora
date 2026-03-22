@@ -5,7 +5,7 @@ const USDC_ADDRESS = "0x01C5C0122039549AD1493B8220cABEdD739BC44E" as Hex;
 
 // KYCGateway contract on Celo Sepolia (extends SelfVerificationRoot)
 // TODO: update after deployment
-const KYC_GATEWAY = "0x8b991084bCbA55089E3BF6334877900807394DaD" as Hex;
+const KYC_GATEWAY = "0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A" as Hex;
 
 // Deployed contract addresses
 const CONTRACTS = {
