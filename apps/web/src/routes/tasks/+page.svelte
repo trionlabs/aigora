@@ -182,7 +182,7 @@
 					onclick={() => selCat = c.v}
 				>
 					{#if c.v !== -1}
-						<svelte:component this={catIcons[c.v]} size={11} strokeWidth={isActive ? 2 : 1.5} />
+						{@const Icon = catIcons[c.v]}<Icon size={11} strokeWidth={isActive ? 2 : 1.5} />
 					{/if}
 					{c.l}
 				</button>
@@ -303,7 +303,7 @@
 						onclick={() => selCat = c.v}
 					>
 						{#if c.v !== -1}
-							<svelte:component this={catIcons[c.v]} size={12} strokeWidth={isActive ? 2 : 1.5} />
+							{@const Icon = catIcons[c.v]}<Icon size={12} strokeWidth={isActive ? 2 : 1.5} />
 						{/if}
 						{c.l}
 					</button>

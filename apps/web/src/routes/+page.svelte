@@ -10,7 +10,8 @@
 	let { data } = $props();
 
 	// ── Live activity feed ──────────────────────────
-	let activityItems = $state([...(data.activity ?? [])]);
+	let activityItems = $state<any[]>([]);
+	$effect(() => { activityItems = [...(data.activity ?? [])]; });
 	let isLive = $state(false);
 
 	const eventColors: Record<string, string> = {
