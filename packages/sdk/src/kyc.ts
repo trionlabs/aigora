@@ -93,7 +93,7 @@ export class KYCManager {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        mode: "agent-identity",
+        mode: "linked",
         network: this.network,
         humanAddress: options.humanAddress,
         disclosures,

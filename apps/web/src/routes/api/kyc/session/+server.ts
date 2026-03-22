@@ -24,7 +24,7 @@ export const POST: RequestHandler = async ({ request }) => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      mode: "agent-identity",
+      mode: "linked",
       network: "testnet",
       humanAddress,
       disclosures,
