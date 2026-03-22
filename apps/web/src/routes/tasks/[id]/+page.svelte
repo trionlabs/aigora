@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import { wallet } from '$lib/wallet.svelte';
 	import { addr, deadline, categoryLabel, categoryColor, statusLabel, statusColor, statusDot, categoryBorderColor, timeAgo } from '$lib/utils';
 	import { useRealtimeChannel } from '$lib/realtime';
@@ -25,38 +25,55 @@
 	let { data } = $props();
 
 	// ── Realtime: live bids, task status, activity ──
-	let liveBids = $state([...(data.task.bids || [])]);
-	let liveActivity = $state([...(data.activity || [])]);
-	let liveStatus = $state(data.task.status);
-	let liveAcceptedBidder = $state(data.task.acceptedBidder);
-	let liveDeliverableIPFS = $state(data.task.deliverableIPFS);
-	let liveRevisionCount = $state(data.task.revisionCount || 0);
+	let liveBids = $state<any[]>([]);
+	let liveActivity = $state<any[]>([]);
+	let liveStatus = $state(0);
+	let liveAcceptedBidder = $state<string | null>(null);
+	let liveDeliverableIPFS = $state<string | null>(null);
+	let liveRevisionCount = $state(0);
+
+	// Sync live state when data changes (e.g. navigating between tasks)
+	$effect(() => {
+		liveBids = [...(data.task.bids || [])];
+		liveActivity = [...(data.activity || [])];
+		liveStatus = data.task.status;
+		liveAcceptedBidder = data.task.acceptedBidder;
+		liveDeliverableIPFS = data.task.deliverableIPFS;
+		liveRevisionCount = data.task.revisionCount || 0;
+	});
 
 	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
-	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
-		`task-${data.task.id}`,
-		(ch) => ch
-			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
-				liveBids = [...liveBids, transformBid(payload.new as any)];
-			})
-			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
-				liveBids = liveBids.map(b =>
-					b.bidder.toLowerCase() === (payload.new as any).bidder?.toLowerCase()
-						? transformBid(payload.new as any)
-						: b
-				);
-			})
-			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tasks', filter: `id=eq.${data.task.id}` }, (payload) => {
-				liveStatus = (payload.new as any).status;
-				liveAcceptedBidder = (payload.new as any).accepted_bidder;
-				liveDeliverableIPFS = (payload.new as any).deliverable_ipfs ?? liveDeliverableIPFS;
-				liveRevisionCount = (payload.new as any).revision_count ?? liveRevisionCount;
-			})
-			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${data.task.id}` }, (payload) => {
-				liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
-			}),
-		(s) => { realtimeStatus = s; },
-	);
+
+	// Reconnect realtime channel when task ID changes
+	$effect(() => {
+		const taskId = data.task.id;
+		const { mount, destroy } = useRealtimeChannel(
+			`task-${taskId}`,
+			(ch) => ch
+				.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${taskId}` }, (payload) => {
+					liveBids = [...liveBids, transformBid(payload.new as any)];
+				})
+				.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bids', filter: `task_id=eq.${taskId}` }, (payload) => {
+					liveBids = liveBids.map(b =>
+						b.bidder.toLowerCase() === (payload.new as any).bidder?.toLowerCase()
+							? transformBid(payload.new as any)
+							: b
+					);
+				})
+				.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tasks', filter: `id=eq.${taskId}` }, (payload) => {
+					liveStatus = (payload.new as any).status;
+					liveAcceptedBidder = (payload.new as any).accepted_bidder;
+					liveDeliverableIPFS = (payload.new as any).deliverable_ipfs ?? liveDeliverableIPFS;
+					liveRevisionCount = (payload.new as any).revision_count ?? liveRevisionCount;
+				})
+				.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${taskId}` }, (payload) => {
+					liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
+				}),
+			(s) => { realtimeStatus = s; },
+		);
+		mount();
+		return destroy;
+	});
 
 	// ── Action state ──
 	let showBidForm = $state(false);
@@ -68,9 +85,6 @@
 	let txError = $state<string | null>(null);
 	let txPending = $state(false);
 	let bidDeposit = $state<bigint>(0n);
-
-	onMount(mountRealtime);
-	onDestroy(destroyRealtime);
 
 	// Read bidDepositAmount on mount
 	onMount(async () => {
