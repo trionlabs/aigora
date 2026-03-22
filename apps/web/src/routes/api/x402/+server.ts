@@ -15,7 +15,7 @@ async function getX402() {
 
   const { settlePayment, facilitator } = await import("thirdweb/x402");
   const { createThirdwebClient } = await import("thirdweb");
-  const { celoSepolia } = await import("thirdweb/chains");
+  const { celoSepoliaTestnet: celoSepolia } = await import("thirdweb/chains");
 
   const secretKey = env.THIRDWEB_SECRET_KEY;
   if (!secretKey) throw new Error("THIRDWEB_SECRET_KEY not configured");
