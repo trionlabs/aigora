@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase.server";
+import type { TaskSpecV2 } from '@aigora/types';
 
 const MAX_CACHE_SIZE = 500;
 const MEM_TTL = 5 * 60 * 1000; // 5 minutes
@@ -14,25 +15,7 @@ export interface AgentMetadata {
   supportedCategories?: number[];
 }
 
-export interface TaskSpec {
-  title: string;
-  description: string;
-  category: string;
-  checklist?: Array<{
-    item: string;
-    type: "deterministic" | "ai_review";
-    layer: "L1" | "L2";
-    weight: number;
-  }>;
-  rules?: Array<{
-    metric: string;
-    operator: string;
-    threshold: number;
-    weight: number;
-  }>;
-  deliverableFormat?: string;
-  categoryFields?: Record<string, any>;
-}
+export type { TaskSpecV2 };
 
 const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);
 
@@ -172,7 +155,7 @@ export async function resolveMetadata(uri: string): Promise<AgentMetadata | null
   return data;
 }
 
-export async function resolveTaskSpec(specIPFS: string): Promise<TaskSpec | null> {
+export async function resolveTaskSpec(specIPFS: string): Promise<TaskSpecV2 | null> {
   if (!specIPFS) return null;
 
   const cacheKey = `spec:${specIPFS}`;

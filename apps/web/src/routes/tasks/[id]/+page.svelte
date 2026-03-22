@@ -6,7 +6,7 @@
 	import { transformBid } from '$lib/transforms';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
-	import { CheckCircle } from 'lucide-svelte';
+	import { CheckCircle, ChevronDown } from 'lucide-svelte';
 	import BidCard from '$lib/components/BidCard.svelte';
 	import BudgetDisplay from '$lib/components/BudgetDisplay.svelte';
 	import StickyActionBar from '$lib/components/StickyActionBar.svelte';
@@ -41,6 +41,7 @@
 	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	let activeTab = $state('description');
+	let openDeliverable = $state(0); // first item open by default, -1 = all closed
 	let tabs = $derived([
 		{ id: 'description', label: 'Description' },
 		{ id: 'bids', label: 'Bids', count: data.task.bids?.length || 0 },
@@ -54,8 +55,25 @@
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
+	// Layer display config (follows WorkerTypePill pattern)
+	const LAYER_CONFIG: Record<string, { label: string; icon: string; cls: string }> = {
+		L1_deterministic: { label: 'Auto-check', icon: '⚡', cls: 'text-accent bg-accent-dim border-accent/30' },
+		L2_ai_review:     { label: 'AI Review',  icon: '🔍', cls: 'text-cyan-400 bg-cyan-400/10 border-cyan-400/30' },
+		L3_poster_review: { label: 'Your Review', icon: '👤', cls: 'text-violet-400 bg-violet-400/10 border-violet-400/30' },
+	};
+
+	// Rules grouped by severity
+	let rulesBySeverity = $derived.by(() => {
+		const rules = data.spec?.rules || [];
+		return {
+			must: rules.filter(r => r.severity === 'must'),
+			should: rules.filter(r => r.severity === 'should'),
+			niceToHave: rules.filter(r => r.severity === 'nice-to-have'),
+		};
+	});
+
 	// solverType restriction — determines who can bid
-	let solverType = $derived((data.spec as any)?.solverType || 'any');
+	let solverType = $derived(data.spec?.solverType || 'any');
 	let solverRestriction = $derived.by(() => {
 		if (solverType === 'human') return 'Only verified humans can bid on this task';
 		if (solverType === 'bot') return 'Only AI agents can bid on this task';
