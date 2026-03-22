@@ -1,20 +1,16 @@
 <script lang="ts">
 	import type { ChecklistItem, RuleSeverity } from '@aigora/types';
+	import { SEVERITY_META, passThresholdFor } from '$lib/constants';
 
 	let { items = $bindable([]) } = $props<{ items: ChecklistItem[] }>();
 
-	const severities: Array<{ value: RuleSeverity; label: string; color: string }> = [
-		{ value: 'must', label: 'Must have', color: 'border-rose-400/40 text-rose-400 bg-rose-400/10' },
-		{ value: 'should', label: 'Should have', color: 'border-amber-400/40 text-amber-400 bg-amber-400/10' },
-		{ value: 'nice-to-have', label: 'Nice to have', color: 'border-sky-400/40 text-sky-400 bg-sky-400/10' },
-	];
+	const severities = Object.entries(SEVERITY_META).map(([value, m]) => ({ value: value as RuleSeverity, label: m.label, color: m.cls }));
 
-	/** Derive internal fields from severity — user never touches these */
 	function defaults(severity: RuleSeverity): Pick<ChecklistItem, 'type' | 'verification' | 'passThreshold'> {
 		return {
 			type: 'postcondition',
 			verification: { layer: 'L3_poster_review' },
-			passThreshold: severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4,
+			passThreshold: passThresholdFor(severity),
 		};
 	}
 
@@ -40,12 +36,8 @@
 	function setSeverity(id: string, severity: RuleSeverity) {
 		items = items.map((item: ChecklistItem) => {
 			if (item.id !== id) return item;
-			// Only update severity + passThreshold — preserve AI-generated type, verification, bdd
-			return {
-				...item,
-				severity,
-				passThreshold: severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4,
-			};
+			// AI enrichment sets type/verification/bdd — only touch severity + threshold here
+			return { ...item, severity, passThreshold: passThresholdFor(severity) };
 		});
 	}
 
