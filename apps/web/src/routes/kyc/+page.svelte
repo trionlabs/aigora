@@ -6,11 +6,12 @@
 	let level = $state(2); // Standard by default
 
 	let session: { sessionToken: string; deepLink: string; expiresAt: number } | null = $state(null);
-	let status = $state<'idle' | 'requesting' | 'pending' | 'verified' | 'failed' | 'expired'>('idle');
+	let status = $state<'idle' | 'requesting' | 'pending' | 'proof-received' | 'verified' | 'failed' | 'expired'>('idle');
 	let error = $state('');
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
 	let resultAgentId = $state<string | null>(null);
 	let qrDataUrl = $state<string | null>(null);
+	let currentToken = $state<string | null>(null);
 
 	const levelLabels: Record<number, string> = {
 		1: 'Basic (proof-of-human)',
@@ -40,6 +41,7 @@
 		}
 
 		session = await res.json();
+		currentToken = session.sessionToken;
 		status = 'pending';
 		qrDataUrl = await QRCode.toDataURL(session.deepLink, { width: 256, margin: 2 });
 		startPolling();
@@ -48,7 +50,7 @@
 	function startPolling() {
 		if (pollInterval) clearInterval(pollInterval);
 		pollInterval = setInterval(async () => {
-			if (!session) return;
+			if (!session || !currentToken) return;
 
 			if (Date.now() > session.expiresAt) {
 				status = 'expired';
@@ -56,13 +58,20 @@
 				return;
 			}
 
-			const res = await fetch(`/api/kyc/status?token=${session.sessionToken}`);
+			const res = await fetch(`/api/kyc/status?token=${currentToken}`);
 			const data = await res.json();
+
+			// Self API rotates session tokens on every response
+			if (data.sessionToken) {
+				currentToken = data.sessionToken;
+			}
 
 			if (data.status === 'verified') {
 				status = 'verified';
 				resultAgentId = data.agentId;
 				stopPolling();
+			} else if (data.status === 'proof-received') {
+				status = 'proof-received';
 			} else if (data.status === 'failed') {
 				status = 'failed';
 				error = data.error || 'Verification failed';
@@ -71,7 +80,7 @@
 				status = 'expired';
 				stopPolling();
 			}
-		}, 3000);
+		}, 5000); // Self recommends 5s poll interval
 	}
 
 	function stopPolling() {
@@ -139,26 +148,35 @@
 			</button>
 		</div>
 
-	{:else if status === 'pending' && session}
+	{:else if (status === 'pending' || status === 'proof-received') && session}
 		<div class="space-y-4">
 			<div class="border border-accent/30 bg-accent/5 px-4 py-3 text-center space-y-3">
-				<p class="text-xs text-accent font-bold">Scan with Self App</p>
-				<p class="text-[10px] text-text-dim">Open the Self app on your phone and scan this QR code, or tap the link below.</p>
+				{#if status === 'proof-received'}
+					<p class="text-xs text-green-400 font-bold">Proof Received</p>
+					<p class="text-[10px] text-text-dim">ZK proof received from Self app. Waiting for on-chain confirmation...</p>
+				{:else}
+					<p class="text-xs text-accent font-bold">Scan with Self App</p>
+					<p class="text-[10px] text-text-dim">Open the Self app on your phone and scan this QR code, or tap the link below.</p>
+				{/if}
 
-				{#if qrDataUrl}
+				{#if qrDataUrl && status === 'pending'}
 					<img src={qrDataUrl} alt="Scan with Self App" class="inline-block" width="256" height="256" />
 				{/if}
 
-				<div>
-					<a href={session.deepLink} target="_blank" class="text-xs text-accent hover:underline">
-						Open in Self App
-					</a>
-				</div>
+				{#if status === 'pending' && session.deepLink}
+					<div>
+						<a href={session.deepLink} target="_blank" class="text-xs text-accent hover:underline">
+							Open in Self App
+						</a>
+					</div>
+				{/if}
 			</div>
 
 			<div class="flex items-center gap-2 px-3 py-2 border border-border">
-				<div class="w-2 h-2 bg-accent animate-pulse rounded-full"></div>
-				<span class="text-xs text-text-dim">Waiting for verification...</span>
+				<div class="w-2 h-2 {status === 'proof-received' ? 'bg-green-400' : 'bg-accent'} animate-pulse rounded-full"></div>
+				<span class="text-xs text-text-dim">
+					{status === 'proof-received' ? 'Confirming on-chain...' : 'Waiting for Self app scan...'}
+				</span>
 			</div>
 
 			<button onclick={reset} class="text-[10px] text-text-dim hover:text-text">Cancel</button>

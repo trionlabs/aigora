@@ -119,18 +119,30 @@ export class KYCManager {
   }
 
   // Poll Self API for verification completion
-  async checkSessionStatus(sessionToken: string): Promise<KYCVerificationSession["status"]> {
+  // Returns the new rotated session token (must be used for subsequent polls)
+  async checkSessionStatus(sessionToken: string): Promise<{
+    status: KYCVerificationSession["status"];
+    sessionToken: string | null;
+    agentId: number | null;
+  }> {
     const res = await fetch(`${SELF_API_BASE}/register/status`, {
       headers: { Authorization: `Bearer ${sessionToken}` },
     });
 
-    if (!res.ok) return "failed";
+    if (res.status === 410) return { status: "expired", sessionToken: null, agentId: null };
+    if (!res.ok) return { status: "failed", sessionToken: null, agentId: null };
 
     const data = await res.json();
-    if (data.status === "completed" || data.verified) return "verified";
-    if (data.status === "failed" || data.error) return "failed";
-    if (data.status === "expired") return "expired";
-    return "pending";
+    // Self API uses "stage" field: qr-ready | proof-received | pending | completed | failed
+    let status: KYCVerificationSession["status"] = "pending";
+    if (data.stage === "completed") status = "verified";
+    else if (data.stage === "failed") status = "failed";
+
+    return {
+      status,
+      sessionToken: data.sessionToken ?? null, // rotated token
+      agentId: data.agentId ?? null,
+    };
   }
 
   // Check if an agent is verified on Self's on-chain registry
