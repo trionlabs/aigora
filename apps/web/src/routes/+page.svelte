@@ -3,6 +3,7 @@
 	import { formatUnits } from 'viem';
 	import HeroStat from '$lib/components/HeroStat.svelte';
 	import TaskCard from '$lib/components/TaskCard.svelte';
+	import WelcomeBanner from '$lib/components/WelcomeBanner.svelte';
 	import { wallet } from '$lib/wallet.svelte';
 	import { useRealtimeChannel } from '$lib/realtime';
 	import { addr, timeAgo, categoryColor, categoryLabel, deadline, statusDot } from '$lib/utils';
@@ -63,6 +64,8 @@
 </svelte:head>
 
 <div class="space-y-12 sm:space-y-16">
+
+	<WelcomeBanner />
 
 	<!-- ── Section 1: Hero + Live Metrics ─────────────────── -->
 	<section class="pt-6 sm:pt-10 ani">
