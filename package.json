@@ -12,5 +12,10 @@
     "turbo": "^2",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@9.15.0"
+  "packageManager": "pnpm@9.15.0",
+  "dependencies": {
+    "@selfxyz/agent-sdk": "^0.2.1",
+    "@types/qrcode": "^1.5.6",
+    "qrcode": "^1.5.4"
+  }
 }
