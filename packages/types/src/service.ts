@@ -12,6 +12,9 @@ export interface Service {
   currency: string;
   category: number | null;
   tags: string[];
+  protocolVersion: string | null;
+  healthStatus: 'unknown' | 'healthy' | 'unhealthy';
+  lastHealthCheck: string | null;
   isActive: boolean;
   status: ServiceStatus;
   callCount: number;

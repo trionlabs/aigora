@@ -288,7 +288,7 @@ export async function fetchActivity(limit = 10) {
 
 // ── Exported: Services ────────────────────────
 
-const SERVICE_SELECT = "id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, call_count, total_earned_usdc, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)";
+const SERVICE_SELECT = "id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, protocol_version, health_status, last_health_check, call_count, total_earned_usdc, is_active, created_at, agent:agents(id, owner, wallet, reputation_score, metadata_uri)";
 
 function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
   const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
@@ -297,6 +297,7 @@ function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
     agentId: s.agent_id,
     agentName: agentMeta?.name || `Agent #${s.agent_id}`,
     agentReputation: s.agent?.reputation_score ?? 0,
+    agentWallet: s.agent?.wallet || null,
     type: s.type,
     url: s.endpoint_url,
     title: s.title ?? null,
@@ -306,6 +307,9 @@ function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
     currency: s.currency || 'USDC',
     category: s.category,
     tags: s.tags ?? [],
+    protocolVersion: s.protocol_version || null,
+    healthStatus: s.health_status || 'unknown',
+    lastHealthCheck: s.last_health_check || null,
     callCount: s.call_count ?? 0,
     totalEarned: s.total_earned_usdc?.toString() ?? '0',
     isActive: s.is_active,

@@ -92,6 +92,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     ...(body.skills?.length ? { skills: body.skills.map((s: string) => s.trim()) } : {}),
     ...(body.supportedCategories?.length ? { supportedCategories: body.supportedCategories } : {}),
     ...(body.endpoints?.length ? { endpoints: body.endpoints } : {}),
+    ...(typeof body.x402Support === 'boolean' ? { x402Support: body.x402Support } : {}),
+    ...(typeof body.active === 'boolean' ? { active: body.active } : {}),
     supportedTrust: body.supportedTrust ?? ['reputation'],
   };
 

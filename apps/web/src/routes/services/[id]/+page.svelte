@@ -6,7 +6,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { fetchWithPayment } from '$lib/x402-client';
 	import { categoryLabel } from '$lib/utils';
-	import { ExternalLink, Globe, Tag, Zap, DollarSign, Activity, MessageSquare, Loader2 } from 'lucide-svelte';
+	import { ExternalLink, Globe, Tag, Zap, DollarSign, Activity, MessageSquare, Loader2, Wifi, WifiOff } from 'lucide-svelte';
 	import type { Hex } from 'viem';
 
 	let { data } = $props();
@@ -74,9 +74,8 @@
 		}
 	}
 
-	// Chat: get agent wallet as peer address (from agentId, we'd need to resolve)
-	// For now, use a derived placeholder — real app would resolve agent wallet from DB
-	let agentWallet = $derived(null as Hex | null); // TODO: resolve from service agent data
+	// Chat: agent wallet resolved from DB via service query
+	let agentWallet = $derived((s.agentWallet || null) as Hex | null);
 </script>
 
 <Breadcrumb items={[
@@ -105,6 +104,17 @@
 			{:else}
 				<span class="text-[10px] px-2 py-0.5 rounded-full border text-text-muted bg-surface-3 border-border-dim/40">
 					Inactive
+				</span>
+			{/if}
+			{#if s.healthStatus === 'healthy'}
+				<span class="text-[10px] px-2 py-0.5 rounded-full border text-sky-400 bg-sky-400/10 border-sky-400/30 flex items-center gap-1">
+					<Wifi size={10} />
+					Reachable
+				</span>
+			{:else if s.healthStatus === 'unhealthy'}
+				<span class="text-[10px] px-2 py-0.5 rounded-full border text-rose-400 bg-rose-400/10 border-rose-400/30 flex items-center gap-1">
+					<WifiOff size={10} />
+					Unreachable
 				</span>
 			{/if}
 		</div>

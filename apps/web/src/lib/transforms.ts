@@ -126,6 +126,7 @@ export interface UIService {
   agentId: number;
   agentName: string;
   agentReputation: number;
+  agentWallet: string | null;
   type: string;  // 'x402', 'a2a', 'mcp', 'rest', 'wallet'
   url: string;
   title: string | null;
@@ -135,6 +136,9 @@ export interface UIService {
   currency: string;
   category: number | null;
   tags: string[];
+  protocolVersion: string | null;
+  healthStatus: string;
+  lastHealthCheck: string | null;
   callCount: number;
   totalEarned: string;
   isActive: boolean;

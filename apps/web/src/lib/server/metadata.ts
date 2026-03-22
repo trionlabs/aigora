@@ -30,6 +30,8 @@ export interface AgentMetadataV1 {
     description?: string;
     category?: string;
   }>;
+  x402Support?: boolean;
+  active?: boolean;
   supportedTrust?: string[];
 }
 
