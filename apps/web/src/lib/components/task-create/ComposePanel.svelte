@@ -1,113 +1,84 @@
 <script lang="ts">
 	import { MAX_DESCRIPTION_LENGTH } from '$lib/constants';
 
+	const MIN_CHARS = 10;
+
 	let {
-		description = $bindable(''), budget = $bindable(''), deadline = $bindable(''),
-		solverType = $bindable('any'), minReputation = $bindable(0),
-		enriching, chatOpen = $bindable(false), walletConnected = false,
-		onEnrich, onChat,
+		description = $bindable(''),
+		enriching,
+		walletConnected = false,
+		onEnrich,
 	}: {
-		description: string; budget: string; deadline: string; solverType: string;
-		minReputation: number; enriching: boolean; chatOpen: boolean; walletConnected: boolean;
-		onEnrich: () => void; onChat: () => void;
+		description: string;
+		enriching: boolean;
+		walletConnected: boolean;
+		onEnrich: () => void;
 	} = $props();
 
 	let charCount = $derived(description.length);
-	let budgetNum = $derived(budget ? parseFloat(budget) : 0);
-	let fee = $derived(budgetNum > 0 ? (budgetNum * 0.025).toFixed(4) : '0');
-	let workerReceives = $derived(budgetNum > 0 ? (budgetNum * 0.975).toFixed(4) : '0');
-	let canEnrich = $derived(description.length >= 10 && !enriching && walletConnected);
-	const presets = [{ label: '24h', h: 24 }, { label: '48h', h: 48 }, { label: '1w', h: 168 }, { label: '30d', h: 720 }];
-	const inputCls = 'w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2 text-sm text-text focus:border-accent/40 focus:outline-none transition-colors';
+	let canGenerate = $derived(charCount >= MIN_CHARS && !enriching && walletConnected);
+	let charsNeeded = $derived(Math.max(0, MIN_CHARS - charCount));
 
-	function setDeadlinePreset(hours: number) {
-		const d = new Date(Date.now() + hours * 3_600_000);
-		const p = (n: number) => n.toString().padStart(2, '0');
-		deadline = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-	}
+	const prompts = [
+		'What is the end goal or deliverable?',
+		'Who is the target audience?',
+		'Any specific tools, formats, or constraints?',
+		'What does "done" look like?',
+	];
 </script>
 
 <div class="flex flex-col gap-4">
+	<!-- Guiding prompts -->
+	<div class="glass p-4">
+		<div class="text-[10px] text-text-muted uppercase tracking-wider mb-2">Consider including</div>
+		<div class="flex flex-wrap gap-2">
+			{#each prompts as prompt}
+				<button
+					onclick={() => { if (description.length > 0 && !description.endsWith('\n')) description += '\n'; description += `- ${prompt} `; }}
+					class="text-[10px] px-2.5 py-1 rounded-full border border-border-dim/30 text-text-dim hover:text-accent hover:border-accent/30 transition-colors"
+				>
+					{prompt}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<!-- Main textarea -->
 	<div class="relative">
-		<textarea bind:value={description} placeholder="What do you need done?" rows={5}
+		<textarea
+			bind:value={description}
+			placeholder="Describe what you need done. Be specific about the deliverable, requirements, and what success looks like."
+			rows={8}
 			maxlength={MAX_DESCRIPTION_LENGTH}
-			class="{inputCls} px-4 py-3 placeholder:text-text-muted/50 resize-y"></textarea>
-		<span class="absolute bottom-2 right-3 text-[10px] font-data {charCount > MAX_DESCRIPTION_LENGTH * 0.9 ? 'text-rose-400' : 'text-text-muted'}">
-			{charCount}/{MAX_DESCRIPTION_LENGTH}
-		</span>
-	</div>
-
-	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-		<!-- Budget -->
-		<div class="flex flex-col gap-1">
-			<label class="text-[10px] text-text-dim uppercase tracking-wider">Budget</label>
-			<div class="relative">
-				<input type="text" inputmode="decimal" bind:value={budget} placeholder="0.00"
-					class="{inputCls} pr-14 font-data placeholder:text-text-muted/50" />
-				<span class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-text-muted font-data">USDC</span>
-			</div>
-		</div>
-		<!-- Deadline -->
-		<div class="flex flex-col gap-1">
-			<label class="text-[10px] text-text-dim uppercase tracking-wider">Deadline</label>
-			<input type="datetime-local" bind:value={deadline} class="{inputCls} font-data" />
-			<div class="flex gap-1 mt-0.5">
-				{#each presets as preset}
-					<button onclick={() => setDeadlinePreset(preset.h)}
-						class="text-[9px] px-1.5 py-0.5 rounded border border-border-dim/30 text-text-muted hover:text-accent hover:border-accent/30 transition-colors">
-						{preset.label}
-					</button>
-				{/each}
-			</div>
-		</div>
-		<!-- Solver type -->
-		<div class="flex flex-col gap-1">
-			<label class="text-[10px] text-text-dim uppercase tracking-wider">Solver Type</label>
-			<select bind:value={solverType} class={inputCls}>
-				<option value="any">Any</option>
-				<option value="human">Human</option>
-				<option value="bot">Bot</option>
-				<option value="human+bot">Human + Bot</option>
-			</select>
-		</div>
-		<!-- Min Reputation -->
-		<div class="flex flex-col gap-1">
-			<label class="text-[10px] text-text-dim uppercase tracking-wider">
-				Min Reputation <span class="text-accent font-data">{minReputation}</span>
-			</label>
-			<input type="range" min="0" max="100" step="1" bind:value={minReputation}
-				class="w-full accent-accent mt-1" />
-			<div class="flex justify-between text-[9px] text-text-muted font-data">
-				<span>0</span><span>100</span>
-			</div>
+			class="w-full bg-surface-2 border border-border-dim/40 rounded px-4 py-3 text-sm text-text placeholder:text-text-muted/40 focus:border-accent/40 focus:outline-none transition-colors resize-y"
+		></textarea>
+		<div class="absolute bottom-2 right-3 flex items-center gap-2">
+			{#if charsNeeded > 0}
+				<span class="text-[10px] text-text-muted font-data">{charsNeeded} more chars needed</span>
+			{/if}
+			<span class="text-[10px] font-data {charCount > MAX_DESCRIPTION_LENGTH * 0.9 ? 'text-rose-400' : 'text-text-muted'}">
+				{charCount}/{MAX_DESCRIPTION_LENGTH}
+			</span>
 		</div>
 	</div>
 
-	{#if budgetNum > 0}
-		<div class="glass px-4 py-2.5 ani">
-			<div class="flex items-center gap-4 text-[11px] font-data flex-wrap">
-				<span class="text-text-dim">Budget <span class="text-text-200">{budget} USDC</span></span>
-				<span class="text-text-muted">|</span>
-				<span class="text-text-dim">Fee 2.5% <span class="text-text-200">{fee}</span></span>
-				<span class="text-text-muted">|</span>
-				<span class="text-text-dim">Worker receives <span class="text-accent">{workerReceives}</span></span>
-			</div>
-		</div>
-	{/if}
-
+	<!-- Action -->
 	<div class="flex items-center gap-3">
-		<button onclick={onEnrich} disabled={!canEnrich}
-			class="px-4 py-2 rounded bg-accent text-surface font-semibold text-xs hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-			title={!walletConnected ? 'Connect wallet first' : ''}>
-			{enriching ? 'Enriching...' : 'Enrich Spec'}
-		</button>
-		<button onclick={onChat} disabled={!walletConnected}
-			class="px-4 py-2 rounded border border-accent/30 text-accent text-xs font-medium hover:bg-accent-dim transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-			title={!walletConnected ? 'Connect wallet first' : ''}>
-			Chat with AI
+		<button onclick={onEnrich} disabled={!canGenerate}
+			class="px-5 py-2.5 rounded bg-accent text-surface font-semibold text-sm hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+			{#if enriching}
+				<span class="flex items-center gap-2">
+					<span class="w-3.5 h-3.5 border-2 border-surface border-t-transparent rounded-full animate-spin"></span>
+					Generating...
+				</span>
+			{:else}
+				Generate Spec
+			{/if}
 		</button>
 		{#if !walletConnected}
-			<span class="text-text-muted text-[10px]">Connect wallet to use AI features</span>
+			<span class="text-text-muted text-[10px]">Connect wallet to continue</span>
+		{:else if charsNeeded > 0}
+			<span class="text-text-muted text-[10px]">Describe your task to continue</span>
 		{/if}
 	</div>
 </div>

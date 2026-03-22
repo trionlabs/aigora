@@ -12,7 +12,6 @@
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import RegistrationBanner from '$lib/components/task-create/RegistrationBanner.svelte';
 	import ComposePanel from '$lib/components/task-create/ComposePanel.svelte';
-	import ChatPanel from '$lib/components/task-create/ChatPanel.svelte';
 	import ReviewPanel from '$lib/components/task-create/ReviewPanel.svelte';
 	import SubmitFlow from '$lib/components/task-create/SubmitFlow.svelte';
 
@@ -24,7 +23,6 @@
 	let submitState = $state({ step: '', error: null as string | null, txHash: null as string | null });
 
 	let enriching = $state(false);
-	let chatOpen = $state(false);
 	let budgetSuggestion = $state<BudgetSuggestion | null>(null);
 	let specWarnings = $state<string[]>([]);
 
@@ -38,13 +36,7 @@
 			const res = await fetch('/api/ai/enrich', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					description: draft.description,
-					budget: draft.budget || undefined,
-					deadline: draft.deadline || undefined,
-					solverType: draft.solverType !== 'any' ? draft.solverType : undefined,
-					minReputation: draft.minReputation > 0 ? draft.minReputation : undefined,
-				}),
+				body: JSON.stringify({ description: draft.description }),
 			});
 			const data = await res.json();
 			if (!data.ok) {
@@ -243,7 +235,6 @@
 		streaming = false;
 		submitState = { step: '', error: null, txHash: null };
 		enriching = false;
-		chatOpen = false;
 		budgetSuggestion = null;
 		specWarnings = [];
 		phase = 'compose';
@@ -312,7 +303,7 @@
 	<!-- COMPOSE PHASE -->
 	<div class="mb-4 ani">
 		<h2 class="text-base font-bold text-white">Create Task</h2>
-		<p class="text-text-dim text-xs mt-0.5">Describe what you need — AI will structure the spec</p>
+		<p class="text-text-dim text-xs mt-0.5">Describe what you need — AI will generate the full spec</p>
 	</div>
 
 	{#if submitState.error}
@@ -323,28 +314,8 @@
 
 	<ComposePanel
 		bind:description={draft.description}
-		bind:budget={draft.budget}
-		bind:deadline={draft.deadline}
-		bind:solverType={draft.solverType}
-		bind:minReputation={draft.minReputation}
 		{enriching}
-		bind:chatOpen
 		walletConnected={wallet.isConnected}
 		onEnrich={handleEnrich}
-		onChat={() => chatOpen = !chatOpen}
 	/>
-
-	{#if chatOpen}
-		<div class="mt-4 ani">
-			<ChatPanel
-				bind:messages
-				bind:streaming
-				onSend={handleChatSend}
-				compact={false}
-				walletConnected={wallet.isConnected}
-				disabled={enriching}
-				placeholder="Describe your task and AI will help structure it..."
-			/>
-		</div>
-	{/if}
 {/if}
