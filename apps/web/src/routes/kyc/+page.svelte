@@ -4,16 +4,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { executeTx } from '$lib/tx';
 	import { KYC_GATEWAY } from '$lib/addresses';
-
-	const LINK_SELF_AGENT_ABI = [
-		{
-			name: 'linkSelfAgent',
-			type: 'function',
-			stateMutability: 'nonpayable',
-			inputs: [{ name: 'selfAgentId', type: 'uint256' }],
-			outputs: [],
-		},
-	] as const;
+	import { KYC_GATEWAY_ABI } from '$lib/constants';
 
 	let walletAddress = $state('');
 	let agentName = $state('');
@@ -129,7 +120,7 @@
 				chain: wallet.chain,
 				account: wallet.address,
 				address: KYC_GATEWAY,
-				abi: LINK_SELF_AGENT_ABI,
+				abi: KYC_GATEWAY_ABI,
 				functionName: 'linkSelfAgent',
 				args: [BigInt(selfAgentId)],
 				onStep: (msg) => { linkStep = msg; },

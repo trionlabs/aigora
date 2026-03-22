@@ -5,16 +5,10 @@ const EVENT_NAMES = ['HumanVerified'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
 
 /**
- * Handle a decoded KYCGateway log.
- *
- * ABI event signature (from abis.ts):
- *   HumanVerified(address indexed account, uint256 selfAgentId)
- *
- * Updates the agents table to mark the account as self-verified.
+ * HumanVerified(address indexed account, uint256 selfAgentId)
  *
  * Uses direct .update() instead of queueUpsert because this is a conditional
- * update (must find the agent first). This matches the pattern used by
- * URIUpdated and MetadataSet in agent-registry.ts.
+ * update (must find the agent first). Matches URIUpdated/MetadataSet in agent-registry.ts.
  */
 export async function handleKYCGatewayLog(log: Log): Promise<void> {
   const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };

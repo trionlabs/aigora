@@ -284,3 +284,13 @@ export const SET_AGENT_ID_ABI = [
     outputs: [],
   },
 ] as const;
+
+export const KYC_GATEWAY_ABI = [
+  {
+    name: "linkSelfAgent",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "selfAgentId", type: "uint256" }],
+    outputs: [],
+  },
+] as const;

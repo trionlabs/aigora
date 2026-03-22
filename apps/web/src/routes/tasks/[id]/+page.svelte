@@ -404,8 +404,7 @@
 				txError = 'Could not verify KYC status. Try again.';
 				return;
 			}
-		}
-		if (solverType === 'bot') {
+		} else if (solverType === 'bot') {
 			try {
 				const res = await fetch(`/api/kyc/check?address=${wallet.address}`);
 				const { verified } = await res.json();
