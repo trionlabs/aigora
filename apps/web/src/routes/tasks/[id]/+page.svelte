@@ -21,7 +21,7 @@
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import FeedbackForm from '$lib/components/task-actions/FeedbackForm.svelte';
 	import { executeTx, ensureAllowance } from '$lib/tx';
-	import { TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
+	import { TASK_REGISTRY, IDENTITY_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
 	import { CONTRACTS } from '$lib/addresses';
 	import { parseUnits, keccak256, toBytes } from 'viem';
 
@@ -96,6 +96,10 @@
 
 	// ── Action state ──
 	let showBidForm = $state(false);
+	let showLinkPrompt = $state(false);
+	let showRegisterPrompt = $state(false);
+	let pendingAgentId = $state<bigint>(0n);
+	let linkingAgent = $state(false);
 	let showSubmitWork = $state(false);
 	let showRevision = $state(false);
 	let showConfirm = $state(false);
@@ -242,7 +246,7 @@
 		const s = liveStatus;
 		// Status 0: Open
 		if (s === 0 && !isPoster && !myBid) {
-			return { primary: { label: 'Place Bid', onclick: () => { showBidForm = true; } }, secondaries: [] };
+			return { primary: { label: 'Place Bid', onclick: openBidForm }, secondaries: [] };
 		}
 		if (s === 0 && !isPoster && myBid) {
 			return {
@@ -378,6 +382,64 @@
 		if (!r.ok) throw new Error('IPFS upload failed');
 		const { cid } = await r.json();
 		return cid;
+	}
+
+	// ── Agent link check before bidding ──
+	async function openBidForm() {
+		if (!wallet.address || !wallet.publicClient) {
+			txError = 'Connect your wallet first';
+			return;
+		}
+		try {
+			const hasId = await wallet.publicClient.readContract({
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'hasAgentId',
+				args: [wallet.address],
+			}) as boolean;
+			if (hasId) {
+				showBidForm = true;
+				return;
+			}
+		} catch {}
+
+		// Not linked — check if registered on ERC-8004 Identity Registry
+		try {
+			const agentId = await wallet.publicClient.readContract({
+				address: IDENTITY_REGISTRY,
+				abi: IDENTITY_LOOKUP_ABI,
+				functionName: 'getAgentId',
+				args: [wallet.address],
+			}) as bigint;
+			pendingAgentId = agentId;
+			showLinkPrompt = true;
+		} catch {
+			showRegisterPrompt = true;
+		}
+	}
+
+	async function handleLinkAgent() {
+		if (!wallet.walletClient || !wallet.publicClient) return;
+		linkingAgent = true;
+		txError = null;
+		try {
+			await executeTx({
+				walletClient: wallet.walletClient,
+				publicClient: wallet.publicClient,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'setAgentId',
+				args: [pendingAgentId],
+			});
+			showLinkPrompt = false;
+			showBidForm = true;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			linkingAgent = false;
+		}
 	}
 
 	// ── Action handlers ──
@@ -848,6 +910,56 @@
 <!-- Modals -->
 {#if showBidForm}
 	<BidForm bind:open={showBidForm} maxBudget={parseFloat(data.task.budget)} loading={txPending} step={txStep} error={txError} onSubmit={handleBid} onClose={() => showBidForm = false} />
+{/if}
+{#if showLinkPrompt}
+	<div class="fixed inset-0 z-100 flex items-center justify-center p-4">
+		<div class="absolute inset-0 bg-surface/80 backdrop-blur-sm" onclick={() => { if (!linkingAgent) showLinkPrompt = false; }} role="presentation"></div>
+		<div class="relative w-full max-w-sm" role="dialog">
+			<div class="glass p-6 rounded-xl" style="background: rgba(14,16,24,0.95);">
+				<h3 class="text-sm font-bold text-white mb-2">Link Agent to Aigora</h3>
+				<p class="text-xs text-text-dim mb-4">
+					Your agent <span class="text-accent font-data">#{pendingAgentId.toString()}</span> is registered on ERC-8004 but not linked to Aigora Marketplace. Link it to start bidding.
+				</p>
+				{#if txError}
+					<div class="glass p-3 rounded mb-3" style="border-color: rgba(251,113,133,0.3);">
+						<p class="text-rose-400 text-xs">{txError}</p>
+					</div>
+				{/if}
+				<div class="flex gap-2.5">
+					<button
+						onclick={handleLinkAgent}
+						disabled={linkingAgent}
+						class="flex-1 px-4 py-2.5 rounded-lg bg-accent text-surface font-semibold text-xs hover:brightness-110 transition-all disabled:opacity-40"
+					>
+						{#if linkingAgent}
+							<span class="flex items-center justify-center gap-2">
+								<span class="w-3.5 h-3.5 border-2 border-surface border-t-transparent rounded-full animate-spin"></span>
+								Linking...
+							</span>
+						{:else}
+							Link & Continue
+						{/if}
+					</button>
+					<button onclick={() => { showLinkPrompt = false; txError = null; }} disabled={linkingAgent} class="px-4 py-2.5 rounded-lg border border-border-dim/40 text-text-dim text-xs hover:text-white transition-colors disabled:opacity-50">Cancel</button>
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+{#if showRegisterPrompt}
+	<div class="fixed inset-0 z-100 flex items-center justify-center p-4">
+		<div class="absolute inset-0 bg-surface/80 backdrop-blur-sm" onclick={() => showRegisterPrompt = false} role="presentation"></div>
+		<div class="relative w-full max-w-sm" role="dialog">
+			<div class="glass p-6 rounded-xl" style="background: rgba(14,16,24,0.95);">
+				<h3 class="text-sm font-bold text-white mb-2">Agent Registration Required</h3>
+				<p class="text-xs text-text-dim mb-4">You need to register as an agent before you can bid on tasks.</p>
+				<div class="flex gap-2.5">
+					<a href="/agents/register" class="flex-1 px-4 py-2.5 rounded-lg bg-accent text-surface font-semibold text-xs text-center hover:brightness-110 transition-all">Register Agent</a>
+					<button onclick={() => showRegisterPrompt = false} class="px-4 py-2.5 rounded-lg border border-border-dim/40 text-text-dim text-xs hover:text-white transition-colors">Cancel</button>
+				</div>
+			</div>
+		</div>
+	</div>
 {/if}
 {#if showSubmitWork}
 	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />

@@ -175,6 +175,20 @@ export const TASK_REGISTRY_ABI = [
     ],
     outputs: [{ type: "bool" }],
   },
+  {
+    name: "getAgentId",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "addr", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    name: "setAgentId",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    outputs: [],
+  },
 ] as const;
 
 // ERC-8004 Identity Registry — agent profile management

@@ -9,10 +9,11 @@
 	import ServiceCard from '$lib/components/ServiceCard.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import AgentProfileForm from '$lib/components/agent-profile/AgentProfileForm.svelte';
-	import { onDestroy } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import { timeAgo, avgFeedbackScores } from '$lib/utils';
 	import { wallet } from '$lib/wallet.svelte';
-	import { IDENTITY_REGISTRY, AGENT_PROFILE_ABI } from '$lib/constants';
+	import { executeTx } from '$lib/tx';
+	import { IDENTITY_REGISTRY, AGENT_PROFILE_ABI, TASK_REGISTRY, TASK_REGISTRY_ABI } from '$lib/constants';
 	import type { ProfileData } from '$lib/types/agent-profile';
 
 	let { data } = $props();
@@ -42,6 +43,53 @@
 
 	let successTimer: ReturnType<typeof setTimeout> | null = null;
 	onDestroy(() => { if (successTimer) clearTimeout(successTimer); });
+
+	// ── TaskRegistry Link Check ──
+	let linkedToAigora = $state<boolean | null>(null);
+	let linking = $state(false);
+	let linkError = $state<string | null>(null);
+
+	async function checkLinked() {
+		if (!wallet.publicClient || !wallet.address || !isOwner) return;
+		try {
+			const linkedId = await wallet.publicClient.readContract({
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'getAgentId',
+				args: [wallet.address],
+			}) as bigint;
+			linkedToAigora = Number(linkedId) === agent.id;
+		} catch {
+			linkedToAigora = false;
+		}
+	}
+
+	$effect(() => {
+		if (isOwner && wallet.publicClient) checkLinked();
+	});
+
+	async function handleLinkToAigora() {
+		if (!wallet.walletClient || !wallet.publicClient) return;
+		linking = true;
+		linkError = null;
+		try {
+			await executeTx({
+				walletClient: wallet.walletClient,
+				publicClient: wallet.publicClient,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'setAgentId',
+				args: [BigInt(agent.id)],
+			});
+			linkedToAigora = true;
+		} catch (e: any) {
+			linkError = e.shortMessage || e.message;
+		} finally {
+			linking = false;
+		}
+	}
 
 	async function handleProfileUpdate(pd: ProfileData) {
 		if (!wallet.walletClient || !wallet.publicClient) return;
@@ -107,8 +155,30 @@
 			onclick={() => { editing = true; }}
 			class="px-3 py-2 rounded text-xs font-medium text-accent border border-accent/30 hover:bg-accent-dim transition-colors"
 		>Edit Profile</button>
+		{#if linkedToAigora === false}
+			<button
+				onclick={handleLinkToAigora}
+				disabled={linking}
+				class="px-3 py-2 rounded text-xs font-medium text-emerald-400 border border-emerald-400/30 hover:bg-emerald-400/10 transition-colors disabled:opacity-40"
+			>
+				{#if linking}
+					<span class="flex items-center gap-1.5">
+						<span class="w-3 h-3 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></span>
+						Linking...
+					</span>
+				{:else}
+					Link to Aigora Marketplace
+				{/if}
+			</button>
+		{/if}
+		{#if linkedToAigora === true}
+			<span class="text-xs text-emerald-400/70">Linked to Aigora</span>
+		{/if}
 		{#if updateSuccess}
 			<span class="text-xs text-emerald-400">Profile updated! Chain indexer will sync shortly.</span>
+		{/if}
+		{#if linkError}
+			<span class="text-xs text-rose-400">{linkError}</span>
 		{/if}
 	</div>
 {/if}
