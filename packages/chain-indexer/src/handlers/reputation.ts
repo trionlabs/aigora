@@ -62,11 +62,11 @@ export async function handleReputationLog(log: Log): Promise<void> {
         log_index: Number(logIndex),
       }, 'id');
 
-      // Atomic increment — no read-modify-write race (remains direct RPC)
-      const { error: incErr } = await sb.rpc('increment_feedback_count', {
-        p_agent_address: args.clientAddress.toLowerCase(),
+      // Atomic increment on the agent receiving feedback (by ID)
+      const { error: incErr } = await sb.rpc('increment_feedback_count_by_id', {
+        p_agent_id: Number(args.agentId),
       });
-      if (incErr) console.error('[reputation] increment_feedback_count error:', incErr.message);
+      if (incErr) console.error('[reputation] increment_feedback_count_by_id error:', incErr.message);
 
       // Activity feed
       queueUpsert('activity_feed', {

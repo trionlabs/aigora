@@ -11,11 +11,13 @@ export function startHealthServer(): void {
 
   server = http.createServer(async (_req, res) => {
     try {
-      const contracts: Record<string, string> = {};
-      for (const def of CONTRACT_DEFS) {
-        const block = await getLastProcessedBlock(def.name);
-        contracts[def.name] = block.toString();
-      }
+      const entries = await Promise.all(
+        CONTRACT_DEFS.map(async (def) => {
+          const block = await getLastProcessedBlock(def.name);
+          return [def.name, block.toString()] as const;
+        }),
+      );
+      const contracts = Object.fromEntries(entries);
 
       const body = JSON.stringify(
         {

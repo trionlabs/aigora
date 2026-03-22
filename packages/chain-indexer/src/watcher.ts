@@ -24,24 +24,33 @@ export function startWatchers(client: PublicClient): void {
       pollingInterval: 5_000, // 5s — Celo block time
       onLogs: async (logs) => {
         let maxBlock = 0n;
+
+        // Batch-fetch unique blocks and transactions in parallel
+        const uniqueBlocks = [...new Set(logs.map((l) => l.blockNumber!))];
+        const uniqueTxHashes = [...new Set(logs.map((l) => l.transactionHash!))];
+
+        const [blockResults, txResults] = await Promise.all([
+          Promise.all(uniqueBlocks.map((bn) => client.getBlock({ blockNumber: bn }).catch(() => null))),
+          Promise.all(uniqueTxHashes.map((h) => client.getTransaction({ hash: h }).catch(() => null))),
+        ]);
+
+        const blockMap = new Map<bigint, bigint>();
+        for (let i = 0; i < uniqueBlocks.length; i++) {
+          if (blockResults[i]) blockMap.set(uniqueBlocks[i], blockResults[i]!.timestamp);
+        }
+        const txMap = new Map<string, Hex>();
+        for (let i = 0; i < uniqueTxHashes.length; i++) {
+          if (txResults[i]) txMap.set(uniqueTxHashes[i], txResults[i]!.from);
+        }
+
         for (const log of logs) {
           try {
-            // Fetch block timestamp
-            const block = await client.getBlock({
-              blockNumber: log.blockNumber!,
-            });
-
-            // Fetch tx.from
-            const tx = await client.getTransaction({
-              hash: log.transactionHash!,
-            });
-
             const enriched = log as unknown as Log & {
               _timestamp: bigint;
               _txFrom: Hex;
             };
-            enriched._timestamp = block.timestamp;
-            enriched._txFrom = tx.from;
+            enriched._timestamp = blockMap.get(log.blockNumber!) ?? 0n;
+            enriched._txFrom = txMap.get(log.transactionHash!) ?? '0x0' as Hex;
 
             await def.handler(enriched);
 

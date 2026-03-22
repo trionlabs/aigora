@@ -51,7 +51,7 @@ export async function fetchParticipants(params?: { limit?: number; filter?: 'all
   const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
   let query = sb()
     .from("agents")
-    .select("*")
+    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id")
     .order(col, { ascending: false })
     .limit(params?.limit ?? 50);
 
@@ -79,7 +79,7 @@ export async function fetchParticipant(id: number) {
   if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("agents")
-    .select("*")
+    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id")
     .eq("id", id)
     .single();
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addr, timeAgo, categoryLabel, categoryColor } from '$lib/utils';
-  let { participant }: { participant: any } = $props();
+  import type { Participant } from '@aigora/types';
+  let { participant }: { participant: Participant } = $props();
   let rep = $derived(participant.reputation ?? 0);
   let verified = $derived(participant.selfVerified === true);
 </script>

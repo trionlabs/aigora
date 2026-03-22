@@ -39,13 +39,13 @@
 		// Status filter
 		if (selStat !== -1) result = result.filter((t: any) => t.status === selStat);
 
-		// Worker type filter (from resolved spec workerType or solverType)
+		// Worker type filter (canonical values: 'human', 'bot', 'human+bot', 'any')
 		if (selWorker !== 'all') {
 			result = result.filter((t: any) => {
-				const wt = t.workerType || t.solverType || 'any';
-				if (selWorker === 'human') return wt === 'human' || wt === 'human_only';
-				if (selWorker === 'bot') return wt === 'bot' || wt === 'agent_only';
-				if (selWorker === 'any') return wt === 'any' || wt === 'human+bot' || wt === 'open';
+				const wt = t.solverType || 'any';
+				if (selWorker === 'human') return wt === 'human';
+				if (selWorker === 'bot') return wt === 'bot';
+				if (selWorker === 'any') return wt === 'any' || wt === 'human+bot';
 				return true;
 			});
 		}
