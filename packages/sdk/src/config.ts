@@ -14,6 +14,8 @@ export interface ContractAddresses {
   escrowVault: `0x${string}`;
   disputeResolver: `0x${string}`;
   paymaster: `0x${string}`;
+  humanRegistry?: `0x${string}`;
+  humanTaskRegistry?: `0x${string}`;
 }
 
 // ERC-8004 deployed addresses on Celo Sepolia

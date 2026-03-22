@@ -27,38 +27,40 @@ contract EscrowVault is ReentrancyGuard {
     }
 
     AigoraHub public hub;
-    address public taskRegistry;
     address public treasury;
 
-    mapping(uint256 => Escrow) public escrows;
+    // Multi-registry: any authorized registry can manage escrows
+    mapping(address => bool) public authorizedRegistries;
+    // Namespaced keys: keccak256(registry, taskId) prevents ID collisions
+    mapping(bytes32 => Escrow) public escrows;
 
     event Deposited(
-        uint256 indexed taskId,
+        bytes32 indexed escrowId,
         address indexed depositor,
         address token,
         uint256 amount,
         uint256 fee
     );
     event Released(
-        uint256 indexed taskId,
+        bytes32 indexed escrowId,
         address indexed beneficiary,
         uint256 amount
     );
     event Refunded(
-        uint256 indexed taskId,
+        bytes32 indexed escrowId,
         address indexed depositor,
         uint256 amount
     );
-    event Disputed(uint256 indexed taskId);
+    event Disputed(bytes32 indexed escrowId);
     event DisputeSettled(
-        uint256 indexed taskId,
+        bytes32 indexed escrowId,
         Resolution resolution,
         uint256 workerAmount,
         uint256 posterAmount
     );
 
-    modifier onlyTaskRegistry() {
-        require(msg.sender == taskRegistry, "Only TaskRegistry");
+    modifier onlyAuthorizedRegistry() {
+        require(authorizedRegistries[msg.sender], "Not authorized registry");
         _;
     }
 
@@ -67,12 +69,21 @@ contract EscrowVault is ReentrancyGuard {
         treasury = _treasury;
     }
 
+    function setAuthorizedRegistry(address registry, bool authorized) external {
+        require(
+            hub.hasRole(hub.DEFAULT_ADMIN_ROLE(), msg.sender),
+            "Only hub admin"
+        );
+        authorizedRegistries[registry] = authorized;
+    }
+
+    // Backwards compat: setTaskRegistry authorizes a single registry
     function setTaskRegistry(address _taskRegistry) external {
         require(
             hub.hasRole(hub.DEFAULT_ADMIN_ROLE(), msg.sender),
             "Only hub admin"
         );
-        taskRegistry = _taskRegistry;
+        authorizedRegistries[_taskRegistry] = true;
     }
 
     function setTreasury(address _treasury) external {
@@ -84,6 +95,11 @@ contract EscrowVault is ReentrancyGuard {
         treasury = _treasury;
     }
 
+    // Compute namespaced escrow ID from registry + taskId
+    function computeEscrowId(address registry, uint256 taskId) public pure returns (bytes32) {
+        return keccak256(abi.encodePacked(registry, taskId));
+    }
+
     // ── Core ─────────────────────────────────────────────────────────
 
     function deposit(
@@ -91,13 +107,14 @@ contract EscrowVault is ReentrancyGuard {
         address depositor,
         address token,
         uint256 amount
-    ) external onlyTaskRegistry nonReentrant {
-        require(escrows[taskId].depositor == address(0), "Escrow exists");
+    ) external onlyAuthorizedRegistry nonReentrant {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        require(escrows[escrowId].depositor == address(0), "Escrow exists");
         uint256 fee = (amount * hub.platformFeeBps()) / 10000;
 
         IERC20(token).safeTransferFrom(depositor, address(this), amount);
 
-        escrows[taskId] = Escrow({
+        escrows[escrowId] = Escrow({
             depositor: depositor,
             beneficiary: address(0),
             token: token,
@@ -106,19 +123,21 @@ contract EscrowVault is ReentrancyGuard {
             status: EscrowStatus.Locked
         });
 
-        emit Deposited(taskId, depositor, token, amount, fee);
+        emit Deposited(escrowId, depositor, token, amount, fee);
     }
 
     function setBeneficiary(
         uint256 taskId,
         address beneficiary
-    ) external onlyTaskRegistry {
-        require(escrows[taskId].status == EscrowStatus.Locked, "Not locked");
-        escrows[taskId].beneficiary = beneficiary;
+    ) external onlyAuthorizedRegistry {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        require(escrows[escrowId].status == EscrowStatus.Locked, "Not locked");
+        escrows[escrowId].beneficiary = beneficiary;
     }
 
-    function release(uint256 taskId) external onlyTaskRegistry nonReentrant {
-        Escrow storage e = escrows[taskId];
+    function release(uint256 taskId) external onlyAuthorizedRegistry nonReentrant {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        Escrow storage e = escrows[escrowId];
         require(e.status == EscrowStatus.Locked, "Not locked");
         require(e.beneficiary != address(0), "No beneficiary");
 
@@ -130,11 +149,12 @@ contract EscrowVault is ReentrancyGuard {
             IERC20(e.token).safeTransfer(treasury, e.platformFee);
         }
 
-        emit Released(taskId, e.beneficiary, workerPayout);
+        emit Released(escrowId, e.beneficiary, workerPayout);
     }
 
-    function refund(uint256 taskId) external onlyTaskRegistry nonReentrant {
-        Escrow storage e = escrows[taskId];
+    function refund(uint256 taskId) external onlyAuthorizedRegistry nonReentrant {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        Escrow storage e = escrows[escrowId];
         require(
             e.status == EscrowStatus.Locked || e.status == EscrowStatus.Disputed,
             "Not refundable"
@@ -143,23 +163,23 @@ contract EscrowVault is ReentrancyGuard {
         e.status = EscrowStatus.Refunded;
         IERC20(e.token).safeTransfer(e.depositor, e.amount);
 
-        emit Refunded(taskId, e.depositor, e.amount);
+        emit Refunded(escrowId, e.depositor, e.amount);
     }
 
-    function dispute(uint256 taskId) external onlyTaskRegistry {
-        Escrow storage e = escrows[taskId];
+    function dispute(uint256 taskId) external onlyAuthorizedRegistry {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        Escrow storage e = escrows[escrowId];
         require(e.status == EscrowStatus.Locked, "Not locked");
         e.status = EscrowStatus.Disputed;
-        emit Disputed(taskId);
+        emit Disputed(escrowId);
     }
-
-    // ── New: Dispute Resolution ──────────────────────────────────────
 
     function resolveDispute(
         uint256 taskId,
         Resolution resolution
-    ) external onlyTaskRegistry nonReentrant {
-        Escrow storage e = escrows[taskId];
+    ) external onlyAuthorizedRegistry nonReentrant {
+        bytes32 escrowId = computeEscrowId(msg.sender, taskId);
+        Escrow storage e = escrows[escrowId];
         require(e.status == EscrowStatus.Disputed, "Not disputed");
 
         uint256 workerAmount;
@@ -190,12 +210,22 @@ contract EscrowVault is ReentrancyGuard {
             }
         }
 
-        emit DisputeSettled(taskId, resolution, workerAmount, posterAmount);
+        emit DisputeSettled(escrowId, resolution, workerAmount, posterAmount);
     }
 
     // ── Views ────────────────────────────────────────────────────────
 
     function getEscrow(uint256 taskId) external view returns (Escrow memory) {
-        return escrows[taskId];
+        // Legacy: compute from msg.sender for backwards compat
+        // For direct queries, use getEscrowById
+        return escrows[computeEscrowId(msg.sender, taskId)];
+    }
+
+    function getEscrowById(bytes32 escrowId) external view returns (Escrow memory) {
+        return escrows[escrowId];
+    }
+
+    function getEscrowFor(address registry, uint256 taskId) external view returns (Escrow memory) {
+        return escrows[computeEscrowId(registry, taskId)];
     }
 }

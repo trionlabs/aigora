@@ -4,6 +4,8 @@ export { TaskManager } from "./tasks";
 export { ReputationManager } from "./reputation";
 export type { FeedbackOptions, FeedbackEntry, ReputationSummary } from "./reputation";
 export { IPFSManager } from "./ipfs";
+export { HumanManager } from "./humans";
+export { HumanTaskManager } from "./humanTasks";
 export type { AigoraConfig, ContractAddresses } from "./config";
 export { ERC8004_ADDRESSES } from "./config";
 export type { ContractContext } from "./helpers";

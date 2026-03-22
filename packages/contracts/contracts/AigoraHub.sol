@@ -7,9 +7,11 @@ contract AigoraHub is AccessControl {
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
 
     address public taskRegistry;
+    address public humanTaskRegistry;
     address public escrowVault;
     address public identityRegistry; // ERC-8004
     address public reputationRegistry; // ERC-8004
+    address public humanRegistry;
     address public disputeResolver;
     address public paymaster;
 
@@ -46,6 +48,10 @@ contract AigoraHub is AccessControl {
         else if (nameHash == keccak256("disputeResolver"))
             disputeResolver = addr;
         else if (nameHash == keccak256("paymaster")) paymaster = addr;
+        else if (nameHash == keccak256("humanTaskRegistry"))
+            humanTaskRegistry = addr;
+        else if (nameHash == keccak256("humanRegistry"))
+            humanRegistry = addr;
         else revert("Unknown contract");
         emit ContractUpdated(name, addr);
     }
