@@ -16,12 +16,3 @@ export const USDC_ADDRESS = '0x01C5C0122039549AD1493B8220cABEdD739BC44E' as Hex;
 
 // KYCGateway contract on Celo Sepolia (extends SelfVerificationRoot)
 export const KYC_GATEWAY = '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A' as Hex;
-
-// Rent-a-Human contracts (fresh Hub deployment)
-export const HUMAN_CONTRACTS = {
-  aigoraHub: '0xb48348A444f7a42BB2e41fE67DfC98dFf0c8D5B4' as Hex,
-  escrowVault: '0x6224A8674828a30D16f21b9328dbBA0BeAAB89d2' as Hex,
-  humanRegistry: '0xdD7CCb24357a0D16C1805Be97189234e3E977574' as Hex,
-  humanTaskRegistry: '0x8644989Fd289d3777d717d58658ef7DA0d53faD4' as Hex,
-  kycGateway: '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A' as Hex,
-};

@@ -1,7 +1,6 @@
+import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchAgents } from '$lib/server/indexer';
 
 export const load: PageServerLoad = async () => {
-  const agents = await fetchAgents();
-  return { agents };
+	throw redirect(301, '/people?tab=agents');
 };
