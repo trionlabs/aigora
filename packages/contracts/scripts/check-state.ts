@@ -7,7 +7,7 @@ async function main() {
   // TaskRegistry
   const taskReg = await ethers.getContractAt(
     "TaskRegistry",
-    "0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33"
+    "0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6"
   );
   const total = await taskReg.totalTasks();
   console.log("Total tasks:", total.toString());

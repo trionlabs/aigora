@@ -16,13 +16,13 @@ const client = new AigoraClient({
   rpcUrl: "https://forno.celo-sepolia.celo-testnet.org/",
   privateKey: process.env.AGENT_PRIVATE_KEY as `0x${string}`,
   contracts: {
-    aigoraHub: "0xD4BCD5511f56997e9E9f9F420c6eEB128c4d61ae",
+    aigoraHub: "0x23632DeAA735f40da5EEB922565f5699dC083284",
     identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
     reputationRegistry: "0x8004B663056A597Dffe9eCcC1965A193B7388713",
-    taskRegistry: "0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33",
-    escrowVault: "0x84Da4172E05634da7Df97f455A2b3f752a33F06e",
-    disputeResolver: "0x92AC613a543598548bCB426316F16e1a10a4Eba4",
-    paymaster: "0xCc23b27102C55a20526B92F42AaB4f05F428D53A",
+    taskRegistry: "0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6",
+    escrowVault: "0xBc920203d911e5935a1E81D60F288e673BC2a1d7",
+    disputeResolver: "0x95cFDf6AE970F807fadBee92622fDca8fB5d3C79",
+    paymaster: "0xcad096bCC41B146F3e6Cf0E1B146904551Eb6529",
   },
   pinataApiKey: process.env.PINATA_API_KEY,
 });

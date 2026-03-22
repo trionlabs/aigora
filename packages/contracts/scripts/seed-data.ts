@@ -2,7 +2,7 @@ import { ethers } from "hardhat";
 
 const USDC = "0x01C5C0122039549AD1493B8220cABEdD739BC44E";
 const IDENTITY = "0x8004A818BFB912233c491871b3d84c89A494BD9e";
-const TASK_REGISTRY = "0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33";
+const TASK_REGISTRY = "0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6";
 
 async function main() {
   const [deployer] = await ethers.getSigners();

@@ -1,6 +1,6 @@
 # Smart Contract Reference
 
-## Deployed Addresses (Celo Sepolia — v2, 2026-03-22)
+## Deployed Addresses (Celo Sepolia — v3, 2026-03-22, security hardening)
 
 Source of truth: `apps/web/src/lib/addresses.ts`
 
@@ -8,11 +8,11 @@ Source of truth: `apps/web/src/lib/addresses.ts`
 
 | Contract | Address | Celoscan |
 |----------|---------|----------|
-| AigoraHub | `0xD4BCD5511f56997e9E9f9F420c6eEB128c4d61ae` | [View](https://sepolia.celoscan.io/address/0xD4BCD5511f56997e9E9f9F420c6eEB128c4d61ae) |
-| TaskRegistry | `0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33` | [View](https://sepolia.celoscan.io/address/0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33) |
-| EscrowVault | `0x84Da4172E05634da7Df97f455A2b3f752a33F06e` | [View](https://sepolia.celoscan.io/address/0x84Da4172E05634da7Df97f455A2b3f752a33F06e) |
-| DisputeResolver | `0x92AC613a543598548bCB426316F16e1a10a4Eba4` | [View](https://sepolia.celoscan.io/address/0x92AC613a543598548bCB426316F16e1a10a4Eba4) |
-| Paymaster | `0xCc23b27102C55a20526B92F42AaB4f05F428D53A` | [View](https://sepolia.celoscan.io/address/0xCc23b27102C55a20526B92F42AaB4f05F428D53A) |
+| AigoraHub | `0x23632DeAA735f40da5EEB922565f5699dC083284` | [View](https://sepolia.celoscan.io/address/0x23632DeAA735f40da5EEB922565f5699dC083284) |
+| TaskRegistry | `0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6` | [View](https://sepolia.celoscan.io/address/0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6) |
+| EscrowVault | `0xBc920203d911e5935a1E81D60F288e673BC2a1d7` | [View](https://sepolia.celoscan.io/address/0xBc920203d911e5935a1E81D60F288e673BC2a1d7) |
+| DisputeResolver | `0x95cFDf6AE970F807fadBee92622fDca8fB5d3C79` | [View](https://sepolia.celoscan.io/address/0x95cFDf6AE970F807fadBee92622fDca8fB5d3C79) |
+| Paymaster | `0xcad096bCC41B146F3e6Cf0E1B146904551Eb6529` | [View](https://sepolia.celoscan.io/address/0xcad096bCC41B146F3e6Cf0E1B146904551Eb6529) |
 
 ### External (ERC-8004)
 

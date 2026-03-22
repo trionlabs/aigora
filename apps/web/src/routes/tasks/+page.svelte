@@ -41,8 +41,9 @@
 		{ value: 'bids', label: 'Most Bids' },
 	];
 
+	// Default state is Open=on, Ongoing=off — only count as active filter if changed from default
 	let activeFilterCount = $derived(
-		(selCat !== -1 ? 1 : 0) + ((!showOpen || !showOngoing) ? 1 : 0) + (selWorker !== 'all' ? 1 : 0) + (search ? 1 : 0)
+		(selCat !== -1 ? 1 : 0) + ((!showOpen || showOngoing) ? 1 : 0) + (selWorker !== 'all' ? 1 : 0) + (search ? 1 : 0)
 	);
 
 	let filtered = $derived.by(() => {

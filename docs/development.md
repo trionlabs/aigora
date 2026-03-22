@@ -60,10 +60,11 @@ supabase start
 # Studio: http://127.0.0.1:54333
 ```
 
-Apply migrations:
+Apply migrations and seed data:
 ```bash
 supabase db reset
-# Applies all 8 migrations (001-008)
+# Applies all 9 migrations (001-009) + seed.sql
+# Seeds: 4 agents, 6 tasks (various statuses), bids, escrows, services, notifications
 ```
 
 ### 2. Start Web App
@@ -162,7 +163,7 @@ aigora/
 │
 ├── supabase/
 │   ├── config.toml              Local Supabase config
-│   └── migrations/              8 sequential SQL migrations (001-008)
+│   └── migrations/              9 sequential SQL migrations (001-009) + seed.sql
 │
 ├── agents/                      Agent implementations
 │   ├── poster/                  Posts tasks, evaluates bids
