@@ -18,12 +18,46 @@
 	import ReviewPanel from '$lib/components/task-create/ReviewPanel.svelte';
 	import SubmitFlow from '$lib/components/task-create/SubmitFlow.svelte';
 
+	import { browser } from '$app/environment';
+
+	const DRAFT_KEY = 'aigora:task-draft';
+
+	function loadDraft(): TaskDraft {
+		if (!browser) return defaultDraft();
+		try {
+			const saved = localStorage.getItem(DRAFT_KEY);
+			if (saved) {
+				const parsed = JSON.parse(saved);
+				return { ...defaultDraft(), ...parsed };
+			}
+		} catch {}
+		return defaultDraft();
+	}
+
+	function saveDraft(d: TaskDraft) {
+		if (!browser) return;
+		try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch {}
+	}
+
+	function clearDraft() {
+		if (!browser) return;
+		try { localStorage.removeItem(DRAFT_KEY); } catch {}
+	}
+
 	// ── State ──
 	let phase = $state<'compose' | 'review' | 'submitting' | 'done'>('compose');
-	let draft = $state<TaskDraft>(defaultDraft());
+	let draft = $state<TaskDraft>(loadDraft());
 	let messages = $state<ChatMessage[]>([]);
 	let streaming = $state(false);
 	let submitState = $state({ step: '', error: null as string | null, txHash: null as string | null });
+	let hasSavedDraft = $state(browser && !!localStorage.getItem(DRAFT_KEY));
+
+	// Auto-save draft on changes (debounced via $effect)
+	$effect(() => {
+		const d = draft;
+		if (phase === 'done') return;
+		saveDraft(d);
+	});
 
 	let enriching = $state(false);
 	let enrichAbort = $state<AbortController | null>(null);
@@ -267,6 +301,7 @@
 			submitState.step = 'Waiting for confirmation...';
 			await wallet.publicClient!.waitForTransactionReceipt({ hash: ph });
 			submitState.txHash = ph;
+			clearDraft();
 			phase = 'done';
 		} catch (e: any) {
 			submitState.error = e.shortMessage || e.message || 'Failed';
@@ -298,6 +333,7 @@
 	function resetAll() {
 		enrichAbort?.abort('user-cancelled');
 		chatAbort?.abort();
+		clearDraft();
 		draft = defaultDraft();
 		messages = [];
 		streaming = false;
@@ -375,6 +411,16 @@
 		<h2 class="text-base font-bold text-white">Create Task</h2>
 		<p class="text-text-dim text-xs mt-0.5">Describe what you need — AI will generate the full spec</p>
 	</div>
+
+	{#if hasSavedDraft && draft.description}
+		<div class="glass px-4 py-3 mb-4 flex items-center justify-between ani" style="border-color: rgba(200,230,64,0.2)">
+			<span class="text-xs text-text-dim">Unsaved draft restored</span>
+			<button
+				onclick={() => { draft = defaultDraft(); clearDraft(); hasSavedDraft = false; }}
+				class="text-[10px] text-text-muted hover:text-rose-400 transition-colors"
+			>Discard</button>
+		</div>
+	{/if}
 
 	{#if submitState.error}
 		<div class="glass p-4 mb-4 ani" style="border-color: rgba(251,113,133,0.3)">

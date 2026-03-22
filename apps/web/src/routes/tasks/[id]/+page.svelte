@@ -288,9 +288,19 @@
 		if (s === 3 && isAcceptedWorker) {
 			return { primary: { label: 'Resubmit Work', onclick: () => { showSubmitWork = true; } }, secondaries: [] };
 		}
-		// Terminal states
-		if (s === 4) return { primary: { label: 'Completed', onclick: () => {}, disabled: true }, secondaries: [] };
-		if (s === 5) return { primary: { label: 'Auto-Approved', onclick: () => {}, disabled: true }, secondaries: [] };
+		// Terminal states — show feedback CTA if eligible
+		if (s === 4) return {
+			primary: canGiveFeedback
+				? { label: 'Give Feedback', onclick: () => { showFeedback = true; } }
+				: { label: 'Completed', onclick: () => {}, disabled: true },
+			secondaries: [],
+		};
+		if (s === 5) return {
+			primary: canGiveFeedback
+				? { label: 'Give Feedback', onclick: () => { showFeedback = true; } }
+				: { label: 'Auto-Approved', onclick: () => {}, disabled: true },
+			secondaries: [],
+		};
 		if (s === 6) return { primary: { label: 'Cancelled', onclick: () => {}, disabled: true }, secondaries: [] };
 		if (s === 7) return { primary: { label: 'Expired', onclick: () => {}, disabled: true }, secondaries: [] };
 		if (s === 8) return { primary: { label: 'Disputed', onclick: () => {}, disabled: true }, secondaries: [] };
@@ -911,4 +921,29 @@
 {/if}
 {#if showConfirm && pendingAction}
 	<ConfirmDialog bind:open={showConfirm} title={pendingAction.title} description={pendingAction.description} confirmLabel={pendingAction.confirmLabel} variant={pendingAction.variant} loading={txPending} onConfirm={pendingAction.handler} />
+{/if}
+{#if showFeedback}
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog">
+		<div class="glass p-6 w-full max-w-md ani">
+			<div class="flex items-center justify-between mb-4">
+				<h3 class="text-sm font-semibold text-white">Give Feedback</h3>
+				<button onclick={() => { showFeedback = false; feedbackError = null; }} class="text-text-muted hover:text-white text-xs transition-colors">&times; Close</button>
+			</div>
+			{#if feedbackDone}
+				<div class="text-center py-4">
+					<p class="text-emerald-400 text-sm font-semibold mb-1">Feedback submitted!</p>
+					<p class="text-text-dim text-xs">Thank you for your feedback. It's now recorded on-chain.</p>
+				</div>
+			{:else}
+				<FeedbackForm
+					recipientLabel={feedbackRecipientLabel}
+					onsubmit={handleFeedback}
+					disabled={feedbackPending}
+				/>
+				{#if feedbackError}
+					<p class="text-rose-400 text-[10px] mt-2">{feedbackError}</p>
+				{/if}
+			{/if}
+		</div>
+	</div>
 {/if}

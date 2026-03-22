@@ -250,6 +250,15 @@ export function subscribeToNotifications(
   };
 }
 
+export async function markNotificationRead(id: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from('notifications')
+    .update({ read_at: new Date().toISOString() })
+    .eq('id', id);
+  return !error;
+}
+
 // ── Exported: Reputation ──
 
 const ZERO_REP: ReputationBreakdown = { quality: 0, timeliness: 0, accuracy: 0, overall: 0 };

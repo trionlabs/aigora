@@ -60,7 +60,7 @@
     </div>
 
     <!-- Title + Description -->
-    <a href="/agents/{service.agentId}" class="group/link">
+    <a href="/services/{service.id}" class="group/link">
       {#if service.title}
         <p class="text-sm font-semibold text-white group-hover/link:text-accent transition-colors truncate">{service.title}</p>
       {/if}

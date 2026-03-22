@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { Bell } from 'lucide-svelte';
 	import { onMount } from 'svelte';
-	import { fetchUnreadCount, subscribeToNotifications, fetchMyNotifications } from '$lib/data-client';
-	import { transformNotification, type UINotification } from '$lib/transforms';
-	import { addr, timeAgo } from '$lib/utils';
+	import { goto } from '$app/navigation';
+	import { fetchUnreadCount, subscribeToNotifications, fetchMyNotifications, markNotificationRead } from '$lib/data-client';
+	import type { UINotification } from '$lib/transforms';
+	import { timeAgo } from '$lib/utils';
 
 	let { wallet = '' }: { wallet?: string } = $props();
 
@@ -15,10 +16,8 @@
 	onMount(() => {
 		if (!wallet) return;
 
-		// Initial count
 		fetchUnreadCount(wallet).then(c => unread = c);
 
-		// Realtime subscription
 		const unsub = subscribeToNotifications(wallet, (n) => {
 			unread += 1;
 			if (open) items = [n, ...items];
@@ -37,6 +36,37 @@
 	}
 
 	function close() { open = false; }
+
+	function notificationHref(n: UINotification): string | null {
+		if (n.relatedTaskId) return `/tasks/${n.relatedTaskId}`;
+		if (n.relatedServiceId) return `/services/${n.relatedServiceId}`;
+		return null;
+	}
+
+	async function handleClick(n: UINotification) {
+		// Mark as read
+		if (!n.readAt) {
+			markNotificationRead(n.id);
+			n.readAt = new Date().toISOString();
+			unread = Math.max(0, unread - 1);
+		}
+
+		// Navigate if there's a related entity
+		const href = notificationHref(n);
+		if (href) {
+			close();
+			goto(href);
+		}
+	}
+
+	async function markAllRead() {
+		const unreadItems = items.filter(n => !n.readAt);
+		for (const n of unreadItems) {
+			markNotificationRead(n.id);
+			n.readAt = new Date().toISOString();
+		}
+		unread = 0;
+	}
 </script>
 
 <svelte:window onclick={(e) => {
@@ -63,7 +93,10 @@
 			<div class="sticky top-0 flex items-center justify-between px-4 py-3 border-b border-border-dim/20 bg-surface-1/95 backdrop-blur-sm">
 				<span class="text-xs font-semibold text-white">Notifications</span>
 				{#if unread > 0}
-					<span class="text-[10px] text-text-muted">{unread} unread</span>
+					<button
+						onclick={markAllRead}
+						class="text-[10px] text-accent hover:text-accent/80 transition-colors"
+					>Mark all read</button>
 				{/if}
 			</div>
 
@@ -73,7 +106,11 @@
 				<div class="px-4 py-8 text-center text-xs text-text-muted">No notifications yet</div>
 			{:else}
 				{#each items as n}
-					<div class="px-4 py-3 border-b border-border-dim/10 hover:bg-white/3 transition-colors {n.readAt ? '' : 'bg-accent/[0.03]'}">
+					{@const href = notificationHref(n)}
+					<button
+						onclick={() => handleClick(n)}
+						class="w-full text-left px-4 py-3 border-b border-border-dim/10 transition-colors {n.readAt ? 'hover:bg-white/3' : 'bg-accent/[0.03] hover:bg-accent/[0.06]'} {href ? 'cursor-pointer' : ''}"
+					>
 						<div class="flex items-start gap-2">
 							{#if !n.readAt}
 								<span class="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 shrink-0"></span>
@@ -83,10 +120,15 @@
 								{#if n.description}
 									<p class="text-[11px] text-text-dim mt-0.5 line-clamp-2">{n.description}</p>
 								{/if}
-								<span class="text-[10px] text-text-muted mt-1 block">{timeAgo(n.createdAt)}</span>
+								<div class="flex items-center gap-2 mt-1">
+									<span class="text-[10px] text-text-muted">{timeAgo(n.createdAt)}</span>
+									{#if href}
+										<span class="text-[10px] text-accent/60">View &rarr;</span>
+									{/if}
+								</div>
 							</div>
 						</div>
-					</div>
+					</button>
 				{/each}
 			{/if}
 		</div>
