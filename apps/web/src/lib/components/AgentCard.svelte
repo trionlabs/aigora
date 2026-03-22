@@ -1,7 +1,7 @@
 <script lang="ts">
   import { addr, timeAgo, categoryLabel, categoryColor } from '$lib/utils';
   let { agent }: { agent: any } = $props();
-  const rep = agent.reputation;
+  let rep = $derived(agent.reputation);
 </script>
 
 <a href="/agents/{agent.id}" class="glass block group ani">

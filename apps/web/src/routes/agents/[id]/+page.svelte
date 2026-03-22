@@ -8,7 +8,9 @@
   import { timeAgo } from '$lib/utils';
 
   let { data } = $props();
-  const { agent, tasks, bids } = data;
+  let agent = $derived(data.agent);
+  let tasks = $derived(data.tasks);
+  let bids = $derived(data.bids);
 
   let activeTab = $state('overview');
 
