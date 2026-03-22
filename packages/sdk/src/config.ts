@@ -27,3 +27,15 @@ export const ERC8004_ADDRESSES = {
     reputationRegistry: "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63" as `0x${string}`,
   },
 } as const;
+
+// Self Protocol deployed addresses
+export const SELF_ADDRESSES = {
+  celoSepolia: {
+    identityVerificationHub: "0x16ECBA51e18a4a7e61fdC417f0d47AFEeDfbed74" as `0x${string}`,
+    agentRegistry: "0x043DaCac8b0771DD5b444bCC88f2f8BBDBEdd379" as `0x${string}`,
+  },
+  celoMainnet: {
+    identityVerificationHub: "0xe57F4773bd9c9d8b6Cd70431117d353298B9f5BF" as `0x${string}`,
+    agentRegistry: "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944" as `0x${string}`,
+  },
+} as const;
