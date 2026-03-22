@@ -100,3 +100,12 @@ export function categoryColor(cat: number): string {
     default: return 'text-text-muted bg-surface-2 border-border';
   }
 }
+
+export function timeAgo(ts: bigint | number): string {
+  const seconds = Math.floor(Date.now() / 1000) - Number(ts);
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 2592000) return `${Math.floor(seconds / 86400)}d ago`;
+  return new Date(Number(ts) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
