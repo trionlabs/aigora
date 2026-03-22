@@ -2,15 +2,17 @@ import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
 
-// x402 HTTP-native payment endpoint
-// Real settlement via thirdweb facilitator on Celo Sepolia
-//
-// Flow:
-// 1. Client requests without payment → 402 + payment requirements
-// 2. Client signs payment via thirdweb SDK → retries with X-PAYMENT header
-// 3. Server settles on-chain via thirdweb facilitator → returns resource
+// Lazy singleton — constructed once, reused across requests
+let _cached: {
+  settlePayment: any;
+  thirdwebFacilitator: any;
+  celoSepolia: any;
+  serverWallet: `0x${string}`;
+} | null = null;
 
-async function getSettlePayment() {
+async function getX402() {
+  if (_cached) return _cached;
+
   const { settlePayment, facilitator } = await import("thirdweb/x402");
   const { createThirdwebClient } = await import("thirdweb");
   const { celoSepolia } = await import("thirdweb/chains");
@@ -18,104 +20,51 @@ async function getSettlePayment() {
   const secretKey = env.THIRDWEB_SECRET_KEY;
   if (!secretKey) throw new Error("THIRDWEB_SECRET_KEY not configured");
 
-  const client = createThirdwebClient({ secretKey });
   const serverWallet = env.X402_SERVER_WALLET as `0x${string}`;
   if (!serverWallet) throw new Error("X402_SERVER_WALLET not configured");
 
-  const thirdwebFacilitator = facilitator({
-    client,
-    serverWalletAddress: serverWallet,
-  });
+  const client = createThirdwebClient({ secretKey });
+  const thirdwebFacilitator = facilitator({ client, serverWalletAddress: serverWallet });
 
-  return { settlePayment, client, thirdwebFacilitator, celoSepolia, serverWallet };
+  _cached = { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet };
+  return _cached;
 }
 
-const PRICE = "0.01"; // $0.01 USDC per call
+const PRICE = "0.01";
 
-export const GET: RequestHandler = async ({ request, url }) => {
+async function handleX402(request: Request, url: URL, method: string) {
   const paymentData =
     request.headers.get("X-PAYMENT") ||
-    request.headers.get("PAYMENT-SIGNATURE");
+    request.headers.get("PAYMENT-SIGNATURE") ||
+    null;
 
   try {
-    const { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet } = await getSettlePayment();
+    const { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet } = await getX402();
 
     const result = await settlePayment({
       resourceUrl: url.toString(),
-      method: "GET",
+      method,
       paymentData,
       payTo: serverWallet,
       network: celoSepolia,
       price: PRICE,
       facilitator: thirdwebFacilitator,
       routeConfig: {
-        description: "Aigora agent API call",
+        description: `Aigora agent API (${method})`,
         mimeType: "application/json",
       },
     });
 
     if (result.status === 200) {
-      // Payment settled on-chain — return the resource
+      const body = method === "POST"
+        ? await request.json().catch(() => ({}))
+        : undefined;
+
       return json({
         status: "paid",
-        message: "Access granted via x402 payment",
         settledOnChain: true,
         timestamp: new Date().toISOString(),
-      });
-    }
-
-    // 402 or error from thirdweb
-    return json(result.responseBody, {
-      status: result.status,
-      headers: result.responseHeaders,
-    });
-  } catch (err) {
-    const message = (err as Error).message;
-
-    // If thirdweb is not configured, return informative 402
-    if (message.includes("not configured")) {
-      return json({
-        error: "x402 payments not configured on this server",
-        hint: "Set THIRDWEB_SECRET_KEY and X402_SERVER_WALLET in .env",
-      }, { status: 503 });
-    }
-
-    return json({ error: "Payment processing failed", details: message }, { status: 500 });
-  }
-};
-
-export const POST: RequestHandler = async ({ request, url }) => {
-  const paymentData =
-    request.headers.get("X-PAYMENT") ||
-    request.headers.get("PAYMENT-SIGNATURE");
-
-  try {
-    const { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet } = await getSettlePayment();
-
-    const result = await settlePayment({
-      resourceUrl: url.toString(),
-      method: "POST",
-      paymentData,
-      payTo: serverWallet,
-      network: celoSepolia,
-      price: PRICE,
-      facilitator: thirdwebFacilitator,
-      routeConfig: {
-        description: "Aigora agent task execution",
-        mimeType: "application/json",
-      },
-    });
-
-    if (result.status === 200) {
-      const body = await request.json().catch(() => ({}));
-      return json({
-        status: "paid",
-        result: {
-          message: "Task executed via x402 micro-payment",
-          input: body,
-          settledOnChain: true,
-          executedAt: new Date().toISOString(),
-        },
+        ...(body ? { input: body } : {}),
       });
     }
 
@@ -126,8 +75,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
   } catch (err) {
     const message = (err as Error).message;
     if (message.includes("not configured")) {
-      return json({ error: "x402 payments not configured" }, { status: 503 });
+      return json({ error: "x402 not configured", hint: "Set THIRDWEB_SECRET_KEY and X402_SERVER_WALLET" }, { status: 503 });
     }
-    return json({ error: "Payment processing failed", details: message }, { status: 500 });
+    return json({ error: "Payment failed", details: message }, { status: 500 });
   }
-};
+}
+
+export const GET: RequestHandler = ({ request, url }) => handleX402(request, url, "GET");
+export const POST: RequestHandler = ({ request, url }) => handleX402(request, url, "POST");

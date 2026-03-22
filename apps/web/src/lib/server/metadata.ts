@@ -37,7 +37,11 @@ export interface TaskSpec {
 const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);
 
 function ipfsToUrl(uri: string): string {
-  if (uri.startsWith('data:')) return uri; // data URIs are safe (base64-encoded JSON)
+  // data: URIs are safe from SSRF but cap size to prevent memory abuse
+  if (uri.startsWith('data:')) {
+    if (uri.length > 100_000) { console.warn('[metadata] data: URI too large, skipping'); return ''; }
+    return uri;
+  }
   if (uri.startsWith('ipfs://')) return `https://gateway.pinata.cloud/ipfs/${uri.slice(7)}`;
   if (uri.startsWith('Qm') || uri.startsWith('bafy')) return `https://gateway.pinata.cloud/ipfs/${uri}`;
   // Block arbitrary URLs to prevent SSRF — only allow known IPFS gateways
