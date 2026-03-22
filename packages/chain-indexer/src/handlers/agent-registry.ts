@@ -49,7 +49,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         type: 'AgentRegistered',
         actor: args.owner.toLowerCase(),
         data: { agentId: args.agentId.toString(), metadataURI: args.metadataURI },
-        created_at: timestamp.toString(),
+        timestamp: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
