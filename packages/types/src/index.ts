@@ -4,3 +4,4 @@ export * from './agent';
 export * from './escrow';
 export * from './participant';
 export * from './kyc';
+export * from './service';

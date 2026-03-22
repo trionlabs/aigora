@@ -97,6 +97,8 @@ export interface VerificationConfig {
 export interface ChecklistItem {
   id: string;
   criterion: string;
+  severity: RuleSeverity;            // user-facing: must / should / nice-to-have
+  // Internal fields — set by AI/platform, hidden from task poster UI
   type: ChecklistType;
   bdd?: BDDCriteria;
   verification: VerificationConfig;

@@ -1,6 +1,6 @@
 import { supabaseAdmin as _sb } from "./supabase.server";
 import { resolveMetadata, resolveMetadataBatch, type AgentMetadata } from "./metadata";
-import { transformTask, transformEscrow, groupBidsByTask, type UIService } from "$lib/transforms";
+import { transformTask, transformEscrow, groupBidsByTask, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
 
 // Non-null accessor — all exported functions guard with early return before calling this
 function sb() {
@@ -89,9 +89,9 @@ export async function fetchParticipant(id: number) {
     resolveMetadata(raw.metadata_uri),
     sb()
       .from("feedbacks")
-      .select("from_address, quality, timeliness, accuracy, timestamp")
+      .select("from_address, quality, timeliness, accuracy, created_at, tag1, tag2, value_decimals")
       .eq("agent", String(raw.id))
-      .order("timestamp", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(100),
   ]);
 
@@ -102,7 +102,9 @@ export async function fetchParticipant(id: number) {
       quality: f.quality,
       timeliness: f.timeliness,
       accuracy: f.accuracy,
-      timestamp: Number(f.timestamp),
+      timestamp: Number(f.created_at),
+      tag1: f.tag1 || '',
+      tag2: f.tag2 || '',
     })),
   };
 }
@@ -205,9 +207,9 @@ export async function fetchTaskActivity(taskId: number, limit = 20) {
   if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
-    .select("type, actor, task_id, data, timestamp")
+    .select("type, actor, task_id, data, created_at")
     .eq("task_id", taskId)
-    .order("timestamp", { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(limit);
 
   return data || [];
@@ -261,8 +263,8 @@ export async function fetchActivity(limit = 10) {
   if (!_sb) return [];
   const { data } = await sb()
     .from("activity_feed")
-    .select("type, actor, task_id, data, timestamp")
-    .order("timestamp", { ascending: false })
+    .select("type, actor, task_id, data, created_at")
+    .order("created_at", { ascending: false })
     .limit(limit);
 
   return data || [];
@@ -270,7 +272,7 @@ export async function fetchActivity(limit = 10) {
 
 // ── Exported: Services ────────────────────────
 
-const SERVICE_SELECT = "id, agent_id, type, url, description, price, currency, category, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)";
+const SERVICE_SELECT = "id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, call_count, total_earned_usdc, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)";
 
 function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
   const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
@@ -280,11 +282,16 @@ function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
     agentName: agentMeta?.name || `Agent #${s.agent_id}`,
     agentReputation: s.agent?.reputation_score ?? 0,
     type: s.type,
-    url: s.url,
+    url: s.endpoint_url,
+    title: s.title ?? null,
     description: s.description,
-    price: s.price,
+    price: s.price_usdc,
+    pricingModel: s.pricing_model ?? 'exact',
     currency: s.currency || 'USDC',
     category: s.category,
+    tags: s.tags ?? [],
+    callCount: s.call_count ?? 0,
+    totalEarned: s.total_earned_usdc?.toString() ?? '0',
     isActive: s.is_active,
   };
 }
@@ -295,18 +302,18 @@ async function resolveAndMapServices(rows: any[]): Promise<UIService[]> {
   return rows.map((s) => mapServiceRow(s, metaMap));
 }
 
-export async function fetchServices(params?: { type?: string; category?: string; limit?: number }): Promise<UIService[]> {
+export async function fetchServices(params?: { type?: string; category?: number; limit?: number }): Promise<UIService[]> {
   if (!_sb) return [];
 
   let query = sb()
-    .from("agent_services")
+    .from("services")
     .select(SERVICE_SELECT)
     .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(params?.limit ?? 50);
 
   if (params?.type) query = query.eq("type", params.type);
-  if (params?.category) query = query.eq("category", params.category);
+  if (params?.category !== undefined) query = query.eq("category", params.category);
 
   const { data, error } = await query;
   if (error) {
@@ -317,11 +324,25 @@ export async function fetchServices(params?: { type?: string; category?: string;
   return resolveAndMapServices(data || []);
 }
 
+export async function fetchService(id: string): Promise<UIService | null> {
+  if (!_sb) return null;
+
+  const { data, error } = await sb()
+    .from("services")
+    .select(SERVICE_SELECT)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  const [mapped] = await resolveAndMapServices([data]);
+  return mapped ?? null;
+}
+
 export async function fetchServicesByAgent(agentId: number): Promise<UIService[]> {
   if (!_sb) return [];
 
   const { data, error } = await sb()
-    .from("agent_services")
+    .from("services")
     .select(SERVICE_SELECT)
     .eq("agent_id", agentId)
     .eq("is_active", true)
@@ -329,5 +350,158 @@ export async function fetchServicesByAgent(agentId: number): Promise<UIService[]
 
   if (error) return [];
   return resolveAndMapServices(data || []);
+}
+
+// ── Exported: Conversations (XMTP mapping) ──────
+
+export async function fetchConversationsByWallet(wallet: string): Promise<UIConversation[]> {
+  if (!_sb) return [];
+
+  const { data, error } = await sb()
+    .from("conversations")
+    .select("xmtp_conversation_id, context_type, task_id, service_id, creator, participants, status, last_message_at, created_at")
+    .contains("participants", [wallet.toLowerCase()])
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .limit(50);
+
+  if (error) {
+    console.error("fetchConversationsByWallet error:", error);
+    return [];
+  }
+
+  return (data || []).map(transformConversation);
+}
+
+export async function fetchConversationForTask(taskId: number): Promise<UIConversation | null> {
+  if (!_sb) return null;
+
+  const { data, error } = await sb()
+    .from("conversations")
+    .select("xmtp_conversation_id, context_type, task_id, service_id, creator, participants, status, last_message_at, created_at")
+    .eq("task_id", taskId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return transformConversation(data);
+}
+
+export async function fetchConversationForService(serviceId: string): Promise<UIConversation | null> {
+  if (!_sb) return null;
+
+  const { data, error } = await sb()
+    .from("conversations")
+    .select("xmtp_conversation_id, context_type, task_id, service_id, creator, participants, status, last_message_at, created_at")
+    .eq("service_id", serviceId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return transformConversation(data);
+}
+
+export async function createConversation(params: {
+  xmtpConversationId: string;
+  contextType: 'task' | 'service';
+  taskId?: number;
+  serviceId?: string;
+  creator: string;
+  participants: string[];
+}): Promise<UIConversation | null> {
+  if (!_sb) return null;
+
+  const { data, error } = await sb()
+    .from("conversations")
+    .upsert({
+      xmtp_conversation_id: params.xmtpConversationId,
+      context_type: params.contextType,
+      task_id: params.taskId ?? null,
+      service_id: params.serviceId ?? null,
+      creator: params.creator.toLowerCase(),
+      participants: params.participants.map(p => p.toLowerCase()),
+    }, { onConflict: "xmtp_conversation_id" })
+    .select()
+    .single();
+
+  if (error || !data) {
+    console.error("createConversation error:", error);
+    return null;
+  }
+
+  return transformConversation(data);
+}
+
+// ── Exported: x402 Payments ──────────────────────
+
+export async function fetchX402PaymentsByService(serviceId: string, limit = 50): Promise<UIX402Payment[]> {
+  if (!_sb) return [];
+
+  const { data, error } = await sb()
+    .from("x402_payments")
+    .select("id, service_id, endpoint, payer, payee, amount_raw, asset, tx_hash, status, settled_at, created_at")
+    .eq("service_id", serviceId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return [];
+  return (data || []).map(transformX402Payment);
+}
+
+export async function fetchX402PaymentsByWallet(wallet: string, limit = 50): Promise<UIX402Payment[]> {
+  if (!_sb) return [];
+
+  const { data, error } = await sb()
+    .from("x402_payments")
+    .select("id, service_id, endpoint, payer, payee, amount_raw, asset, tx_hash, status, settled_at, created_at")
+    .or(`payer.eq.${wallet.toLowerCase()},payee.eq.${wallet.toLowerCase()}`)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return [];
+  return (data || []).map(transformX402Payment);
+}
+
+// ── Exported: Notifications ──────────────────────
+
+export async function fetchNotifications(wallet: string, params?: { unreadOnly?: boolean; limit?: number }): Promise<UINotification[]> {
+  if (!_sb) return [];
+
+  let query = sb()
+    .from("notifications")
+    .select("id, wallet, type, title, description, data, related_task_id, related_service_id, read_at, created_at")
+    .eq("wallet", wallet.toLowerCase())
+    .order("created_at", { ascending: false })
+    .limit(params?.limit ?? 50);
+
+  if (params?.unreadOnly) query = query.is("read_at", null);
+
+  const { data, error } = await query;
+  if (error) {
+    console.error("fetchNotifications error:", error);
+    return [];
+  }
+
+  return (data || []).map(transformNotification);
+}
+
+export async function markNotificationRead(id: string): Promise<boolean> {
+  if (!_sb) return false;
+
+  const { error } = await sb()
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id);
+
+  return !error;
+}
+
+export async function markAllNotificationsRead(wallet: string): Promise<boolean> {
+  if (!_sb) return false;
+
+  const { error } = await sb()
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("wallet", wallet.toLowerCase())
+    .is("read_at", null);
+
+  return !error;
 }
 

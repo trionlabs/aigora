@@ -101,11 +101,11 @@
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
-	// Layer display config (follows WorkerTypePill pattern)
-	const LAYER_CONFIG: Record<string, { label: string; icon: string; cls: string }> = {
-		L1_deterministic: { label: 'Auto-check', icon: '⚡', cls: 'text-accent bg-accent-dim border-accent/30' },
-		L2_ai_review:     { label: 'AI Review',  icon: '🔍', cls: 'text-cyan-400 bg-cyan-400/10 border-cyan-400/30' },
-		L3_poster_review: { label: 'Your Review', icon: '👤', cls: 'text-violet-400 bg-violet-400/10 border-violet-400/30' },
+	// Severity display config for checklist items
+	const SEVERITY_CONFIG: Record<string, { label: string; cls: string }> = {
+		'must':         { label: 'Must have',    cls: 'text-rose-400 bg-rose-400/10 border-rose-400/30' },
+		'should':       { label: 'Should have',  cls: 'text-amber-400 bg-amber-400/10 border-amber-400/30' },
+		'nice-to-have': { label: 'Nice to have', cls: 'text-sky-400 bg-sky-400/10 border-sky-400/30' },
 	};
 
 	// Rules grouped by severity
@@ -609,14 +609,13 @@
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Quality Checklist</h3>
 							<div class="flex flex-col gap-2">
 								{#each data.spec.checklist as check}
-									{@const layer = LAYER_CONFIG[check.verification.layer] || LAYER_CONFIG.L3_poster_review}
+									{@const sev = SEVERITY_CONFIG[check.severity] || SEVERITY_CONFIG['must']}
 									<div class="glass px-4 py-3 flex items-start gap-3">
 										<div class="w-4 h-4 rounded border border-border-dim/60 mt-0.5 shrink-0"></div>
 										<div class="flex-1 min-w-0 flex items-start justify-between gap-2">
 											<p class="text-xs text-text-dim">{check.criterion}</p>
-											<span class="text-[10px] px-2 py-0.5 rounded-full border font-medium inline-flex items-center gap-1 shrink-0 {layer.cls}">
-												<span class="text-[10px]">{layer.icon}</span>
-												{layer.label}
+											<span class="text-[10px] px-2 py-0.5 rounded-full border font-medium shrink-0 {sev.cls}">
+												{sev.label}
 											</span>
 										</div>
 									</div>

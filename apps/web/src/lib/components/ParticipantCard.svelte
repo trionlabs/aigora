@@ -39,7 +39,7 @@
     {#if !verified && participant.supportedCategories && participant.supportedCategories.length > 0}
       <div class="flex flex-wrap gap-1 mt-2">
         {#each participant.supportedCategories as cat}
-          <span class="text-[9px] px-1.5 py-0.5 rounded-full border {categoryColor(cat)}">{categoryLabel[cat]}</span>
+          <span class="text-[9px] px-1.5 py-0.5 rounded-full border {categoryColor(Number(cat))}">{categoryLabel[Number(cat)]}</span>
         {/each}
       </div>
     {/if}

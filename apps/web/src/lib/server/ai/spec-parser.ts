@@ -139,6 +139,9 @@ function validateAndFix(raw: Record<string, unknown>): { spec: TaskSpecV2; warni
       const fixed: ChecklistItem = {
         id: typeof item.id === 'string' ? item.id : uuid(),
         criterion: typeof item.criterion === 'string' ? item.criterion : 'Quality check',
+        severity: ['must', 'should', 'nice-to-have'].includes(item?.severity)
+          ? item.severity
+          : 'must',
         type: ['precondition', 'postcondition', 'invariant'].includes(item?.type)
           ? item.type
           : 'postcondition',

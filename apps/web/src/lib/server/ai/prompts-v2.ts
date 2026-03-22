@@ -35,6 +35,7 @@ const SPEC_SCHEMA = `\`\`\`json
     {
       "id": "uuid",
       "criterion": "Concrete, measurable criterion",
+      "severity": "must | should | nice-to-have",
       "type": "precondition | postcondition | invariant",
       "bdd": { "given": "...", "when": "...", "then": "..." },
       "verification": {

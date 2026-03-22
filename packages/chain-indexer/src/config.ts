@@ -18,6 +18,7 @@ export const RPC_URL =
 export const CHAIN_ID = 11142220; // Celo Sepolia
 
 // ── Contract addresses (lowercased for Supabase consistency) ─────────
+// Source of truth: apps/web/src/lib/addresses.ts (v2 contracts, 2026-03-22)
 export const CONTRACTS = {
   agentRegistry: (
     process.env.AGENT_REGISTRY_ADDRESS ??
@@ -25,15 +26,15 @@ export const CONTRACTS = {
   ).toLowerCase() as Hex,
   taskRegistry: (
     process.env.TASK_REGISTRY_ADDRESS ??
-    '0x4d026E7015080BE04c349FBA6344Af77c0cC6222'
+    '0x0C0F9Ac4C98C94157c3cE2f95eb68C31244ebB33'
   ).toLowerCase() as Hex,
   escrowVault: (
     process.env.ESCROW_VAULT_ADDRESS ??
-    '0xb6CFe70C75C70B8BBFF52ab96167C8d208649ABD'
+    '0x84Da4172E05634da7Df97f455A2b3f752a33F06e'
   ).toLowerCase() as Hex,
   disputeResolver: (
     process.env.DISPUTE_RESOLVER_ADDRESS ??
-    '0x39fC71d3E3d5a7540ea843CD10fE284bd08BF47f'
+    '0x92AC613a543598548bCB426316F16e1a10a4Eba4'
   ).toLowerCase() as Hex,
   reputationManager: (
     process.env.REPUTATION_MANAGER_ADDRESS ??

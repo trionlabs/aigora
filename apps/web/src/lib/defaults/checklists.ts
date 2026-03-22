@@ -9,6 +9,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Dataset contains the required number of records",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A data collection task with a specified quantity",
@@ -25,6 +26,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "All required fields are present and non-null",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A data collection task with specified fields",
@@ -41,6 +43,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Data accuracy meets quality threshold",
+      severity: "should",
       type: "postcondition",
       verification: {
         layer: "L2_ai_review",
@@ -54,6 +57,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Content meets the required word count range",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A content generation task with min/max word count",
@@ -70,6 +74,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Content is in the requested format",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A content task requesting a specific format",
@@ -86,6 +91,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Content is relevant, coherent, and matches the requested style",
+      severity: "should",
       type: "postcondition",
       verification: {
         layer: "L2_ai_review",
@@ -97,6 +103,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Content is original and free of plagiarism",
+      severity: "must",
       type: "invariant",
       verification: {
         layer: "L2_ai_review",
@@ -110,6 +117,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Review covers all files in the specified scope",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A code review task with specified file scope",
@@ -126,6 +134,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Review addresses all requested standards",
+      severity: "should",
       type: "postcondition",
       verification: {
         layer: "L2_ai_review",
@@ -137,6 +146,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Review output is in the requested format",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A code review task with a specified output format",
@@ -153,6 +163,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Findings are actionable with specific code references",
+      severity: "should",
       type: "postcondition",
       verification: {
         layer: "L3_poster_review",
@@ -165,6 +176,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Transaction executed within risk limits",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A DeFi task with specified risk limits",
@@ -181,6 +193,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Execution report includes transaction hash and on-chain proof",
+      severity: "must",
       type: "postcondition",
       bdd: {
         given: "A DeFi execution task",
@@ -197,6 +210,7 @@ export const defaultChecklists: Record<string, ChecklistItem[]> = {
     {
       id: id(),
       criterion: "Risk analysis is thorough and accurate",
+      severity: "should",
       type: "postcondition",
       verification: {
         layer: "L2_ai_review",

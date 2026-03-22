@@ -38,121 +38,98 @@ export type Database = {
         Row: {
           actor: string
           block_number: number
+          created_at: number
           data: Json | null
           id: string
           log_index: number
+          recipient: string | null
           task_id: number | null
-          timestamp: number
           tx_hash: string
           type: string
         }
         Insert: {
           actor: string
           block_number: number
+          created_at: number
           data?: Json | null
           id: string
           log_index: number
+          recipient?: string | null
           task_id?: number | null
-          timestamp: number
           tx_hash: string
           type: string
         }
         Update: {
           actor?: string
           block_number?: number
+          created_at?: number
           data?: Json | null
           id?: string
           log_index?: number
+          recipient?: string | null
           task_id?: number | null
-          timestamp?: number
           tx_hash?: string
           type?: string
         }
         Relationships: []
       }
-      agent_services: {
-        Row: {
-          agent_id: number
-          category: string | null
-          created_at: string | null
-          currency: string | null
-          description: string | null
-          id: string
-          is_active: boolean | null
-          price: string | null
-          type: string
-          updated_at: string | null
-          url: string
-        }
-        Insert: {
-          agent_id: number
-          category?: string | null
-          created_at?: string | null
-          currency?: string | null
-          description?: string | null
-          id: string
-          is_active?: boolean | null
-          price?: string | null
-          type: string
-          updated_at?: string | null
-          url: string
-        }
-        Update: {
-          agent_id?: number
-          category?: string | null
-          created_at?: string | null
-          currency?: string | null
-          description?: string | null
-          id?: string
-          is_active?: boolean | null
-          price?: string | null
-          type?: string
-          updated_at?: string | null
-          url?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "agent_services_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       agents: {
         Row: {
+          dispute_loss_count: number | null
           feedback_count: number | null
           id: number
+          last_activity_at: number | null
           log_index: number
+          metadata_fetched_at: string | null
+          metadata_json: Json | null
           metadata_uri: string
           owner: string
           registered_at: number
           reputation_score: number | null
+          self_agent_id: string | null
+          self_verified: boolean | null
+          self_verified_at: number | null
+          total_earnings_wei: string | null
           total_tasks: number | null
           tx_hash: string
           wallet: string
         }
         Insert: {
+          dispute_loss_count?: number | null
           feedback_count?: number | null
           id: number
+          last_activity_at?: number | null
           log_index: number
+          metadata_fetched_at?: string | null
+          metadata_json?: Json | null
           metadata_uri: string
           owner: string
           registered_at: number
           reputation_score?: number | null
+          self_agent_id?: string | null
+          self_verified?: boolean | null
+          self_verified_at?: number | null
+          total_earnings_wei?: string | null
           total_tasks?: number | null
           tx_hash: string
           wallet: string
         }
         Update: {
+          dispute_loss_count?: number | null
           feedback_count?: number | null
           id?: number
+          last_activity_at?: number | null
           log_index?: number
+          metadata_fetched_at?: string | null
+          metadata_json?: Json | null
           metadata_uri?: string
           owner?: string
           registered_at?: number
           reputation_score?: number | null
+          self_agent_id?: string | null
+          self_verified?: boolean | null
+          self_verified_at?: number | null
+          total_earnings_wei?: string | null
           total_tasks?: number | null
           tx_hash?: string
           wallet?: string
@@ -203,10 +180,62 @@ export type Database = {
           },
         ]
       }
+      conversations: {
+        Row: {
+          context_type: string
+          created_at: string
+          creator: string
+          last_message_at: string | null
+          participants: string[]
+          service_id: string | null
+          status: number
+          task_id: number | null
+          xmtp_conversation_id: string
+        }
+        Insert: {
+          context_type: string
+          created_at?: string
+          creator: string
+          last_message_at?: string | null
+          participants?: string[]
+          service_id?: string | null
+          status?: number
+          task_id?: number | null
+          xmtp_conversation_id: string
+        }
+        Update: {
+          context_type?: string
+          created_at?: string
+          creator?: string
+          last_message_at?: string | null
+          participants?: string[]
+          service_id?: string | null
+          status?: number
+          task_id?: number | null
+          xmtp_conversation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       disputes: {
         Row: {
           created_at: number
           id: number
+          initiated_by_side: number | null
           log_index: number
           resolution: number | null
           resolved_at: number | null
@@ -217,6 +246,7 @@ export type Database = {
         Insert: {
           created_at: number
           id: number
+          initiated_by_side?: number | null
           log_index: number
           resolution?: number | null
           resolved_at?: number | null
@@ -227,6 +257,7 @@ export type Database = {
         Update: {
           created_at?: number
           id?: number
+          initiated_by_side?: number | null
           log_index?: number
           resolution?: number | null
           resolved_at?: number | null
@@ -247,9 +278,16 @@ export type Database = {
       escrows: {
         Row: {
           amount: number
+          beneficiary: string | null
           depositor: string
+          dispute_poster_payout: string | null
+          dispute_worker_payout: string | null
+          disputed_at: number | null
           fee: number
           log_index: number
+          refunded_at: number | null
+          released_at: number | null
+          resolution_type: number | null
           status: number
           task_id: number
           token: string
@@ -257,9 +295,16 @@ export type Database = {
         }
         Insert: {
           amount: number
+          beneficiary?: string | null
           depositor: string
+          dispute_poster_payout?: string | null
+          dispute_worker_payout?: string | null
+          disputed_at?: number | null
           fee: number
           log_index: number
+          refunded_at?: number | null
+          released_at?: number | null
+          resolution_type?: number | null
           status?: number
           task_id: number
           token: string
@@ -267,9 +312,16 @@ export type Database = {
         }
         Update: {
           amount?: number
+          beneficiary?: string | null
           depositor?: string
+          dispute_poster_payout?: string | null
+          dispute_worker_payout?: string | null
+          disputed_at?: number | null
           fee?: number
           log_index?: number
+          refunded_at?: number | null
+          released_at?: number | null
+          resolution_type?: number | null
           status?: number
           task_id?: number
           token?: string
@@ -289,37 +341,72 @@ export type Database = {
         Row: {
           accuracy: number
           agent: string
+          created_at: number
+          endpoint: string | null
+          feedback_hash: string | null
+          feedback_uri: string | null
           from_address: string
           id: string
+          is_revoked: boolean | null
           log_index: number
           quality: number
+          response_uri: string | null
+          tag1: string | null
+          tag2: string | null
+          task_id: number | null
           timeliness: number
-          timestamp: number
           tx_hash: string
+          value_decimals: number | null
         }
         Insert: {
           accuracy: number
           agent: string
+          created_at: number
+          endpoint?: string | null
+          feedback_hash?: string | null
+          feedback_uri?: string | null
           from_address: string
           id: string
+          is_revoked?: boolean | null
           log_index: number
           quality: number
+          response_uri?: string | null
+          tag1?: string | null
+          tag2?: string | null
+          task_id?: number | null
           timeliness: number
-          timestamp: number
           tx_hash: string
+          value_decimals?: number | null
         }
         Update: {
           accuracy?: number
           agent?: string
+          created_at?: number
+          endpoint?: string | null
+          feedback_hash?: string | null
+          feedback_uri?: string | null
           from_address?: string
           id?: string
+          is_revoked?: boolean | null
           log_index?: number
           quality?: number
+          response_uri?: string | null
+          tag1?: string | null
+          tag2?: string | null
+          task_id?: number | null
           timeliness?: number
-          timestamp?: number
           tx_hash?: string
+          value_decimals?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "feedbacks_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       indexer_state: {
         Row: {
@@ -363,6 +450,122 @@ export type Database = {
         }
         Relationships: []
       }
+      notifications: {
+        Row: {
+          created_at: string
+          data: Json | null
+          description: string | null
+          id: string
+          read_at: string | null
+          related_service_id: string | null
+          related_task_id: number | null
+          title: string
+          type: string
+          wallet: string
+        }
+        Insert: {
+          created_at?: string
+          data?: Json | null
+          description?: string | null
+          id?: string
+          read_at?: string | null
+          related_service_id?: string | null
+          related_task_id?: number | null
+          title: string
+          type: string
+          wallet: string
+        }
+        Update: {
+          created_at?: string
+          data?: Json | null
+          description?: string | null
+          id?: string
+          read_at?: string | null
+          related_service_id?: string | null
+          related_task_id?: number | null
+          title?: string
+          type?: string
+          wallet?: string
+        }
+        Relationships: []
+      }
+      services: {
+        Row: {
+          agent_id: number
+          call_count: number | null
+          category: number | null
+          created_at: string
+          currency: string | null
+          description: string | null
+          endpoint_url: string
+          id: string
+          is_active: boolean
+          max_price_usdc: string | null
+          metadata_ipfs: string | null
+          price_usdc: string | null
+          pricing_model: string
+          sample_output: Json | null
+          status: number
+          tags: string[] | null
+          title: string | null
+          total_earned_usdc: number | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          agent_id: number
+          call_count?: number | null
+          category?: number | null
+          created_at?: string
+          currency?: string | null
+          description?: string | null
+          endpoint_url: string
+          id: string
+          is_active?: boolean
+          max_price_usdc?: string | null
+          metadata_ipfs?: string | null
+          price_usdc?: string | null
+          pricing_model?: string
+          sample_output?: Json | null
+          status?: number
+          tags?: string[] | null
+          title?: string | null
+          total_earned_usdc?: number | null
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: number
+          call_count?: number | null
+          category?: number | null
+          created_at?: string
+          currency?: string | null
+          description?: string | null
+          endpoint_url?: string
+          id?: string
+          is_active?: boolean
+          max_price_usdc?: string | null
+          metadata_ipfs?: string | null
+          price_usdc?: string | null
+          pricing_model?: string
+          sample_output?: Json | null
+          status?: number
+          tags?: string[] | null
+          title?: string | null
+          total_earned_usdc?: number | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "services_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_drafts: {
         Row: {
           created_at: string | null
@@ -390,57 +593,72 @@ export type Database = {
       tasks: {
         Row: {
           accepted_bidder: string | null
+          bid_count: number | null
           budget: number
           category: number
           completed_at: number | null
           created_at: number
           deadline: number
           deliverable_ipfs: string | null
+          dispute_initiated_by: string | null
+          feedback_ipfs: string | null
           id: number
+          last_action_at: number | null
           log_index: number
           min_reputation: number
           payment_token: string
           poster: string
           review_deadline: number | null
           revision_count: number | null
+          solver_type: string | null
           spec_ipfs: string
           status: number
           tx_hash: string
         }
         Insert: {
           accepted_bidder?: string | null
+          bid_count?: number | null
           budget: number
           category: number
           completed_at?: number | null
           created_at: number
           deadline: number
           deliverable_ipfs?: string | null
+          dispute_initiated_by?: string | null
+          feedback_ipfs?: string | null
           id: number
+          last_action_at?: number | null
           log_index: number
           min_reputation: number
           payment_token: string
           poster: string
           review_deadline?: number | null
           revision_count?: number | null
+          solver_type?: string | null
           spec_ipfs: string
           status?: number
           tx_hash: string
         }
         Update: {
           accepted_bidder?: string | null
+          bid_count?: number | null
           budget?: number
           category?: number
           completed_at?: number | null
           created_at?: number
           deadline?: number
           deliverable_ipfs?: string | null
+          dispute_initiated_by?: string | null
+          feedback_ipfs?: string | null
           id?: number
+          last_action_at?: number | null
           log_index?: number
           min_reputation?: number
           payment_token?: string
           poster?: string
           review_deadline?: number | null
           revision_count?: number | null
+          solver_type?: string | null
           spec_ipfs?: string
           status?: number
           tx_hash?: string
@@ -477,19 +695,103 @@ export type Database = {
         }
         Relationships: []
       }
+      x402_payments: {
+        Row: {
+          amount_raw: number
+          asset: string
+          created_at: string
+          endpoint: string
+          id: string
+          network: string
+          payer: string
+          payee: string
+          request_data: Json | null
+          response_status: number | null
+          service_id: string
+          settled_at: string | null
+          status: number
+          tx_hash: string | null
+        }
+        Insert: {
+          amount_raw: number
+          asset?: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          network?: string
+          payer: string
+          payee: string
+          request_data?: Json | null
+          response_status?: number | null
+          service_id: string
+          settled_at?: string | null
+          status?: number
+          tx_hash?: string | null
+        }
+        Update: {
+          amount_raw?: number
+          asset?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          network?: string
+          payer?: string
+          payee?: string
+          request_data?: Json | null
+          response_status?: number | null
+          service_id?: string
+          settled_at?: string | null
+          status?: number
+          tx_hash?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "x402_payments_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
-      [_ in never]: never
+      agent_services: {
+        Row: {
+          id: string | null
+          agent_id: number | null
+          type: string | null
+          url: string | null
+          description: string | null
+          price: string | null
+          currency: string | null
+          category: string | null
+          is_active: boolean | null
+          created_at: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
-      get_dashboard: { Args: { wallet_addr: string }; Returns: Json }
-      get_stats: { Args: never; Returns: Json }
+      get_stats: { Args: Record<string, never>; Returns: Json }
       increment_feedback_count: {
+        Args: { p_agent_address: string }
+        Returns: undefined
+      }
+      increment_feedback_count_by_id: {
         Args: { p_agent_id: number }
         Returns: undefined
       }
-      release_indexer_lock: { Args: never; Returns: undefined }
-      try_acquire_indexer_lock: { Args: never; Returns: boolean }
+      increment_agent_earnings: {
+        Args: { p_wallet: string; p_task_id: number }
+        Returns: undefined
+      }
+      refresh_materialized_views: {
+        Args: Record<string, never>
+        Returns: undefined
+      }
+      release_indexer_lock: { Args: Record<string, never>; Returns: undefined }
+      try_acquire_indexer_lock: { Args: Record<string, never>; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
@@ -625,4 +927,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-

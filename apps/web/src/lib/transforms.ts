@@ -126,9 +126,100 @@ export interface UIService {
   agentReputation: number;
   type: string;  // 'x402', 'a2a', 'mcp', 'rest', 'wallet'
   url: string;
+  title: string | null;
   description: string | null;
   price: string | null;
+  pricingModel: string;
   currency: string;
-  category: string | null;
+  category: number | null;
+  tags: string[];
+  callCount: number;
+  totalEarned: string;
   isActive: boolean;
+}
+
+export interface UIConversation {
+  xmtpConversationId: string;
+  contextType: 'task' | 'service';
+  taskId: number | null;
+  serviceId: string | null;
+  creator: string;
+  participants: string[];
+  status: number;
+  lastMessageAt: string | null;
+  createdAt: string;
+}
+
+export interface UIX402Payment {
+  id: string;
+  serviceId: string;
+  endpoint: string;
+  payer: string;
+  payee: string;
+  amountRaw: number;
+  amountFormatted: string;
+  asset: string;
+  txHash: string | null;
+  status: number;
+  settledAt: string | null;
+  createdAt: string;
+}
+
+export interface UINotification {
+  id: string;
+  wallet: string;
+  type: string;
+  title: string;
+  description: string | null;
+  data: Record<string, unknown> | null;
+  relatedTaskId: number | null;
+  relatedServiceId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export function transformConversation(raw: any): UIConversation {
+  return {
+    xmtpConversationId: raw.xmtp_conversation_id,
+    contextType: raw.context_type,
+    taskId: raw.task_id ?? null,
+    serviceId: raw.service_id ?? null,
+    creator: raw.creator,
+    participants: raw.participants ?? [],
+    status: raw.status ?? 0,
+    lastMessageAt: raw.last_message_at ?? null,
+    createdAt: raw.created_at,
+  };
+}
+
+export function transformX402Payment(raw: any): UIX402Payment {
+  return {
+    id: raw.id,
+    serviceId: raw.service_id,
+    endpoint: raw.endpoint,
+    payer: raw.payer,
+    payee: raw.payee,
+    amountRaw: raw.amount_raw,
+    amountFormatted: formatUnits(BigInt(raw.amount_raw), 6),
+    asset: raw.asset ?? 'USDC',
+    txHash: raw.tx_hash ?? null,
+    status: raw.status,
+    settledAt: raw.settled_at ?? null,
+    createdAt: raw.created_at,
+  };
+}
+
+export function transformNotification(raw: any): UINotification {
+  return {
+    id: raw.id,
+    wallet: raw.wallet,
+    type: raw.type,
+    title: raw.title,
+    description: raw.description ?? null,
+    data: raw.data ?? null,
+    relatedTaskId: raw.related_task_id ?? null,
+    relatedServiceId: raw.related_service_id ?? null,
+    readAt: raw.read_at ?? null,
+    createdAt: raw.created_at,
+  };
 }

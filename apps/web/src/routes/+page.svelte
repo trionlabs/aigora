@@ -126,7 +126,7 @@
 						</div>
 
 						<!-- Time -->
-						<span class="text-[11px] text-text-muted font-data shrink-0">{timeAgo(item.timestamp)}</span>
+						<span class="text-[11px] text-text-muted font-data shrink-0">{timeAgo(item.created_at)}</span>
 					</div>
 				{/each}
 			</div>

@@ -2,7 +2,7 @@ import { createPublicClient, http, type Hex } from 'viem';
 import { celoSepolia } from 'viem/chains';
 import { supabase } from '$lib/supabase';
 import { CONTRACTS } from '$lib/addresses';
-import { transformTask, transformBid, transformEscrow, groupBidsByTask, type UITask, type UIEscrow } from '$lib/transforms';
+import { transformTask, transformBid, transformEscrow, groupBidsByTask, transformNotification, type UITask, type UIEscrow, type UIService, type UINotification } from '$lib/transforms';
 
 const ADDR_RE = /^0x[a-fA-F0-9]{40}$/;
 function isValidAddress(addr: string): boolean { return ADDR_RE.test(addr); }
@@ -147,6 +147,107 @@ export async function fetchEscrowsForTasks(taskIds: number[]): Promise<UIEscrow[
 
   if (error || !data) return [];
   return data.map(transformEscrow);
+}
+
+// ── Exported: Services (client-side browse) ──
+
+export async function fetchActiveServices(params?: { type?: string; limit?: number }): Promise<UIService[]> {
+  if (!supabase) return [];
+
+  let query = supabase
+    .from('services')
+    .select('id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, call_count, total_earned_usdc, is_active, created_at')
+    .eq('is_active', true)
+    .order('call_count', { ascending: false })
+    .limit(params?.limit ?? 50);
+
+  if (params?.type) query = query.eq('type', params.type);
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  return data.map((s: any): UIService => ({
+    id: s.id,
+    agentId: s.agent_id,
+    agentName: `Agent #${s.agent_id}`,
+    agentReputation: 0,
+    type: s.type,
+    url: s.endpoint_url,
+    title: s.title ?? null,
+    description: s.description,
+    price: s.price_usdc,
+    pricingModel: s.pricing_model ?? 'exact',
+    currency: s.currency || 'USDC',
+    category: s.category,
+    tags: s.tags ?? [],
+    callCount: s.call_count ?? 0,
+    totalEarned: s.total_earned_usdc?.toString() ?? '0',
+    isActive: s.is_active,
+  }));
+}
+
+// ── Exported: Notifications (client-side with Realtime) ──
+
+export async function fetchMyNotifications(wallet: string, params?: { unreadOnly?: boolean; limit?: number }): Promise<UINotification[]> {
+  if (!supabase || !isValidAddress(wallet)) return [];
+
+  let query = supabase
+    .from('notifications')
+    .select('id, wallet, type, title, description, data, related_task_id, related_service_id, read_at, created_at')
+    .eq('wallet', wallet.toLowerCase())
+    .order('created_at', { ascending: false })
+    .limit(params?.limit ?? 50);
+
+  if (params?.unreadOnly) query = query.is('read_at', null);
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  return data.map(transformNotification);
+}
+
+export async function fetchUnreadCount(wallet: string): Promise<number> {
+  if (!supabase || !isValidAddress(wallet)) return 0;
+
+  const { count, error } = await supabase
+    .from('notifications')
+    .select('id', { count: 'exact', head: true })
+    .eq('wallet', wallet.toLowerCase())
+    .is('read_at', null);
+
+  if (error) return 0;
+  return count ?? 0;
+}
+
+/**
+ * Subscribe to real-time notifications for a wallet.
+ * Returns an unsubscribe function.
+ */
+export function subscribeToNotifications(
+  wallet: string,
+  onNew: (notification: UINotification) => void,
+): () => void {
+  if (!supabase || !isValidAddress(wallet)) return () => {};
+
+  const channel = supabase
+    .channel(`notifications:${wallet.toLowerCase()}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'notifications',
+        filter: `wallet=eq.${wallet.toLowerCase()}`,
+      },
+      (payload) => {
+        onNew(transformNotification(payload.new));
+      },
+    )
+    .subscribe();
+
+  return () => {
+    supabase!.removeChannel(channel);
+  };
 }
 
 // ── Exported: Reputation ──

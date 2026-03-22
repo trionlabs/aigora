@@ -1,19 +1,22 @@
 <script lang="ts">
-	import type { ChecklistItem, VerificationLayer, ChecklistType } from '@aigora/types';
+	import type { ChecklistItem, RuleSeverity } from '@aigora/types';
 
 	let { items = $bindable([]) } = $props<{ items: ChecklistItem[] }>();
 
-	const layers: Array<{ value: VerificationLayer; label: string }> = [
-		{ value: 'L1_deterministic', label: 'L1 auto' },
-		{ value: 'L2_ai_review', label: 'L2 AI' },
-		{ value: 'L3_poster_review', label: 'L3 manual' },
+	const severities: Array<{ value: RuleSeverity; label: string; color: string }> = [
+		{ value: 'must', label: 'Must have', color: 'border-rose-400/40 text-rose-400 bg-rose-400/10' },
+		{ value: 'should', label: 'Should have', color: 'border-amber-400/40 text-amber-400 bg-amber-400/10' },
+		{ value: 'nice-to-have', label: 'Nice to have', color: 'border-sky-400/40 text-sky-400 bg-sky-400/10' },
 	];
 
-	const types: Array<{ value: ChecklistType; label: string }> = [
-		{ value: 'postcondition', label: 'post' },
-		{ value: 'precondition', label: 'pre' },
-		{ value: 'invariant', label: 'inv' },
-	];
+	/** Derive internal fields from severity — user never touches these */
+	function defaults(severity: RuleSeverity): Pick<ChecklistItem, 'type' | 'verification' | 'passThreshold'> {
+		return {
+			type: 'postcondition',
+			verification: { layer: 'L3_poster_review' },
+			passThreshold: severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4,
+		};
+	}
 
 	function addItem() {
 		items = [
@@ -21,10 +24,9 @@
 			{
 				id: crypto.randomUUID(),
 				criterion: '',
-				type: 'postcondition',
-				verification: { layer: 'L3_poster_review' },
+				severity: 'must',
+				...defaults('must'),
 				weight: 0,
-				passThreshold: 0.8,
 			},
 		];
 		normalizeWeights();
@@ -35,6 +37,13 @@
 		if (items.length > 0) normalizeWeights();
 	}
 
+	function setSeverity(id: string, severity: RuleSeverity) {
+		items = items.map((item: ChecklistItem) => {
+			if (item.id !== id) return item;
+			return { ...item, severity, ...defaults(severity) };
+		});
+	}
+
 	function normalizeWeights() {
 		if (items.length === 0) return;
 		const equal = +(1 / items.length).toFixed(2);
@@ -42,20 +51,6 @@
 			...item,
 			weight: i === items.length - 1 ? +(1 - equal * (items.length - 1)).toFixed(2) : equal,
 		}));
-	}
-
-	function updateLayer(id: string, layer: VerificationLayer) {
-		items = items.map((item: ChecklistItem) => {
-			if (item.id !== id) return item;
-			const updated = { ...item, verification: { ...item.verification, layer } };
-			if (layer === 'L1_deterministic') {
-				if (!updated.bdd) updated.bdd = { given: '', when: '', then: '' };
-				if (!updated.verification.automatedCheck) {
-					updated.verification.automatedCheck = { type: 'schema', config: {} };
-				}
-			}
-			return updated;
-		});
 	}
 </script>
 
@@ -71,131 +66,44 @@
 	</div>
 
 	{#each items as item, idx (item.id)}
-		<div class="glass p-3 flex flex-col gap-2 ani" style="animation-delay: {idx * 50}ms">
-			<div class="flex items-start gap-2">
-				<span class="text-text-muted text-[10px] mt-1.5 shrink-0">{idx + 1}.</span>
-				<div class="flex-1 flex flex-col gap-2">
-					<input
-						type="text"
-						bind:value={item.criterion}
-						placeholder="Describe the quality criterion..."
-						class="w-full bg-surface-2 border border-border-dim/40 rounded px-2 py-1.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
-					/>
-					<div class="flex gap-2 flex-wrap items-center">
-						<!-- Type selector -->
-						<div class="flex gap-1">
-							{#each types as t}
-								<button
-									onclick={() => (item.type = t.value)}
-									class="text-[10px] px-1.5 py-0.5 rounded border transition-colors {item.type === t.value
-										? 'border-accent/40 text-accent bg-accent-dim'
-										: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
-								>
-									{t.label}
-								</button>
-							{/each}
-						</div>
-						<span class="text-border-dim/30">|</span>
-						<!-- Layer selector -->
-						<div class="flex gap-1">
-							{#each layers as l}
-								<button
-									onclick={() => updateLayer(item.id, l.value)}
-									class="text-[10px] px-1.5 py-0.5 rounded border transition-colors {item.verification.layer === l.value
-										? 'border-accent/40 text-accent bg-accent-dim'
-										: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
-								>
-									{l.label}
-								</button>
-							{/each}
-						</div>
-						<span class="text-border-dim/30">|</span>
-						<!-- Weight -->
-						<div class="flex items-center gap-1">
-							<span class="text-[10px] text-text-muted">w:</span>
-							<input
-								type="number"
-								bind:value={item.weight}
-								min="0"
-								max="1"
-								step="0.05"
-								class="w-14 bg-surface-2 border border-border-dim/40 rounded px-1 py-0.5 text-[10px] text-text focus:border-accent/40 focus:outline-none transition-colors"
-							/>
-						</div>
-						<!-- Threshold -->
-						<div class="flex items-center gap-1">
-							<span class="text-[10px] text-text-muted">pass:</span>
-							<input
-								type="number"
-								bind:value={item.passThreshold}
-								min="0"
-								max="1"
-								step="0.1"
-								class="w-14 bg-surface-2 border border-border-dim/40 rounded px-1 py-0.5 text-[10px] text-text focus:border-accent/40 focus:outline-none transition-colors"
-							/>
-						</div>
-					</div>
+		<div class="glass p-3 flex items-start gap-2 ani" style="animation-delay: {idx * 50}ms">
+			<span class="text-text-muted text-[10px] mt-2 shrink-0">{idx + 1}.</span>
 
-					<!-- BDD fields for L1 items -->
-					{#if item.verification.layer === 'L1_deterministic'}
-						<div class="border-l-2 border-accent/30 pl-2 flex flex-col gap-1">
-							<span class="text-[10px] text-accent/70">BDD Criteria (required for L1)</span>
-							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-muted w-10 shrink-0">Given</span>
-								<input
-									type="text"
-									bind:value={item.bdd!.given}
-									placeholder="Initial context..."
-									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
-								/>
-							</div>
-							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-muted w-10 shrink-0">When</span>
-								<input
-									type="text"
-									bind:value={item.bdd!.when}
-									placeholder="Action or event..."
-									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
-								/>
-							</div>
-							<div class="flex gap-1 items-center">
-								<span class="text-[10px] text-text-muted w-10 shrink-0">Then</span>
-								<input
-									type="text"
-									bind:value={item.bdd!.then}
-									placeholder="Expected outcome..."
-									class="flex-1 bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
-								/>
-							</div>
-						</div>
-					{/if}
+			<div class="flex-1 flex flex-col gap-2">
+				<input
+					type="text"
+					bind:value={item.criterion}
+					placeholder="Describe what you expect..."
+					class="w-full bg-surface-2 border border-border-dim/40 rounded px-2 py-1.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
+				/>
 
-					<!-- AI prompt for L2 items -->
-					{#if item.verification.layer === 'L2_ai_review'}
-						<div class="border-l-2 border-accent/30 pl-2">
-							<span class="text-[10px] text-accent/70">AI Evaluation Prompt</span>
-							<input
-								type="text"
-								bind:value={item.verification.aiPrompt}
-								placeholder="How should AI evaluate this criterion..."
-								class="w-full bg-surface-2 border border-border-dim/40 rounded px-2 py-1 text-[11px] text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none mt-1 transition-colors"
-							/>
-						</div>
-					{/if}
+				<!-- Severity pills -->
+				<div class="flex gap-1.5">
+					{#each severities as s}
+						<button
+							onclick={() => setSeverity(item.id, s.value)}
+							class="text-[10px] px-2 py-0.5 rounded-full border transition-colors {item.severity === s.value
+								? s.color
+								: 'border-border-dim/30 text-text-muted hover:text-text-dim'}"
+						>
+							{s.label}
+						</button>
+					{/each}
 				</div>
-				<button
-					onclick={() => removeItem(item.id)}
-					class="text-text-muted hover:text-rose-400 text-sm shrink-0 transition-colors"
-				>
-					&times;
-				</button>
 			</div>
+
+			<button
+				onclick={() => removeItem(item.id)}
+				class="text-text-muted hover:text-rose-400 text-sm shrink-0 mt-1 transition-colors"
+			>
+				&times;
+			</button>
 		</div>
 	{/each}
 
 	{#if items.length === 0}
 		<div class="glass p-4 text-center text-text-dim text-sm" style="border-style: dashed">
-			No checklist items. Add at least one quality criterion.
+			No checklist items yet. Add quality criteria your task must meet.
 		</div>
 	{/if}
 </div>
