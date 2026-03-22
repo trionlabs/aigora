@@ -1,14 +1,16 @@
 import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
 
-// Must match actual contract event names from ReputationManager.sol
-// ABI event: FeedbackGiven(address indexed agent, address indexed from, uint256 quality, uint256 timeliness, uint256 accuracy)
-const EVENT_NAMES = ['FeedbackGiven'] as const;
+// Must match actual contract event name from ReputationRegistryUpgradeable
+// ABI event: NewFeedback(uint256 indexed agentId, address indexed clientAddress,
+//   uint64 feedbackIndex, int128 value, uint8 valueDecimals,
+//   string indexed indexedTag1, string tag1, string tag2,
+//   string endpoint, string feedbackURI, bytes32 feedbackHash)
+const EVENT_NAMES = ['NewFeedback'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
 
 /**
- * Handle a decoded ReputationManager log.
- * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ * Handle a decoded ReputationRegistryUpgradeable log (ERC-8004).
  *
  * Feedbacks and activity feed entries are queued for batch upsert.
  * The increment_feedback_count RPC remains a direct call (atomic increment).
@@ -25,44 +27,62 @@ export async function handleReputationLog(log: Log): Promise<void> {
   const timestamp = (log as any)._timestamp ?? 0n;
 
   switch (name) {
-    case 'FeedbackGiven': {
+    case 'NewFeedback': {
       const args = decoded.args as {
-        agent: Hex;
-        from: Hex;
-        quality: bigint;
-        timeliness: bigint;
-        accuracy: bigint;
+        agentId: bigint;
+        clientAddress: Hex;
+        feedbackIndex: bigint;
+        value: bigint;
+        valueDecimals: number;
+        tag1: string;
+        tag2: string;
+        endpoint: string;
+        feedbackURI: string;
+        feedbackHash: Hex;
       };
+
+      // value is int128 — can represent quality score (0-100) or arbitrary rating
+      const score = Number(args.value);
 
       queueUpsert('feedbacks', {
         id: `${txHash}-${logIndex}`,
-        agent: args.agent.toLowerCase(),
-        from_address: args.from.toLowerCase(),
-        quality: Number(args.quality),
-        timeliness: Number(args.timeliness),
-        accuracy: Number(args.accuracy),
-        timestamp: Number(timestamp),
+        agent: args.agentId.toString(),
+        from_address: args.clientAddress.toLowerCase(),
+        quality: score,
+        timeliness: 0,
+        accuracy: 0,
+        value_decimals: Number(args.valueDecimals),
+        tag1: args.tag1 || '',
+        tag2: args.tag2 || '',
+        endpoint: args.endpoint || '',
+        feedback_uri: args.feedbackURI || '',
+        feedback_hash: args.feedbackHash || '',
+        created_at: timestamp.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
 
       // Atomic increment — no read-modify-write race (remains direct RPC)
-      const { error: incErr } = await sb.rpc('increment_feedback_count', { p_agent_address: args.agent.toLowerCase() });
+      const { error: incErr } = await sb.rpc('increment_feedback_count', {
+        p_agent_address: args.clientAddress.toLowerCase(),
+      });
       if (incErr) console.error('[reputation] increment_feedback_count error:', incErr.message);
 
       // Activity feed
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,
         type: 'FeedbackGiven',
-        actor: args.from.toLowerCase(),
+        actor: args.clientAddress.toLowerCase(),
+        recipient: args.agentId.toString(),
         data: {
-          agent: args.agent.toLowerCase(),
-          quality: Number(args.quality),
-          timeliness: Number(args.timeliness),
-          accuracy: Number(args.accuracy),
+          agentId: args.agentId.toString(),
+          value: score,
+          valueDecimals: Number(args.valueDecimals),
+          tag1: args.tag1,
+          tag2: args.tag2,
         },
-        timestamp: Number(timestamp),
-        block_number: Number(blockNumber),
+        created_at: timestamp.toString(),
+        block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
