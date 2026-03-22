@@ -40,7 +40,12 @@
 	function setSeverity(id: string, severity: RuleSeverity) {
 		items = items.map((item: ChecklistItem) => {
 			if (item.id !== id) return item;
-			return { ...item, severity, ...defaults(severity) };
+			// Only update severity + passThreshold — preserve AI-generated type, verification, bdd
+			return {
+				...item,
+				severity,
+				passThreshold: severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4,
+			};
 		});
 	}
 

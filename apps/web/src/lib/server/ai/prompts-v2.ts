@@ -122,6 +122,12 @@ ${ACADEMIC_FRAMEWORK}
 - Mix of L1 (automated), L2 (AI review), L3 (poster review)
 - L1 items: BDD + automatedCheck are mandatory
 - Weights sum to ~1.0
+- CRITICAL: The "criterion" field MUST be plain English that any non-technical person can understand.
+  NEVER put terms like "postcondition", "invariant", "BDD", "L1/L2/L3", "schema validation",
+  "passThreshold", or verification system internals in the criterion text.
+  Technical details belong ONLY in the "type", "bdd", "verification", and "weight" fields.
+  Example BAD criterion: "Postcondition: L1 schema pass for JSON output"
+  Example GOOD criterion: "Output is valid JSON with all required fields present"
 
 ## Rules Guidelines
 - 2-5 rules

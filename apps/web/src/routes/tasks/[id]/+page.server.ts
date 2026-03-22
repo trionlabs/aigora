@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { fetchTask, fetchTaskActivity } from '$lib/server/indexer';
-import { resolveTaskSpec } from '$lib/server/metadata';
+import { resolveTaskSpec, resolveDeliverable } from '$lib/server/metadata';
 import { error } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -10,15 +10,17 @@ export const load: PageServerLoad = async ({ params }) => {
   const task = await fetchTask(id);
   if (!task) error(404, 'Task not found');
 
-  // Resolve spec and activity in parallel
-  const [spec, activity] = await Promise.all([
+  // Resolve spec, deliverable, and activity in parallel
+  const [spec, deliverable, activity] = await Promise.all([
     task.specIPFS ? resolveTaskSpec(task.specIPFS) : null,
+    task.deliverableIPFS ? resolveDeliverable(task.deliverableIPFS) : null,
     fetchTaskActivity(id),
   ]);
 
   return {
     task,
     spec,
+    deliverable,
     activity: activity || [],
   };
 };

@@ -187,6 +187,18 @@ export async function resolveTaskSpec(specIPFS: string): Promise<TaskSpecV2 | nu
   return data;
 }
 
+export async function resolveDeliverable(uri: string): Promise<{ type: string; text: string; selfAssessment?: Record<string, boolean> } | null> {
+  if (!uri) return null;
+
+  const cacheKey = `deliverable:${uri}`;
+  const cached = await getCached(cacheKey);
+  if (cached) return cached;
+
+  const data = await fetchFromIPFS(uri);
+  if (data) await setCache(cacheKey, data);
+  return data;
+}
+
 /** Batch-resolve metadata — memory → DB → IPFS with concurrency limit */
 export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, AgentMetadata | null>> {
   const result = new Map<string, AgentMetadata | null>();

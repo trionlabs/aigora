@@ -1,9 +1,24 @@
 <script lang="ts">
+	import type { ChecklistItem } from '@aigora/types';
+
+	const SEVERITY_ORDER: Record<string, number> = { must: 0, should: 1, 'nice-to-have': 2 };
+	const SEVERITY_CLS: Record<string, string> = {
+		must: 'text-rose-400 bg-rose-400/10 border-rose-400/30',
+		should: 'text-amber-400 bg-amber-400/10 border-amber-400/30',
+		'nice-to-have': 'text-sky-400 bg-sky-400/10 border-sky-400/30',
+	};
+	const SEVERITY_LABEL: Record<string, string> = {
+		must: 'Must have',
+		should: 'Should have',
+		'nice-to-have': 'Nice to have',
+	};
+
 	let {
 		open = $bindable(false),
 		loading = false,
 		step = '',
 		error = null,
+		checklist = [],
 		onSubmit,
 		onClose,
 	}: {
@@ -11,20 +26,28 @@
 		loading?: boolean;
 		step?: string;
 		error?: string | null;
-		onSubmit: (text: string) => void;
+		checklist?: ChecklistItem[];
+		onSubmit: (text: string, selfAssessment?: Record<string, boolean>) => void;
 		onClose: () => void;
 	} = $props();
 
 	let deliverable = $state('');
+	let checks = $state<Record<string, boolean>>({});
 
 	let deliverableValid = $derived(deliverable.trim().length >= 10);
 	let canSubmit = $derived(deliverableValid && !loading);
+
+	let sortedChecklist = $derived(
+		[...checklist].sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9))
+	);
+	let checkedCount = $derived(Object.values(checks).filter(Boolean).length);
 
 	const inputCls = 'w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2 text-sm text-text focus:border-accent/40 focus:outline-none transition-colors';
 
 	function handleSubmit() {
 		if (!canSubmit) return;
-		onSubmit(deliverable.trim());
+		const assessment = checklist.length > 0 ? checks : undefined;
+		onSubmit(deliverable.trim(), assessment);
 	}
 
 	function handleClose() {
@@ -48,15 +71,41 @@
 			role="presentation"
 		></div>
 
-		<div class="relative w-full max-w-md" role="dialog" aria-labelledby="submit-work-title">
+		<div class="relative w-full max-w-lg max-h-[85vh] overflow-y-auto" role="dialog" aria-labelledby="submit-work-title">
 			<div class="glass p-6 rounded-xl" style="background: rgba(14,16,24,0.95);">
 				<h3 id="submit-work-title" class="text-sm font-bold text-white mb-1">Submit Work</h3>
 				<p class="text-text-dim text-xs leading-relaxed mb-4">
-					Provide a description of your deliverable or a link to the completed work.
+					Review the checklist, then provide your deliverable.
 				</p>
 
 				<div class="flex flex-col gap-4">
-					<!-- Deliverable -->
+					{#if sortedChecklist.length > 0}
+						<div>
+							<div class="flex items-center justify-between mb-2">
+								<span class="text-[10px] text-text-muted uppercase tracking-wider">Requirements Checklist</span>
+								<span class="text-[10px] text-text-muted">{checkedCount}/{sortedChecklist.length}</span>
+							</div>
+							<div class="flex flex-col gap-1.5">
+								{#each sortedChecklist as item (item.id)}
+									<label class="flex items-start gap-2.5 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer {checks[item.id] ? 'border-accent/30 bg-accent/4' : 'border-border-dim/20 hover:border-border-dim/40'}">
+										<input
+											type="checkbox"
+											bind:checked={checks[item.id]}
+											disabled={loading}
+											class="mt-0.5 accent-accent shrink-0"
+										/>
+										<div class="flex-1 min-w-0">
+											<p class="text-xs text-text-dim leading-relaxed">{item.criterion}</p>
+										</div>
+										<span class="text-[9px] px-1.5 py-0.5 rounded-full border shrink-0 {SEVERITY_CLS[item.severity] ?? SEVERITY_CLS.must}">
+											{SEVERITY_LABEL[item.severity] ?? item.severity}
+										</span>
+									</label>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
 					<div>
 						<label for="deliverable-text" class="block text-[10px] text-text-muted uppercase tracking-wider mb-1.5">
 							Deliverable
@@ -78,14 +127,12 @@
 						</div>
 					</div>
 
-					<!-- Error -->
 					{#if error}
 						<div class="glass p-3 rounded" style="border-color: rgba(251,113,133,0.3);">
 							<p class="text-rose-400 text-xs">{error}</p>
 						</div>
 					{/if}
 
-					<!-- Loading step -->
 					{#if loading && step}
 						<div class="flex items-center gap-2 py-1">
 							<span class="w-3.5 h-3.5 border-2 border-accent border-t-transparent rounded-full animate-spin"></span>
@@ -93,7 +140,6 @@
 						</div>
 					{/if}
 
-					<!-- Actions -->
 					<div class="flex gap-2.5 pt-1">
 						<button
 							onclick={handleSubmit}
