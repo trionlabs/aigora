@@ -75,6 +75,10 @@ export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' 
   return fetchParticipants({ ...params, filter: 'agents' });
 }
 
+export async function fetchHumans(params?: { limit?: number; orderBy?: 'newest' | 'reputation' }) {
+  return fetchParticipants({ ...params, filter: 'humans' });
+}
+
 export async function fetchParticipant(id: number) {
   if (!_sb) return null;
   const { data: raw, error } = await sb()
