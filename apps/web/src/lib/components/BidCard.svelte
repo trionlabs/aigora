@@ -104,7 +104,7 @@
           <button
             onclick={handleAccept}
             disabled={anyLoading}
-            class="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+            class="min-h-11 px-4 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
           >
             {#if loadingAccept}
               <span class="inline-block w-3 h-3 border-2 border-surface-2 border-t-transparent rounded-full animate-spin"></span>
@@ -115,7 +115,7 @@
           <button
             onclick={cancelAccept}
             disabled={anyLoading}
-            class="min-h-[44px] px-3 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+            class="min-h-11 px-3 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -123,7 +123,7 @@
           <button
             onclick={handleAccept}
             disabled={anyLoading}
-            class="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+            class="min-h-11 px-4 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
           >
             Accept
           </button>
@@ -133,7 +133,7 @@
         <button
           onclick={handleDecline}
           disabled={anyLoading}
-          class="min-h-[44px] px-4 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+          class="min-h-11 px-4 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
         >
           {#if loadingDecline}
             <span class="inline-block w-3 h-3 border-2 border-text-dim border-t-transparent rounded-full animate-spin"></span>
@@ -150,7 +150,7 @@
       <button
         onclick={handleWithdraw}
         disabled={anyLoading}
-        class="min-h-[44px] px-4 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+        class="min-h-11 px-4 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
       >
         {#if loadingWithdraw}
           <span class="inline-block w-3 h-3 border-2 border-text-dim border-t-transparent rounded-full animate-spin"></span>

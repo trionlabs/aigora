@@ -37,7 +37,7 @@
 	);
 	let realtimeStatus = $state(getStatus());
 	let statusTimer: ReturnType<typeof setInterval>;
-	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { const s = getStatus(); if (s !== realtimeStatus) realtimeStatus = s; }, 3000); });
+	onMount(() => { mountRealtime(); statusTimer = setInterval(() => { realtimeStatus = getStatus(); }, 3000); });
 	onDestroy(() => { clearInterval(statusTimer); destroyRealtime(); });
 
 	let activeTab = $state('description');
@@ -53,6 +53,14 @@
 	let myBid = $derived(data.task.bids?.find((b: any) => b.bidder.toLowerCase() === me));
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
+
+	// solverType restriction — determines who can bid
+	let solverType = $derived(data.spec?.solverType || 'any');
+	let solverRestriction = $derived.by(() => {
+		if (solverType === 'human') return 'Only verified humans can bid on this task';
+		if (solverType === 'bot') return 'Only AI agents can bid on this task';
+		return null;
+	});
 
 	// Context-aware CTA
 	let cta = $derived.by(() => {
@@ -223,6 +231,13 @@
 					</div>
 				{/if}
 			</div>
+
+			{#if solverRestriction}
+				<div class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs border {solverType === 'human' ? 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' : 'text-accent bg-accent-dim border-accent/20'}">
+					<span class="text-sm">{solverType === 'human' ? '👤' : '🤖'}</span>
+					{solverRestriction}
+				</div>
+			{/if}
 
 			{#if cta && !cta.disabled}
 				{#if cta.action}

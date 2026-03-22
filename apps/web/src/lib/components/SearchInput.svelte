@@ -35,7 +35,7 @@
 		value={internal}
 		oninput={onInput}
 		{placeholder}
-		class="w-full min-h-[44px] bg-surface-2 border border-border-dim/40 rounded-lg pl-10 pr-10 py-2.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
+		class="w-full min-h-11 bg-surface-2 border border-border-dim/40 rounded-lg pl-10 pr-10 py-2.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 	/>
 
 	{#if internal}

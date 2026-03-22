@@ -7,7 +7,7 @@
 
 <div class="relative inline-block">
 	<!-- visible display -->
-	<div class="flex items-center gap-1.5 min-h-[44px] bg-surface-2 border border-border-dim/40 rounded-lg px-3 py-2 text-xs text-text-dim pointer-events-none select-none">
+	<div class="flex items-center gap-1.5 min-h-11 bg-surface-2 border border-border-dim/40 rounded-lg px-3 py-2 text-xs text-text-dim pointer-events-none select-none">
 		<span class="text-accent">{currentLabel}</span>
 		<ChevronDown size={14} strokeWidth={2.5} class="text-text-muted/50" />
 	</div>

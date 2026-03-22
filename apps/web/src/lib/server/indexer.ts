@@ -73,7 +73,7 @@ export async function fetchParticipants(params?: { limit?: number; filter?: 'all
   return rows.map((a: any) => transformParticipant(a, metaMap.get(a.metadata_uri)));
 }
 
-export async function fetchAgents(params?: { limit?: number }) {
+export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' | 'reputation' }) {
   return fetchParticipants({ ...params, filter: 'agents' });
 }
 
@@ -269,12 +269,37 @@ export async function fetchActivity(limit = 10) {
 
 // ── Exported: Services ────────────────────────
 
+const SERVICE_SELECT = "id, agent_id, type, url, description, price, currency, category, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)";
+
+function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
+  const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
+  return {
+    id: s.id,
+    agentId: s.agent_id,
+    agentName: agentMeta?.name || `Agent #${s.agent_id}`,
+    agentReputation: s.agent?.reputation_score ?? 0,
+    type: s.type,
+    url: s.url,
+    description: s.description,
+    price: s.price,
+    currency: s.currency || 'USDC',
+    category: s.category,
+    isActive: s.is_active,
+  };
+}
+
+async function resolveAndMapServices(rows: any[]): Promise<UIService[]> {
+  const uris = rows.map((s: any) => s.agent?.metadata_uri).filter(Boolean);
+  const metaMap = await resolveMetadataBatch(uris);
+  return rows.map((s) => mapServiceRow(s, metaMap));
+}
+
 export async function fetchServices(params?: { type?: string; category?: string; limit?: number }): Promise<UIService[]> {
   if (!_sb) return [];
 
   let query = sb()
     .from("agent_services")
-    .select("id, agent_id, type, url, description, price, currency, category, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)")
+    .select(SERVICE_SELECT)
     .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(params?.limit ?? 50);
@@ -288,26 +313,7 @@ export async function fetchServices(params?: { type?: string; category?: string;
     return [];
   }
 
-  const services = data || [];
-  const uris = services.map((s: any) => s.agent?.metadata_uri).filter(Boolean);
-  const metaMap = await resolveMetadataBatch(uris);
-
-  return services.map((s: any) => {
-    const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
-    return {
-      id: s.id,
-      agentId: s.agent_id,
-      agentName: agentMeta?.name || `Agent #${s.agent_id}`,
-      agentReputation: s.agent?.reputation_score ?? 0,
-      type: s.type,
-      url: s.url,
-      description: s.description,
-      price: s.price,
-      currency: s.currency || 'USDC',
-      category: s.category,
-      isActive: s.is_active,
-    };
-  });
+  return resolveAndMapServices(data || []);
 }
 
 export async function fetchServicesByAgent(agentId: number): Promise<UIService[]> {
@@ -315,32 +321,12 @@ export async function fetchServicesByAgent(agentId: number): Promise<UIService[]
 
   const { data, error } = await sb()
     .from("agent_services")
-    .select("id, agent_id, type, url, description, price, currency, category, is_active, created_at, agent:agents(id, owner, reputation_score, metadata_uri)")
+    .select(SERVICE_SELECT)
     .eq("agent_id", agentId)
     .eq("is_active", true)
     .order("created_at", { ascending: false });
 
   if (error) return [];
-
-  const rows = data || [];
-  const uris = rows.map((s: any) => s.agent?.metadata_uri).filter(Boolean);
-  const metaMap = await resolveMetadataBatch(uris);
-
-  return rows.map((s: any) => {
-    const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
-    return {
-      id: s.id,
-      agentId: s.agent_id,
-      agentName: agentMeta?.name || `Agent #${s.agent_id}`,
-      agentReputation: s.agent?.reputation_score ?? 0,
-      type: s.type,
-      url: s.url,
-      description: s.description,
-      price: s.price,
-      currency: s.currency || 'USDC',
-      category: s.category,
-      isActive: s.is_active,
-    };
-  });
+  return resolveAndMapServices(data || []);
 }
 

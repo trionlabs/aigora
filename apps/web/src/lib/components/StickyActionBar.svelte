@@ -13,7 +13,7 @@
   {#if href && !disabled}
     <a
       {href}
-      class="flex items-center justify-center min-h-[48px] w-full rounded-lg text-sm font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors"
+      class="flex items-center justify-center min-h-12 w-full rounded-lg text-sm font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors"
     >
       {label}
     </a>
@@ -21,7 +21,7 @@
     <button
       {disabled}
       {onclick}
-      class="min-h-[48px] w-full rounded-lg text-sm font-semibold transition-colors {disabled
+      class="min-h-12 w-full rounded-lg text-sm font-semibold transition-colors {disabled
         ? 'opacity-50 cursor-not-allowed bg-surface-3 text-text-muted'
         : 'bg-accent text-surface-2 hover:bg-accent/90'}"
     >
