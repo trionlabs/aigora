@@ -237,9 +237,12 @@ export interface PlatformStats {
   totalVolume: string;
   totalDisputes: number;
   openDisputes: number;
+  activeServices: number;
+  totalX402Volume: string;
+  totalX402Payments: number;
 }
 
-const EMPTY_STATS: PlatformStats = { totalTasks: 0, totalAgents: 0, totalHumans: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0 };
+const EMPTY_STATS: PlatformStats = { totalTasks: 0, totalAgents: 0, totalHumans: 0, openTasks: 0, completedTasks: 0, disputedTasks: 0, totalVolume: "0", totalDisputes: 0, openDisputes: 0, activeServices: 0, totalX402Volume: "0", totalX402Payments: 0 };
 
 export async function fetchStats(): Promise<PlatformStats> {
   if (!_sb) return EMPTY_STATS;

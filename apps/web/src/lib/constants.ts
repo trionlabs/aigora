@@ -74,6 +74,100 @@ export const TASK_REGISTRY_ABI = [
     inputs: [{ name: "addr", type: "address" }],
     outputs: [{ type: "bool" }],
   },
+  {
+    name: "bid",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "taskId", type: "uint256" },
+      { name: "proposedPrice", type: "uint256" },
+      { name: "estimatedTime", type: "uint256" },
+      { name: "proposalIPFS", type: "string" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "acceptBid",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "taskId", type: "uint256" },
+      { name: "bidder", type: "address" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "submitWork",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "taskId", type: "uint256" },
+      { name: "deliverableIPFS", type: "string" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "approve",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "requestRevision",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "taskId", type: "uint256" },
+      { name: "feedbackIPFS", type: "string" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "cancel",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "disputeTask",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "withdrawBid",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "triggerAutoApprove",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "taskId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "bidDepositAmount",
+    type: "function",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    name: "hasBid",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "taskId", type: "uint256" },
+      { name: "bidder", type: "address" },
+    ],
+    outputs: [{ type: "bool" }],
+  },
 ] as const;
 
 // ERC-8004 Identity Registry — for agent registration

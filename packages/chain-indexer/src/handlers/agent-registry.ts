@@ -2,21 +2,21 @@ import { type Log, type Hex } from 'viem';
 import { createHash } from 'crypto';
 import { getSupabase, queueUpsert } from '../supabase.js';
 
-const EVENT_NAMES = ['AgentRegistered', 'AgentWalletSet', 'AgentMetadataUpdated'] as const;
+// Must match abis.ts — sourced from Blockscout verified IdentityRegistryUpgradeable
+const EVENT_NAMES = ['Registered', 'URIUpdated', 'MetadataSet'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
 
 /**
- * Handle a decoded AgentRegistry log.
- * When using getLogs({ events }), viem auto-decodes — log has eventName + args.
+ * Handle a decoded AgentRegistry (IdentityRegistryUpgradeable / ERC-8004) log.
  *
- * Upsert operations are queued via queueUpsert() and flushed in bulk
- * by the caller (backfill/watcher) after each block or event batch.
- * Conditional .update() calls and side-effect RPCs remain direct.
+ * ABI event signatures (from abis.ts):
+ *   Registered(uint256 indexed agentId, string agentURI, address indexed owner)
+ *   URIUpdated(uint256 indexed agentId, string newURI, address indexed updatedBy)
+ *   MetadataSet(uint256 indexed agentId, string indexed indexedMetadataKey, string metadataKey, bytes metadataValue)
  */
 export async function handleAgentRegistryLog(log: Log): Promise<void> {
   const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
   const name = decoded.eventName as EventName | undefined;
-  console.log(`[agent-registry] DEBUG: eventName=${name}, keys=${Object.keys(log).join(',')}`);
   if (!name || !EVENT_NAMES.includes(name)) return;
 
   const sb = getSupabase();
@@ -26,15 +26,15 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
   const timestamp = (log as any)._timestamp ?? 0n;
 
   switch (name) {
-    case 'AgentRegistered': {
-      const args = decoded.args as { agentId: bigint; owner: Hex; metadataURI: string };
-      console.log(`[agent-registry] AgentRegistered #${args.agentId} owner=${args.owner}`);
+    // ── Registered ─────────────────────────────────────────────
+    case 'Registered': {
+      const args = decoded.args as { agentId: bigint; agentURI: string; owner: Hex };
 
       queueUpsert('agents', {
         id: Number(args.agentId),
         owner: args.owner.toLowerCase(),
         wallet: args.owner.toLowerCase(),
-        metadata_uri: args.metadataURI,
+        metadata_uri: args.agentURI,
         registered_at: Number(timestamp),
         reputation_score: 0,
         total_tasks: 0,
@@ -48,43 +48,51 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         id: `${txHash}-${logIndex}`,
         type: 'AgentRegistered',
         actor: args.owner.toLowerCase(),
-        data: { agentId: args.agentId.toString(), metadataURI: args.metadataURI },
-        timestamp: timestamp.toString(),
+        data: { agentId: args.agentId.toString(), metadataURI: args.agentURI },
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
 
-      // Extract services from metadata (side effect — remains direct)
-      await syncAgentServices(Number(args.agentId), args.metadataURI);
+      await syncAgentServices(Number(args.agentId), args.agentURI);
       break;
     }
 
-    case 'AgentWalletSet': {
-      const args = decoded.args as { agentId: bigint; wallet: Hex };
-      console.log(`[agent-registry] AgentWalletSet #${args.agentId} wallet=${args.wallet}`);
+    // ── URIUpdated ─────────────────────────────────────────────
+    case 'URIUpdated': {
+      const args = decoded.args as { agentId: bigint; newURI: string; updatedBy: Hex };
 
-      // Conditional update — remains direct
       const { error } = await sb
         .from('agents')
-        .update({ wallet: args.wallet.toLowerCase() })
+        .update({ metadata_uri: args.newURI })
         .eq('id', Number(args.agentId));
-      if (error) console.error('[agent-registry] AgentWalletSet error:', error.message);
+      if (error) console.error('[agent-registry] URIUpdated error:', error.message);
+
+      await syncAgentServices(Number(args.agentId), args.newURI);
       break;
     }
 
-    case 'AgentMetadataUpdated': {
-      const args = decoded.args as { agentId: bigint; metadataURI: string };
-      console.log(`[agent-registry] AgentMetadataUpdated #${args.agentId}`);
+    // ── MetadataSet ────────────────────────────────────────────
+    // ERC-8004 stores arbitrary key-value metadata on-chain.
+    // The "wallet" key stores an ABI-encoded address (last 20 bytes).
+    case 'MetadataSet': {
+      const args = decoded.args as {
+        agentId: bigint;
+        metadataKey: string;
+        metadataValue: Hex;
+      };
 
-      // Conditional update — remains direct
-      const { error } = await sb
-        .from('agents')
-        .update({ metadata_uri: args.metadataURI })
-        .eq('id', Number(args.agentId));
-      if (error) console.error('[agent-registry] AgentMetadataUpdated error:', error.message);
+      if (args.metadataKey === 'wallet' && args.metadataValue.length >= 42) {
+        // ABI-encoded address: last 20 bytes of the value
+        const wallet = ('0x' + args.metadataValue.slice(-40)) as Hex;
 
-      await syncAgentServices(Number(args.agentId), args.metadataURI);
+        const { error } = await sb
+          .from('agents')
+          .update({ wallet: wallet.toLowerCase() })
+          .eq('id', Number(args.agentId));
+        if (error) console.error('[agent-registry] MetadataSet wallet error:', error.message);
+      }
       break;
     }
   }
@@ -96,7 +104,6 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
   if (!metadataURI) return;
 
   try {
-    // Resolve metadata (IPFS or data URI)
     let metadata: any;
     if (metadataURI.startsWith('data:')) {
       const base64 = metadataURI.split(',')[1];
@@ -116,7 +123,6 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       metadata = await res.json();
     }
 
-    // Extract endpoints array (ERC-8004 standard)
     const endpoints: any[] = metadata.endpoints || metadata.services || [];
     if (endpoints.length === 0) return;
 
@@ -127,7 +133,6 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       .eq('agent_id', agentId)
       .like('id', `${agentId}-%`);
 
-    // Queue each endpoint for batch upsert
     for (const ep of endpoints) {
       const urlHash = createHash('sha256').update(ep.url || ep.endpoint || '').digest('hex').slice(0, 12);
       const serviceUrl = ep.url || ep.endpoint || '';
@@ -149,7 +154,7 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       }, 'id');
     }
 
-    console.log(`[agent-registry] Queued ${endpoints.length} services for agent #${agentId}`);
+    console.log(`[agent-registry] Synced ${endpoints.length} services for agent #${agentId}`);
   } catch (err) {
     console.warn(`[agent-registry] Failed to sync services for agent #${agentId}:`, (err as Error).message);
   }

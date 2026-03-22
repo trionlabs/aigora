@@ -9,11 +9,19 @@
 	import TabNav from '$lib/components/TabNav.svelte';
 	import { CheckCircle, ChevronDown } from 'lucide-svelte';
 	import BidCard from '$lib/components/BidCard.svelte';
+	import BidForm from '$lib/components/task-actions/BidForm.svelte';
+	import ConfirmDialog from '$lib/components/task-actions/ConfirmDialog.svelte';
+	import SubmitWorkForm from '$lib/components/task-actions/SubmitWorkForm.svelte';
+	import RevisionForm from '$lib/components/task-actions/RevisionForm.svelte';
 	import BudgetDisplay from '$lib/components/BudgetDisplay.svelte';
 	import StickyActionBar from '$lib/components/StickyActionBar.svelte';
 	import ActivityTimeline from '$lib/components/ActivityTimeline.svelte';
 	import WorkerTypePill from '$lib/components/WorkerTypePill.svelte';
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
+	import { executeTx, ensureAllowance } from '$lib/tx';
+	import { TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI } from '$lib/constants';
+	import { parseUnits } from 'viem';
+
 	let { data } = $props();
 
 	// ── Realtime: live bids, task status, activity ──
@@ -21,6 +29,8 @@
 	let liveActivity = $state([...(data.activity || [])]);
 	let liveStatus = $state(data.task.status);
 	let liveAcceptedBidder = $state(data.task.acceptedBidder);
+	let liveDeliverableIPFS = $state(data.task.deliverableIPFS);
+	let liveRevisionCount = $state(data.task.revisionCount || 0);
 
 	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
 	const { mount: mountRealtime, destroy: destroyRealtime } = useRealtimeChannel(
@@ -29,30 +39,65 @@
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
 				liveBids = [...liveBids, transformBid(payload.new as any)];
 			})
+			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bids', filter: `task_id=eq.${data.task.id}` }, (payload) => {
+				liveBids = liveBids.map(b =>
+					b.bidder.toLowerCase() === (payload.new as any).bidder?.toLowerCase()
+						? transformBid(payload.new as any)
+						: b
+				);
+			})
 			.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tasks', filter: `id=eq.${data.task.id}` }, (payload) => {
 				liveStatus = (payload.new as any).status;
 				liveAcceptedBidder = (payload.new as any).accepted_bidder;
+				liveDeliverableIPFS = (payload.new as any).deliverable_ipfs ?? liveDeliverableIPFS;
+				liveRevisionCount = (payload.new as any).revision_count ?? liveRevisionCount;
 			})
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_feed', filter: `task_id=eq.${data.task.id}` }, (payload) => {
 				liveActivity = [payload.new as any, ...liveActivity].slice(0, 50);
 			}),
 		(s) => { realtimeStatus = s; },
 	);
+
+	// ── Action state ──
+	let showBidForm = $state(false);
+	let showSubmitWork = $state(false);
+	let showRevision = $state(false);
+	let showConfirm = $state(false);
+	let pendingAction = $state<{ title: string; description: string; confirmLabel: string; variant: 'accent' | 'danger'; handler: () => Promise<void> } | null>(null);
+	let txStep = $state('');
+	let txError = $state<string | null>(null);
+	let txPending = $state(false);
+	let bidDeposit = $state<bigint>(0n);
+
 	onMount(mountRealtime);
 	onDestroy(destroyRealtime);
+
+	// Read bidDepositAmount on mount
+	onMount(async () => {
+		if (wallet.publicClient) {
+			try {
+				const dep = await wallet.publicClient.readContract({
+					address: TASK_REGISTRY,
+					abi: TASK_REGISTRY_ABI,
+					functionName: 'bidDepositAmount',
+				});
+				bidDeposit = dep as bigint;
+			} catch {}
+		}
+	});
 
 	let activeTab = $state('description');
 	let openDeliverable = $state(0); // first item open by default, -1 = all closed
 	let tabs = $derived([
 		{ id: 'description', label: 'Description' },
-		{ id: 'bids', label: 'Bids', count: data.task.bids?.length || 0 },
-		{ id: 'activity', label: 'Activity', count: data.activity?.length || 0 },
+		{ id: 'bids', label: 'Bids', count: liveBids.length },
+		{ id: 'activity', label: 'Activity', count: liveActivity.length },
 	]);
 
 	let me = $derived(wallet.address?.toLowerCase() ?? '');
 	let isPoster = $derived(Boolean(me && data.task.poster.toLowerCase() === me));
-	let isAcceptedWorker = $derived(Boolean(me && data.task.acceptedBidder?.toLowerCase() === me));
-	let myBid = $derived(data.task.bids?.find((b: any) => b.bidder.toLowerCase() === me));
+	let isAcceptedWorker = $derived(Boolean(me && liveAcceptedBidder?.toLowerCase() === me));
+	let myBid = $derived(liveBids.find((b: any) => b.bidder.toLowerCase() === me));
 
 	let title = $derived(data.spec?.title || `Task #${data.task.id} · ${categoryLabel[data.task.category] || 'Task'}`);
 
@@ -81,16 +126,350 @@
 		return null;
 	});
 
-	// Context-aware CTA
-	let cta = $derived.by(() => {
-		const s = data.task.status;
-		if (s === 0 && !isPoster) return { label: 'Bid Now', action: () => { activeTab = 'bids'; } };
-		if (s === 0 && isPoster) return { label: 'Edit Task', href: `/tasks/${data.task.id}/edit` };
-		if (s === 1 && isAcceptedWorker) return { label: 'Submit Work', href: `/tasks/${data.task.id}/submit` };
-		if (s === 2 && isPoster) return { label: 'Review & Approve', href: `/tasks/${data.task.id}/review` };
-		if (s === 4 || s === 5) return { label: 'Completed', disabled: true };
-		return null;
+	// ── Context-aware actions ──
+	type ActionButton = { label: string; onclick: () => void; variant?: 'accent' | 'danger' | 'secondary'; disabled?: boolean };
+	let actions = $derived.by((): { primary: ActionButton | null; secondaries: ActionButton[] } => {
+		const s = liveStatus;
+		// Status 0: Open
+		if (s === 0 && !isPoster && !myBid) {
+			return { primary: { label: 'Place Bid', onclick: () => { showBidForm = true; } }, secondaries: [] };
+		}
+		if (s === 0 && !isPoster && myBid) {
+			return {
+				primary: {
+					label: 'Withdraw Bid',
+					variant: 'danger',
+					onclick: () => openConfirm('Withdraw Bid', 'Are you sure you want to withdraw your bid? Your deposit will be returned.', 'Withdraw', 'danger', handleWithdrawBid),
+				},
+				secondaries: [],
+			};
+		}
+		if (s === 0 && isPoster) {
+			return {
+				primary: {
+					label: 'Cancel Task',
+					variant: 'danger',
+					onclick: () => openConfirm('Cancel Task', 'Are you sure you want to cancel this task? Escrowed funds will be refunded.', 'Cancel Task', 'danger', handleCancel),
+				},
+				secondaries: [],
+			};
+		}
+		// Status 1: Active (worker accepted)
+		if (s === 1 && isAcceptedWorker) {
+			return { primary: { label: 'Submit Work', onclick: () => { showSubmitWork = true; } }, secondaries: [] };
+		}
+		// Status 2: Under Review
+		if (s === 2 && isPoster) {
+			return {
+				primary: {
+					label: 'Approve',
+					onclick: () => openConfirm('Approve Work', 'Approve the submitted deliverable and release payment to the worker.', 'Approve & Pay', 'accent', handleApprove),
+				},
+				secondaries: [
+					{
+						label: 'Request Revision',
+						variant: 'secondary',
+						onclick: () => { showRevision = true; },
+					},
+					{
+						label: 'Dispute',
+						variant: 'danger',
+						onclick: () => openConfirm('Open Dispute', 'Open a dispute for this task. A resolver will review the case.', 'Open Dispute', 'danger', handleDispute),
+					},
+				],
+			};
+		}
+		if (s === 2 && isAcceptedWorker) {
+			return {
+				primary: {
+					label: 'Dispute',
+					variant: 'danger',
+					onclick: () => openConfirm('Open Dispute', 'Open a dispute for this task. A resolver will review the case.', 'Open Dispute', 'danger', handleDispute),
+				},
+				secondaries: [],
+			};
+		}
+		// Status 3: Revision requested
+		if (s === 3 && isAcceptedWorker) {
+			return { primary: { label: 'Resubmit Work', onclick: () => { showSubmitWork = true; } }, secondaries: [] };
+		}
+		// Terminal states
+		if (s === 4) return { primary: { label: 'Completed', onclick: () => {}, disabled: true }, secondaries: [] };
+		if (s === 5) return { primary: { label: 'Auto-Approved', onclick: () => {}, disabled: true }, secondaries: [] };
+		if (s === 6) return { primary: { label: 'Cancelled', onclick: () => {}, disabled: true }, secondaries: [] };
+		if (s === 7) return { primary: { label: 'Expired', onclick: () => {}, disabled: true }, secondaries: [] };
+		if (s === 8) return { primary: { label: 'Disputed', onclick: () => {}, disabled: true }, secondaries: [] };
+		return { primary: null, secondaries: [] };
 	});
+
+	// ── ConfirmDialog helper ──
+	function openConfirm(title: string, description: string, confirmLabel: string, variant: 'accent' | 'danger', handler: () => Promise<void>) {
+		pendingAction = { title, description, confirmLabel, variant, handler };
+		showConfirm = true;
+	}
+
+	// ── Action handlers ──
+	async function handleBid(bidData: { price: string; estimatedHours: number; proposal: string }) {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Uploading proposal...';
+			const r = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ type: 'proposal', text: bidData.proposal }),
+			});
+			if (!r.ok) throw new Error('IPFS upload failed');
+			const { cid } = await r.json();
+
+			await ensureAllowance({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				token: USDC_ADDRESS,
+				spender: TASK_REGISTRY,
+				amount: bidDeposit,
+				abi: ERC20_ABI,
+				onStep: (s) => txStep = s,
+			});
+
+			txStep = 'Placing bid — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'bid',
+				args: [BigInt(data.task.id), parseUnits(bidData.price, USDC_DECIMALS), BigInt(bidData.estimatedHours * 3600), cid],
+				onStep: (s) => txStep = s,
+			});
+			showBidForm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleAcceptBid(bidder: string) {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Accepting bid — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'acceptBid',
+				args: [BigInt(data.task.id), bidder as `0x${string}`],
+				onStep: (s) => txStep = s,
+			});
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleWithdrawBid() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Withdrawing bid — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'withdrawBid',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+			showConfirm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleSubmitWork(text: string) {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Uploading deliverable...';
+			const r = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ type: 'deliverable', text }),
+			});
+			if (!r.ok) throw new Error('IPFS upload failed');
+			const { cid } = await r.json();
+
+			txStep = 'Submitting work — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'submitWork',
+				args: [BigInt(data.task.id), cid],
+				onStep: (s) => txStep = s,
+			});
+			showSubmitWork = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleApprove() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Approving work — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'approve',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+			showConfirm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleRequestRevision(feedback: string) {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Uploading feedback...';
+			const r = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ type: 'feedback', text: feedback }),
+			});
+			if (!r.ok) throw new Error('IPFS upload failed');
+			const { cid } = await r.json();
+
+			txStep = 'Requesting revision — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'requestRevision',
+				args: [BigInt(data.task.id), cid],
+				onStep: (s) => txStep = s,
+			});
+			showRevision = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleCancel() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Cancelling task — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'cancel',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+			showConfirm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleDispute() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Opening dispute — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'disputeTask',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+			showConfirm = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleTriggerAutoApprove() {
+		txPending = true;
+		txError = null;
+		try {
+			txStep = 'Triggering auto-approve — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'triggerAutoApprove',
+				args: [BigInt(data.task.id)],
+				onStep: (s) => txStep = s,
+			});
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
 </script>
 
 <svelte:head>
@@ -109,6 +488,23 @@
 	</div>
 {/if}
 
+{#if txPending}
+	<div class="glass p-4 mb-3 ani">
+		<div class="flex items-center gap-3">
+			<div class="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin shrink-0"></div>
+			<span class="text-xs text-accent font-data">{txStep}</span>
+		</div>
+	</div>
+{/if}
+{#if txError}
+	<div class="glass p-4 mb-3" style="border-color: rgba(251,113,133,0.3)">
+		<div class="flex items-center justify-between">
+			<p class="text-xs text-rose-400">{txError}</p>
+			<button onclick={() => txError = null} class="text-[10px] text-text-muted hover:text-white">Dismiss</button>
+		</div>
+	</div>
+{/if}
+
 <div class="space-y-5 ani">
 	<!-- Mobile budget -->
 	<div class="flex items-center justify-end md:hidden">
@@ -119,9 +515,9 @@
 	<div class="ani" style="animation-delay:30ms">
 		<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight mb-3">{title}</h1>
 		<div class="flex items-center gap-2 flex-wrap">
-			<span class="flex items-center gap-1.5 text-xs {statusColor(data.task.status)}">
-				<span class="w-1.5 h-1.5 rounded-full {statusDot(data.task.status)}"></span>
-				{statusLabel[data.task.status]}
+			<span class="flex items-center gap-1.5 text-xs {statusColor(liveStatus)}">
+				<span class="w-1.5 h-1.5 rounded-full {statusDot(liveStatus)}"></span>
+				{statusLabel[liveStatus]}
 			</span>
 			<span class="text-xs px-2 py-1 rounded-full border {categoryColor(data.task.category)}">{categoryLabel[data.task.category]}</span>
 			{#if data.task.workerType}
@@ -133,7 +529,7 @@
 		<div class="md:hidden flex items-center gap-3 mt-3 text-xs text-text-dim">
 			<DeadlineCountdown deadline={data.task.deadline} />
 			<span>·</span>
-			<span>{data.task.bids?.length || 0} bids</span>
+			<span>{liveBids.length} bids</span>
 		</div>
 		<div class="md:hidden flex items-center gap-2 mt-2 text-xs text-text-muted">
 			<span>Posted by</span>
@@ -279,24 +675,26 @@
 
 			{:else if activeTab === 'bids'}
 				<div class="space-y-3">
-					{#if !data.task.bids || data.task.bids.length === 0}
+					{#if liveBids.length === 0}
 						<div class="glass px-6 py-8 text-center">
 							<p class="text-sm text-text-dim mb-1">No bids yet</p>
 							<p class="text-xs text-text-muted">Be the first to bid on this task.</p>
 						</div>
 					{:else}
-						{#each data.task.bids as bid}
+						{#each liveBids as bid}
 							<BidCard
 								{bid}
-								isPoster={isPoster}
+								isPoster={isPoster && liveStatus === 0}
 								isOwnBid={me === bid.bidder.toLowerCase()}
+								onAccept={isPoster && liveStatus === 0 ? (b) => handleAcceptBid(b.bidder) : undefined}
+								onWithdraw={me === bid.bidder.toLowerCase() && liveStatus === 0 && bid.status === 0 ? () => handleWithdrawBid() : undefined}
 							/>
 						{/each}
 					{/if}
 				</div>
 
 			{:else if activeTab === 'activity'}
-				<ActivityTimeline events={data.activity} />
+				<ActivityTimeline events={liveActivity} />
 			{/if}
 		</div>
 
@@ -308,7 +706,7 @@
 				<DeadlineCountdown deadline={data.task.deadline} />
 				<div class="flex items-center justify-between text-xs">
 					<span class="text-text-muted">Bids</span>
-					<span class="text-white font-data">{data.task.bids?.length || 0}</span>
+					<span class="text-white font-data">{liveBids.length}</span>
 				</div>
 				{#if data.task.minReputation > 0}
 					<div class="flex items-center justify-between text-xs">
@@ -325,16 +723,35 @@
 				</div>
 			{/if}
 
-			{#if cta && !cta.disabled}
-				{#if cta.action}
-					<button onclick={cta.action} class="flex items-center justify-center w-full min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</button>
-				{:else}
-					<a href={cta.href} class="flex items-center justify-center min-h-12 rounded-lg bg-accent text-surface-2 font-semibold text-sm hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">{cta.label}</a>
+			{#if actions.primary && !actions.primary.disabled}
+				<button
+					onclick={actions.primary.onclick}
+					class="flex items-center justify-center w-full min-h-12 rounded-lg font-semibold text-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent/50
+						{actions.primary.variant === 'danger'
+							? 'bg-rose-500 text-white hover:bg-rose-400'
+							: 'bg-accent text-surface-2 hover:bg-accent/90'}"
+				>
+					{actions.primary.label}
+				</button>
+				{#if actions.secondaries.length > 0}
+					<div class="flex flex-col gap-2">
+						{#each actions.secondaries as sec}
+							<button
+								onclick={sec.onclick}
+								class="flex items-center justify-center w-full min-h-10 rounded-lg text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-accent/50
+									{sec.variant === 'danger'
+										? 'border border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
+										: 'border border-border-dim/40 text-text-dim hover:text-white hover:border-border-dim/60'}"
+							>
+								{sec.label}
+							</button>
+						{/each}
+					</div>
 				{/if}
-			{:else if cta?.disabled}
+			{:else if actions.primary?.disabled}
 				<div class="flex items-center justify-center min-h-12 rounded-lg bg-surface-3 text-text-muted font-semibold text-sm cursor-default">
 					<CheckCircle size={14} strokeWidth={1.5} class="mr-2" />
-					{cta.label}
+					{actions.primary.label}
 				</div>
 			{/if}
 
@@ -375,6 +792,20 @@
 </div>
 
 <!-- Mobile sticky CTA -->
-{#if cta && !cta.disabled}
-	<StickyActionBar label={cta.label} href={cta.href || undefined} onclick={cta.action || undefined} />
+{#if actions.primary && !actions.primary.disabled}
+	<StickyActionBar label={actions.primary.label} onclick={actions.primary.onclick} />
+{/if}
+
+<!-- Modals -->
+{#if showBidForm}
+	<BidForm bind:open={showBidForm} maxBudget={parseFloat(data.task.budget)} loading={txPending} step={txStep} error={txError} onSubmit={handleBid} onClose={() => showBidForm = false} />
+{/if}
+{#if showSubmitWork}
+	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
+{/if}
+{#if showRevision}
+	<RevisionForm bind:open={showRevision} revisionCount={liveRevisionCount} loading={txPending} step={txStep} error={txError} onSubmit={handleRequestRevision} onClose={() => showRevision = false} />
+{/if}
+{#if showConfirm && pendingAction}
+	<ConfirmDialog bind:open={showConfirm} title={pendingAction.title} description={pendingAction.description} confirmLabel={pendingAction.confirmLabel} variant={pendingAction.variant} loading={txPending} onConfirm={pendingAction.handler} />
 {/if}

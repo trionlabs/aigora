@@ -42,45 +42,55 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   if (!body || typeof body !== "object") {
     throw error(400, "Body must be a JSON object");
   }
-  const isV2 = body.specVersion === 2;
-  if (isV2) {
-    // Required fields
-    if (!body.title || typeof body.title !== "string" || body.title.length < 3) {
-      throw error(400, "Title must be at least 3 characters");
+
+  // Lightweight document types (proposals, feedback, deliverables)
+  const docType = body.type;
+  if (docType === "proposal" || docType === "feedback" || docType === "deliverable") {
+    if (!body.text || typeof body.text !== "string" || body.text.length < 10) {
+      throw error(400, `${docType} text must be at least 10 characters`);
     }
-    if (!body.description || typeof body.description !== "string" || body.description.length < 10) {
-      throw error(400, "Description must be at least 10 characters");
-    }
-    if (body.description.length > 5000) {
-      throw error(400, "Description must be under 5000 characters");
-    }
-    if (!Array.isArray(body.deliverables) || body.deliverables.length === 0) {
-      throw error(400, "At least one deliverable is required");
-    }
-    // Validate deliverables have required fields
-    for (const d of body.deliverables) {
-      if (!d || typeof d !== "object" || !d.id || !d.title) {
-        throw error(400, "Each deliverable must have an id and title");
-      }
-    }
-    // Validate checklist weights if present
-    if (Array.isArray(body.checklist) && body.checklist.length > 0) {
-      const totalWeight = body.checklist.reduce((s: number, i: any) => s + (Number(i.weight) || 0), 0);
-      if (totalWeight < 0.9 || totalWeight > 1.1) {
-        throw error(400, `Checklist weights must sum to ~1.0, got ${totalWeight.toFixed(2)}`);
-      }
-    }
-    // Validate category (uses canonical list from @aigora/types)
-    if (body.category && !ALL_VALID_CATEGORIES.includes(body.category)) {
-      throw error(400, `Invalid category: ${String(body.category).slice(0, 50)}`);
-    }
-    // Validate solverType
-    if (body.solverType && !(VALID_SOLVER_TYPES as readonly string[]).includes(body.solverType)) {
-      throw error(400, "Invalid solverType");
-    }
+    // Skip TaskSpecV2 validation — proceed to upload
   } else {
-    if (!body.category || !body.description) {
-      throw error(400, "Spec must have category and description");
+    const isV2 = body.specVersion === 2;
+    if (isV2) {
+      // Required fields
+      if (!body.title || typeof body.title !== "string" || body.title.length < 3) {
+        throw error(400, "Title must be at least 3 characters");
+      }
+      if (!body.description || typeof body.description !== "string" || body.description.length < 10) {
+        throw error(400, "Description must be at least 10 characters");
+      }
+      if (body.description.length > 5000) {
+        throw error(400, "Description must be under 5000 characters");
+      }
+      if (!Array.isArray(body.deliverables) || body.deliverables.length === 0) {
+        throw error(400, "At least one deliverable is required");
+      }
+      // Validate deliverables have required fields
+      for (const d of body.deliverables) {
+        if (!d || typeof d !== "object" || !d.id || !d.title) {
+          throw error(400, "Each deliverable must have an id and title");
+        }
+      }
+      // Validate checklist weights if present
+      if (Array.isArray(body.checklist) && body.checklist.length > 0) {
+        const totalWeight = body.checklist.reduce((s: number, i: any) => s + (Number(i.weight) || 0), 0);
+        if (totalWeight < 0.9 || totalWeight > 1.1) {
+          throw error(400, `Checklist weights must sum to ~1.0, got ${totalWeight.toFixed(2)}`);
+        }
+      }
+      // Validate category (uses canonical list from @aigora/types)
+      if (body.category && !ALL_VALID_CATEGORIES.includes(body.category)) {
+        throw error(400, `Invalid category: ${String(body.category).slice(0, 50)}`);
+      }
+      // Validate solverType
+      if (body.solverType && !(VALID_SOLVER_TYPES as readonly string[]).includes(body.solverType)) {
+        throw error(400, "Invalid solverType");
+      }
+    } else {
+      if (!body.category || !body.description) {
+        throw error(400, "Spec must have category and description");
+      }
     }
   }
 
@@ -97,7 +107,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
       body: JSON.stringify({
         pinataContent: body,
         pinataMetadata: {
-          name: `aigora-task-spec-${Date.now()}`,
+          name: `aigora-${docType || "task-spec"}-${Date.now()}`,
         },
       }),
     });
