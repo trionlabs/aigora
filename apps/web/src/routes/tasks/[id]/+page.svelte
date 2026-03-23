@@ -708,22 +708,23 @@
 	async function anchorVerification(reviewCid: string, reportHash: `0x${string}`, score: number) {
 		if (!liveAcceptedBidder || !wallet.publicClient || !wallet.walletClient) return;
 		const agentId = await wallet.publicClient.readContract({
-			address: CONTRACTS.identityRegistry,
+			address: IDENTITY_REGISTRY,
 			abi: IDENTITY_LOOKUP_ABI,
 			functionName: 'getAgentId',
 			args: [liveAcceptedBidder as `0x${string}`],
 		}) as bigint;
 		if (!agentId || agentId === 0n) return;
+		const scaledScore = Math.round(score * 100); // 0.0-1.0 → 0-100
 		const catLabel = (categoryLabel[data.task.category] ?? '').toLowerCase();
 		await executeTx({
 			walletClient: wallet.walletClient,
 			publicClient: wallet.publicClient,
 			chain: wallet.chain,
 			account: wallet.address!,
-			address: CONTRACTS.reputationRegistry,
+			address: CONTRACTS.reputationRegistry as `0x${string}`,
 			abi: REPUTATION_REGISTRY_ABI,
 			functionName: 'giveFeedback',
-			args: [agentId, BigInt(score), 0, 'task-verification', catLabel, '', reviewCid, reportHash],
+			args: [agentId, BigInt(scaledScore), 0, 'task-verification', catLabel, '', reviewCid ? `ipfs://${reviewCid}` : '', reportHash],
 			onStep: (s: string) => txStep = s,
 		});
 	}
