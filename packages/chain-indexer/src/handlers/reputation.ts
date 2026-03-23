@@ -72,6 +72,11 @@ export async function handleReputationLog(log: Log): Promise<void> {
       });
       if (incErr) console.error('[reputation] increment_feedback_count_by_id error:', incErr.message);
 
+      const { error: repErr } = await sb.rpc('recalc_reputation_score', {
+        p_agent_id: Number(args.agentId),
+      });
+      if (repErr) console.error('[reputation] recalc_reputation_score error:', repErr.message);
+
       // Activity feed
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,
