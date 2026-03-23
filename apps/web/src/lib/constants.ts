@@ -1,11 +1,8 @@
-import { CONTRACTS, USDC_ADDRESS as _USDC, USDC_FEE_ADAPTER } from "$lib/network";
+import { CONTRACTS, USDC_ADDRESS as _USDC } from "$lib/network";
 
 export const TASK_REGISTRY = CONTRACTS.taskRegistry;
 export const IDENTITY_REGISTRY = CONTRACTS.identityRegistry;
 export const USDC_ADDRESS = _USDC;
-
-// Fee currency adapter for USDC on Celo (CIP-64)
-export { USDC_FEE_ADAPTER };
 
 // USDC has 6 decimals
 export const USDC_DECIMALS = 6;
@@ -378,16 +375,6 @@ export const SEVERITY_META: Record<RuleSeverity, { label: string; cls: string; o
 export function passThresholdFor(severity: RuleSeverity): number {
   return severity === 'must' ? 0.8 : severity === 'should' ? 0.6 : 0.4;
 }
-
-export const KYC_GATEWAY_ABI = [
-  {
-    name: "linkSelfAgent",
-    type: "function",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "selfAgentId", type: "uint256" }],
-    outputs: [],
-  },
-] as const;
 
 export const KYC_GATEWAY_V2_ABI = [
   {

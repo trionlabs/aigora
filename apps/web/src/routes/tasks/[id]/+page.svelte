@@ -382,7 +382,15 @@
 		};
 		if (s === 6) return { primary: { label: 'Cancelled', onclick: () => {}, disabled: true }, secondaries: [] };
 		if (s === 7) return { primary: { label: 'Expired', onclick: () => {}, disabled: true }, secondaries: [] };
-		if (s === 8) return { primary: { label: 'Disputed', onclick: () => {}, disabled: true }, secondaries: [] };
+		if (s === 8) {
+			if (data.dispute?.resolution && data.dispute.resolution > 0) {
+				const label = data.dispute.resolution === 1 ? 'Resolved: Favor Poster'
+					: data.dispute.resolution === 2 ? 'Resolved: Favor Worker'
+					: 'Resolved: Split';
+				return { primary: { label, onclick: () => {}, disabled: true }, secondaries: [] };
+			}
+			return { primary: { label: 'Disputed — Awaiting Resolution', onclick: () => {}, disabled: true }, secondaries: [] };
+		}
 		return { primary: null, secondaries: [] };
 	});
 
@@ -1155,6 +1163,62 @@
 				<div class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs border {solverType === 'human' ? 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' : 'text-accent bg-accent-dim border-accent/20'}">
 					<span class="text-sm">{solverType === 'human' ? '👤' : '🤖'}</span>
 					{solverRestriction}
+				</div>
+			{/if}
+
+			{#if liveStatus === 8}
+				<div class="glass p-4 space-y-3">
+					<div class="flex items-center gap-2">
+						<span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+						<h3 class="text-sm font-semibold text-white">Dispute Active</h3>
+					</div>
+
+					{#if data.dispute}
+						<div class="space-y-2 text-xs">
+							<div class="flex justify-between">
+								<span class="text-text-muted">Dispute ID</span>
+								<span class="text-text-dim font-data">#{data.dispute.id}</span>
+							</div>
+							<div class="flex justify-between">
+								<span class="text-text-muted">Opened</span>
+								<span class="text-text-dim font-data">{new Date(Number(data.dispute.created_at) * 1000).toLocaleDateString()}</span>
+							</div>
+							<div class="flex justify-between">
+								<span class="text-text-muted">Initiated by</span>
+								<span class="text-text-dim font-data truncate max-w-32">
+									{#if data.task.disputeInitiatedBy}
+										{addr(data.task.disputeInitiatedBy)}
+									{:else if data.dispute.initiated_by_side === 0}
+										Poster
+									{:else if data.dispute.initiated_by_side === 1}
+										Worker
+									{:else}
+										Unknown
+									{/if}
+								</span>
+							</div>
+							{#if data.dispute.resolution && data.dispute.resolution > 0}
+								<div class="flex justify-between">
+									<span class="text-text-muted">Resolution</span>
+									<span class="font-semibold {data.dispute.resolution === 1 ? 'text-amber-400' : data.dispute.resolution === 2 ? 'text-emerald-400' : 'text-sky-400'}">
+										{data.dispute.resolution === 1 ? 'Favor Poster' : data.dispute.resolution === 2 ? 'Favor Worker' : 'Split'}
+									</span>
+								</div>
+								{#if data.dispute.resolved_at}
+									<div class="flex justify-between">
+										<span class="text-text-muted">Resolved</span>
+										<span class="text-text-dim font-data">{new Date(Number(data.dispute.resolved_at) * 1000).toLocaleDateString()}</span>
+									</div>
+								{/if}
+							{:else}
+								<p class="text-text-muted text-[11px] mt-2">
+									Awaiting resolution by validator. Disputes auto-resolve as Split after timeout.
+								</p>
+							{/if}
+						</div>
+					{:else}
+						<p class="text-xs text-text-muted">Dispute details loading...</p>
+					{/if}
 				</div>
 			{/if}
 

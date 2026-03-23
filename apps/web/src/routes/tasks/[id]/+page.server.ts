@@ -26,5 +26,6 @@ export const load: PageServerLoad = async ({ params }) => {
     spec,
     deliverable,
     activity: activity || [],
+    dispute: task.dispute ?? null,
   };
 };

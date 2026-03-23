@@ -1,3 +1,4 @@
+// @deprecated — this test endpoint has no client consumers. Kept for reference; safe to delete.
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";

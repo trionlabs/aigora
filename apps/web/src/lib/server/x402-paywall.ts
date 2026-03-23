@@ -1,3 +1,4 @@
+// @deprecated — this module is unused (no imports found). Kept for reference; safe to delete.
 /**
  * x402 server-side paywall for SvelteKit +server.ts endpoints.
  *

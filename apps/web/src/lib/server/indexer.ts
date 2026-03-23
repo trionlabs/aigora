@@ -276,11 +276,11 @@ export async function fetchTask(id: number) {
   const [{ data: raw, error }, { data: escrow }, { data: dispute }] = await Promise.all([
     sb()
       .from("tasks")
-      .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, bids(task_id, bidder, proposed_price, status, proposal_ipfs)")
+      .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, dispute_initiated_by, bids(task_id, bidder, proposed_price, status, proposal_ipfs)")
       .eq("id", id)
       .single(),
     sb().from("escrows").select("task_id, depositor, token, amount, fee, status, task:tasks(category, status, accepted_bidder)").eq("task_id", id).maybeSingle(),
-    sb().from("disputes").select("id, task_id, status, resolution, created_at, resolved_at").eq("task_id", id).maybeSingle(),
+    sb().from("disputes").select("id, task_id, status, resolution, created_at, resolved_at, initiated_by_side").eq("task_id", id).maybeSingle(),
   ]);
 
   if (error || !raw) return null;

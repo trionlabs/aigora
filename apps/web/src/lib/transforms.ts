@@ -31,6 +31,7 @@ export interface UITask {
   specDescription?: string | null;
   solverType?: string;
   workerType?: 'open' | 'agent_only' | 'human_only';
+  disputeInitiatedBy?: string | null;
 }
 
 export interface UIBid {
@@ -92,6 +93,7 @@ export function transformTask(raw: TaskRow & { bids?: BidRow[] }): UITask {
     specTitle: (raw as any).spec_title ?? null,
     specDescription: (raw as any).spec_description ?? null,
     solverType: (raw as any).solver_type ?? 'any',
+    disputeInitiatedBy: (raw as any).dispute_initiated_by ?? null,
   };
 }
 
