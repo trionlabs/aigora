@@ -15,7 +15,8 @@ export interface ContractAddresses {
   escrowVault: `0x${string}`;
   disputeResolver: `0x${string}`;
   paymaster: `0x${string}`;
-  kycGateway?: `0x${string}`;         // Self Protocol KYC
+  kycGateway?: `0x${string}`;         // Self Protocol KYC (V1)
+  kycGatewayV2?: `0x${string}`;       // Self Protocol KYC (V2 — IdentityVerificationHub)
 }
 
 // ERC-8004 deployed addresses

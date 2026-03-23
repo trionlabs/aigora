@@ -14,5 +14,8 @@ export const CONTRACTS = {
 
 export const USDC_ADDRESS = '0x01C5C0122039549AD1493B8220cABEdD739BC44E' as Hex;
 
-// KYCGateway contract on Celo Sepolia (extends SelfVerificationRoot)
+// KYCGateway V1 (legacy — linkSelfAgent pattern)
 export const KYC_GATEWAY = '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A' as Hex;
+
+// KYCGatewayV2 (Self IdentityVerificationHub V2 — on-chain ZK proof verification)
+export const KYC_GATEWAY_V2 = '0x110c586e46016EAAb711228D8adDA1d08130cdf1' as Hex;

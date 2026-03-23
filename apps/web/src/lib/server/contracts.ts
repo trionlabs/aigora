@@ -1,6 +1,7 @@
 import { createPublicClient, http, type Hex } from "viem";
 import { celoSepolia } from "viem/chains";
-import { CONTRACTS, USDC_ADDRESS, KYC_GATEWAY } from "$lib/addresses";
+import { CONTRACTS, USDC_ADDRESS, KYC_GATEWAY, KYC_GATEWAY_V2 } from "$lib/addresses";
+import { KYC_GATEWAY_V2_ABI } from "$lib/constants";
 
 export { CONTRACTS, USDC_ADDRESS };
 
@@ -98,17 +99,29 @@ export async function getReputationBreakdown(address: Hex) {
 
 // ── KYC ─────────────────────────────────────────────────────
 
-export async function getKYCStatus(ownerAddress: string): Promise<{ verified: boolean }> {
-  if (KYC_GATEWAY === "0x0000000000000000000000000000000000000000") {
-    return { verified: false };
+export async function getKYCStatus(ownerAddress: string): Promise<{ verified: boolean; kycLevel: number }> {
+  // Try V2 first (granular attributes)
+  if (KYC_GATEWAY_V2 !== "0x0000000000000000000000000000000000000000") {
+    try {
+      const level = await client.readContract({
+        address: KYC_GATEWAY_V2, abi: KYC_GATEWAY_V2_ABI, functionName: "getKYCLevel", args: [ownerAddress as Hex],
+      }) as number;
+      if (Number(level) > 0) {
+        return { verified: true, kycLevel: Number(level) };
+      }
+    } catch { /* V2 not available or address not found */ }
   }
-  try {
-    const verified = await client.readContract({
-      address: KYC_GATEWAY, abi: KYCGatewayABI, functionName: "isVerified", args: [ownerAddress as Hex],
-    });
-    return { verified };
-  } catch {
-    return { verified: false };
+
+  // Fall back to V1
+  if (KYC_GATEWAY !== "0x0000000000000000000000000000000000000000") {
+    try {
+      const verified = await client.readContract({
+        address: KYC_GATEWAY, abi: KYCGatewayABI, functionName: "isVerified", args: [ownerAddress as Hex],
+      });
+      return { verified, kycLevel: verified ? 1 : 0 };
+    } catch { /* V1 not available */ }
   }
+
+  return { verified: false, kycLevel: 0 };
 }
 

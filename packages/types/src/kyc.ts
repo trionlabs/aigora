@@ -11,6 +11,16 @@ export interface KYCAttestation {
   verifiedAt: number;       // unix timestamp
 }
 
+export interface KYCAttestationV2 {
+  verified: boolean;
+  kycLevel: KYCLevel;
+  nullifier: string;
+  olderThan: number;
+  ofacClean: boolean;
+  nationality: string;
+  verifiedAt: number;
+}
+
 export interface KYCVerificationSession {
   sessionToken: string;
   deepLink: string;         // for Self app QR code

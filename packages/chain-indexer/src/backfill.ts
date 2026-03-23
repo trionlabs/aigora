@@ -27,6 +27,7 @@ import {
   disputeResolverAbi,
   reputationManagerAbi,
   kycGatewayAbi,
+  kycGatewayV2Abi,
 } from './abis.js';
 
 // ── Contract definitions ─────────────────────────────────────────────
@@ -75,6 +76,12 @@ export const CONTRACT_DEFS: ContractDef[] = [
     abi: kycGatewayAbi as unknown as Abi,
     handler: handleKYCGatewayLog,
   },
+  {
+    name: 'KYCGatewayV2',
+    address: CONTRACTS.kycGatewayV2,
+    abi: kycGatewayV2Abi as unknown as Abi,
+    handler: handleKYCGatewayLog,
+  },
 ];
 
 // ── Backfill logic ───────────────────────────────────────────────────
@@ -89,6 +96,12 @@ export async function backfill(client: PublicClient): Promise<bigint> {
   console.log(`[backfill] Chain head: ${latestBlock}`);
 
   for (const def of CONTRACT_DEFS) {
+    // Skip contracts not yet deployed (zero address placeholder)
+    if (def.address === '0x0000000000000000000000000000000000000000') {
+      console.log(`[backfill] ${def.name}: skipped (not deployed)`);
+      continue;
+    }
+
     const savedBlock = await getLastProcessedBlock(def.name);
     const fromBlock = savedBlock > 0n ? savedBlock + 1n : START_BLOCK;
 

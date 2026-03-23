@@ -1,92 +1,94 @@
 <script lang="ts">
 	import QRCode from 'qrcode';
+	import { SelfAppBuilder, getUniversalLink } from '@selfxyz/qrcode';
 	import { onDestroy } from 'svelte';
 	import { wallet } from '$lib/wallet.svelte';
-	import { executeTx } from '$lib/tx';
-	import { KYC_GATEWAY } from '$lib/addresses';
-	import { KYC_GATEWAY_ABI } from '$lib/constants';
+	import { KYC_GATEWAY_V2 } from '$lib/addresses';
+	import { KYC_GATEWAY_V2_ABI } from '$lib/constants';
+
+	const IS_V2_DEPLOYED = KYC_GATEWAY_V2 !== '0x0000000000000000000000000000000000000000';
+	// Celo Sepolia = testnet (staging_celo), Celo Mainnet = celo
+	const IS_MAINNET = false; // TODO: derive from env or chain detection
 
 	let walletAddress = $state('');
-	let agentName = $state('');
-	let step = $state<'start' | 'scanning' | 'verified' | 'linking' | 'linked' | 'error'>('start');
+	let step = $state<'start' | 'scanning' | 'processing' | 'complete' | 'error'>('start');
 	let error = $state('');
 	let qrDataUrl = $state<string | null>(null);
 	let deepLink = $state<string | null>(null);
-	let currentToken = $state<string | null>(null);
-	let selfAgentId = $state<string | null>(null);
+	let kycLevel = $state(0);
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
-	let linkStep = $state('');
-	let linkError = $state<string | null>(null);
-	let sessionAddress = $state(''); // address used when Self session was created
 
-	// Auto-fill wallet address from connected wallet
 	$effect(() => {
 		if (wallet.address && !walletAddress) {
 			walletAddress = wallet.address;
 		}
 	});
 
-	// Cleanup polling on component unmount
 	onDestroy(() => stopPolling());
 
 	async function startVerification() {
 		const addr = wallet.address || walletAddress;
-		if (!addr?.startsWith('0x') || !agentName) {
-			error = 'Enter agent name and wallet address';
+		if (!addr?.startsWith('0x')) {
+			error = 'Connect your wallet or enter a wallet address';
+			return;
+		}
+		if (!IS_V2_DEPLOYED) {
+			error = 'KYCGatewayV2 is not yet deployed.';
 			return;
 		}
 		walletAddress = addr;
-		sessionAddress = addr; // remember which address the Self session is for
 		error = '';
 		step = 'scanning';
 
-		const res = await fetch('/api/kyc/session', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ agentName, humanAddress: walletAddress, level: 2 }),
-		});
-
-		if (!res.ok) {
-			error = 'Failed to create verification session';
-			step = 'error';
-			return;
-		}
-
-		const data = await res.json();
-		currentToken = data.sessionToken;
-		deepLink = data.deepLink;
 		try {
-			qrDataUrl = await QRCode.toDataURL(data.deepLink, { width: 280, margin: 2 });
-		} catch {
-			error = 'Failed to generate QR code';
+			// SelfAppBuilder takes the raw scope seed (max 31 chars), NOT the computed
+			// Poseidon hash. The SDK computes the hash internally from seed + endpoint.
+			// Must match the scopeSeed used in KYCGatewayV2 constructor ("aigora-kyc").
+			const SCOPE_SEED = 'aigora-kyc';
+
+			// Build Self app config targeting KYCGatewayV2 contract
+			const selfApp = new SelfAppBuilder({
+				appName: 'Aigora',
+				scope: SCOPE_SEED,
+				endpoint: KYC_GATEWAY_V2.toLowerCase(),
+				endpointType: IS_MAINNET ? 'celo' : 'staging_celo',
+				userId: walletAddress.toLowerCase(),
+				userIdType: 'hex',
+				disclosures: { minimumAge: 18 },
+			}).build();
+
+			// Generate deep link + QR code
+			deepLink = getUniversalLink(selfApp);
+			qrDataUrl = await QRCode.toDataURL(deepLink, { width: 280, margin: 2 });
+
+			// Start polling on-chain for verification
+			startChainPolling();
+		} catch (e: any) {
+			error = e.message || 'Failed to build verification session';
 			step = 'error';
-			return;
 		}
-		startPolling();
 	}
 
-	function startPolling() {
+	// Poll on-chain for KYC verification (Self relayer submits proof to contract)
+	function startChainPolling() {
 		if (pollInterval) clearInterval(pollInterval);
+		let elapsed = 0;
 		pollInterval = setInterval(async () => {
-			if (!currentToken) return;
-
+			elapsed += 5;
 			try {
-				const res = await fetch(`/api/kyc/status?token=${currentToken}`);
+				const res = await fetch(`/api/kyc/check?address=${walletAddress}`);
 				const data = await res.json();
-
-				if (data.sessionToken) currentToken = data.sessionToken;
-
-				if (data.status === 'verified') {
-					selfAgentId = String(data.agentId);
-					step = 'verified';
-					stopPolling();
-				} else if (data.status === 'failed' || data.status === 'expired') {
-					error = data.status === 'expired' ? 'Session expired (30 min)' : 'Verification failed';
-					step = 'error';
+				if (data.verified && (data.kycLevel ?? 0) >= 1) {
+					kycLevel = data.kycLevel;
+					step = 'complete';
 					stopPolling();
 				}
-			} catch {
-				// Network error during poll — silently retry on next interval
+			} catch { /* retry */ }
+
+			if (elapsed >= 300) {
+				error = 'On-chain verification is taking longer than expected. The Self relayer may be delayed — try refreshing in a few minutes.';
+				step = 'error';
+				stopPolling();
 			}
 		}, 5000);
 	}
@@ -95,82 +97,43 @@
 		if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
 	}
 
-	// Detect wallet mismatch: Self session was for one address, but wallet is different
-	let addressMismatch = $derived(
-		wallet.address && sessionAddress &&
-		wallet.address.toLowerCase() !== sessionAddress.toLowerCase()
-	);
-
-	async function linkOnChain() {
-		if (!selfAgentId) return;
-		if (!wallet.walletClient || !wallet.publicClient || !wallet.address) {
-			linkError = 'Connect your wallet first';
-			return;
-		}
-		if (addressMismatch) {
-			linkError = `Wallet (${wallet.shortAddress}) does not match the address used for verification (${sessionAddress.slice(0,6)}...${sessionAddress.slice(-4)}). Switch wallet or start over.`;
-			return;
-		}
-		step = 'linking';
-		linkError = null;
-		try {
-			await executeTx({
-				walletClient: wallet.walletClient,
-				publicClient: wallet.publicClient,
-				chain: wallet.chain,
-				account: wallet.address,
-				address: KYC_GATEWAY,
-				abi: KYC_GATEWAY_ABI,
-				functionName: 'linkSelfAgent',
-				args: [BigInt(selfAgentId)],
-				onStep: (msg) => { linkStep = msg; },
-			});
-			step = 'linked';
-		} catch (e: any) {
-			const msg = e.shortMessage || e.message || '';
-			if (msg.includes('AlreadyVerified')) {
-				step = 'linked'; // already verified on-chain, show success
-			} else {
-				linkError = msg || 'Linking failed';
-				step = 'verified';
-			}
-		}
-	}
-
 	function reset() {
 		stopPolling();
 		step = 'start';
 		error = '';
 		qrDataUrl = null;
 		deepLink = null;
-		selfAgentId = null;
-		currentToken = null;
-		linkError = null;
-		linkStep = '';
-		sessionAddress = '';
+		kycLevel = 0;
 		walletAddress = '';
+	}
+
+	function levelLabel(level: number): string {
+		if (level >= 3) return 'Enhanced (18+, OFAC Clean, Nationality)';
+		if (level >= 2) return 'Standard (18+, OFAC Clean)';
+		if (level >= 1) return 'Basic (Verified Human)';
+		return 'None';
 	}
 </script>
 
 <div class="space-y-6 max-w-lg">
 	<div class="flex items-baseline justify-between border-b border-border pb-3">
-		<h1 class="text-lg font-bold text-accent">Agent KYC</h1>
+		<h1 class="text-lg font-bold text-accent">Identity Verification</h1>
 		<span class="text-[10px] text-text-dim">Self Protocol ZK verification</span>
 	</div>
 
 	<p class="text-xs text-text-dim leading-relaxed">
 		Verify your identity with a zero-knowledge passport proof. Your passport data never leaves your phone.
-		After verification, link your Self Agent ID on-chain to complete KYC.
+		Verification is submitted on-chain automatically — no manual transaction required.
 	</p>
+
+	{#if !IS_V2_DEPLOYED}
+		<div class="border border-yellow-500/30 bg-yellow-500/5 px-4 py-3 text-xs text-yellow-400">
+			KYCGatewayV2 is not yet deployed. Verification unavailable until deployment.
+		</div>
+	{/if}
 
 	{#if step === 'start'}
 		<div class="space-y-4">
-			<div>
-				<label for="agentName" class="block text-[10px] text-text-dim uppercase mb-1">Agent Name</label>
-				<input id="agentName" type="text" bind:value={agentName}
-					class="w-full bg-surface-1 border border-border px-3 py-2 text-xs text-text focus:border-accent focus:outline-none"
-					placeholder="My Aigora Agent" />
-			</div>
 			<div>
 				<label for="walletAddress" class="block text-[10px] text-text-dim uppercase mb-1">Wallet Address</label>
 				{#if wallet.isConnected}
@@ -193,8 +156,8 @@
 				<div class="border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-400">{error}</div>
 			{/if}
 
-			<button onclick={startVerification}
-				class="w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors">
+			<button onclick={startVerification} disabled={!IS_V2_DEPLOYED}
+				class="w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
 				Start Verification
 			</button>
 		</div>
@@ -202,8 +165,8 @@
 	{:else if step === 'scanning'}
 		<div class="space-y-4">
 			<div class="border border-accent/30 bg-accent/5 px-4 py-4 text-center space-y-3">
-				<p class="text-xs font-bold text-accent">Step 1: Scan with Self App</p>
-				<p class="text-[10px] text-text-dim">Open the Self app and scan this QR code to verify your passport.</p>
+				<p class="text-xs font-bold text-accent">Scan with Self App</p>
+				<p class="text-[10px] text-text-dim">Open the Self app and scan this QR code to verify your passport via NFC.</p>
 
 				{#if qrDataUrl}
 					<img src={qrDataUrl} alt="Scan with Self App" class="inline-block" width="280" height="280" />
@@ -216,61 +179,31 @@
 
 			<div class="flex items-center gap-2 px-3 py-2 border border-border">
 				<div class="w-2 h-2 bg-accent animate-pulse rounded-full"></div>
-				<span class="text-xs text-text-dim">Waiting for Self app verification...</span>
+				<span class="text-xs text-text-dim">Waiting for on-chain verification...</span>
 			</div>
 
 			<button onclick={reset} class="text-[10px] text-text-dim hover:text-text">Cancel</button>
 		</div>
 
-	{:else if step === 'verified'}
-		<div class="space-y-4">
-			<div class="border border-green-500/30 bg-green-500/5 px-4 py-4 text-center space-y-2">
-				<p class="text-sm text-green-400 font-bold">Step 1 Complete: Identity Verified</p>
-				<p class="text-xs text-text-dim">Self Protocol confirmed your passport via ZK proof.</p>
-				<p class="text-xs text-text-dim font-mono">Self Agent ID: {selfAgentId}</p>
-			</div>
-
-			{#if !wallet.isConnected}
-				<button onclick={() => wallet.connect()}
-					class="w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors">
-					Connect Wallet to Continue
-				</button>
-			{:else}
-				{#if addressMismatch}
-					<div class="border border-yellow-500/30 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-400">
-						Wallet mismatch: verified as {sessionAddress.slice(0,6)}...{sessionAddress.slice(-4)} but connected as {wallet.shortAddress}. Switch wallet or start over.
-					</div>
-				{/if}
-				{#if linkError}
-					<div class="border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-400">{linkError}</div>
-				{/if}
-				<button onclick={linkOnChain} disabled={!!addressMismatch}
-					class="w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-					Link Self Agent On-Chain
-				</button>
-			{/if}
-
-			<button onclick={reset} class="text-xs text-accent hover:underline">Start over</button>
-		</div>
-
-	{:else if step === 'linking'}
+	{:else if step === 'processing'}
 		<div class="space-y-4">
 			<div class="border border-accent/30 bg-accent/5 px-4 py-4 text-center space-y-2">
-				<p class="text-xs font-bold text-accent">Step 2: Linking On-Chain</p>
-				<div class="flex items-center justify-center gap-2">
+				<p class="text-xs font-bold text-accent">On-Chain Verification</p>
+				<p class="text-[10px] text-text-dim">Self Protocol is submitting your ZK proof on-chain. This is automatic.</p>
+				<div class="flex items-center justify-center gap-2 mt-2">
 					<div class="w-2 h-2 bg-accent animate-pulse rounded-full"></div>
-					<span class="text-xs text-text-dim">{linkStep || 'Linking...'}</span>
+					<span class="text-xs text-text-dim">Waiting for confirmation...</span>
 				</div>
 			</div>
 		</div>
 
-	{:else if step === 'linked'}
+	{:else if step === 'complete'}
 		<div class="space-y-4">
 			<div class="border border-green-500/30 bg-green-500/5 px-4 py-4 text-center space-y-2">
 				<p class="text-sm text-green-400 font-bold">KYC Complete</p>
 				<p class="text-xs text-text-dim">Your wallet is now verified as human on Aigora.</p>
-				<p class="text-xs text-text-dim font-mono">Self Agent ID: {selfAgentId}</p>
-				<p class="text-[10px] text-text-dim/60 mt-1">Your verification may take a few moments to appear on the Humans page.</p>
+				<p class="text-xs text-text-dim font-mono">KYC Level: {levelLabel(kycLevel)}</p>
+				<p class="text-[10px] text-text-dim/60 mt-1">May take a few moments to appear on the Humans page.</p>
 			</div>
 			<div class="flex gap-3 text-xs">
 				<a href="/humans" class="text-accent hover:underline">View verified humans</a>
@@ -290,16 +223,14 @@
 		<p class="text-[10px] text-text-dim uppercase font-bold">How it works</p>
 		<ol class="list-decimal list-inside text-[10px] text-text-dim space-y-1">
 			<li>Self app scans your passport via NFC, generates ZK proof on-device</li>
-			<li>Self Protocol verifies proof and mints a Self Agent ID (on-chain)</li>
-			<li>You click "Link Self Agent On-Chain" to bind the proof to your wallet</li>
-			<li>KYCGateway trustlessly queries Self's registry to confirm the proof</li>
-			<li>Your address is now KYC-verified on Aigora - no PII stored anywhere</li>
+			<li>Self Protocol's relayer submits the proof to KYCGatewayV2 on-chain</li>
+			<li>KYCGatewayV2 verifies age (18+), OFAC compliance, and stores your verification level</li>
+			<li>Your address is KYC-verified on Aigora — no PII stored anywhere</li>
 		</ol>
 		<p class="text-[10px] text-text-dim mt-2">
-			<a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY}" target="_blank" class="text-accent hover:underline">KYCGateway</a>
-			|
-			<a href="https://celo-sepolia.blockscout.com/address/0x043DaCac8b0771DD5b444bCC88f2f8BBDBEdd379" target="_blank" class="text-accent hover:underline">Self Agent Registry</a>
-			|
+			{#if IS_V2_DEPLOYED}
+				<a href="https://celo-sepolia.blockscout.com/address/{KYC_GATEWAY_V2}" target="_blank" class="text-accent hover:underline">KYCGatewayV2</a> |
+			{/if}
 			<a href="https://docs.self.xyz/" target="_blank" class="text-accent hover:underline">Self Protocol docs</a>
 		</p>
 	</div>

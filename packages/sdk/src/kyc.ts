@@ -2,7 +2,7 @@ import type { PublicClient } from "viem";
 import type { ContractContext } from "./helpers";
 import type { ContractAddresses } from "./config";
 import { writeAndWait } from "./helpers";
-import type { KYCAttestation } from "@aigora/types";
+import type { KYCAttestation, KYCAttestationV2 } from "@aigora/types";
 
 // KYCGateway ABI - trustlessly bridges Self Protocol's SelfAgentRegistry
 const KYCGatewayABI = [
@@ -37,6 +37,63 @@ const KYCGatewayABI = [
   {
     inputs: [],
     name: "totalVerified",
+    outputs: [{ type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+] as const;
+
+// KYCGatewayV2 ABI — Self IdentityVerificationHub V2 integration
+const KYCGatewayV2ABI = [
+  {
+    inputs: [{ name: "account", type: "address" }],
+    name: "isVerified",
+    outputs: [{ type: "bool" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "account", type: "address" }],
+    name: "getKYCLevel",
+    outputs: [{ type: "uint8" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "account", type: "address" }, { name: "required", type: "uint8" }],
+    name: "meetsLevel",
+    outputs: [{ type: "bool" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "account", type: "address" }],
+    name: "getAttestationV2",
+    outputs: [{
+      type: "tuple",
+      components: [
+        { name: "verified", type: "bool" },
+        { name: "kycLevel", type: "uint8" },
+        { name: "nullifier", type: "uint256" },
+        { name: "olderThan", type: "uint256" },
+        { name: "ofacClean", type: "bool" },
+        { name: "nationality", type: "string" },
+        { name: "verifiedAt", type: "uint256" },
+      ],
+    }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "totalVerified",
+    outputs: [{ type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "scope",
     outputs: [{ type: "uint256" }],
     stateMutability: "view",
     type: "function",
@@ -170,5 +227,73 @@ export class KYCManager {
       functionName: "totalVerified",
     });
     return Number(total);
+  }
+
+  // ── V2 methods (KYCGatewayV2 — granular attributes) ──
+
+  private get v2Address(): `0x${string}` | undefined {
+    return this.addresses.kycGatewayV2;
+  }
+
+  async getKYCLevel(account: `0x${string}`): Promise<number> {
+    if (!this.v2Address) return 0;
+    try {
+      const level = await this.publicClient.readContract({
+        address: this.v2Address,
+        abi: KYCGatewayV2ABI,
+        functionName: "getKYCLevel",
+        args: [account],
+      });
+      return Number(level);
+    } catch {
+      return 0;
+    }
+  }
+
+  async meetsLevel(account: `0x${string}`, required: number): Promise<boolean> {
+    if (!this.v2Address) return false;
+    try {
+      return await this.publicClient.readContract({
+        address: this.v2Address,
+        abi: KYCGatewayV2ABI,
+        functionName: "meetsLevel",
+        args: [account, required],
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async getAttestationV2(account: `0x${string}`): Promise<KYCAttestationV2> {
+    const empty: KYCAttestationV2 = { verified: false, kycLevel: 0, nullifier: "0", olderThan: 0, ofacClean: false, nationality: "", verifiedAt: 0 };
+    if (!this.v2Address) return empty;
+    try {
+      const r = await this.publicClient.readContract({
+        address: this.v2Address,
+        abi: KYCGatewayV2ABI,
+        functionName: "getAttestationV2",
+        args: [account],
+      }) as { verified: boolean; kycLevel: number; nullifier: bigint; olderThan: bigint; ofacClean: boolean; nationality: string; verifiedAt: bigint };
+      return {
+        verified: r.verified,
+        kycLevel: Number(r.kycLevel),
+        nullifier: r.nullifier.toString(),
+        olderThan: Number(r.olderThan),
+        ofacClean: r.ofacClean,
+        nationality: r.nationality,
+        verifiedAt: Number(r.verifiedAt),
+      };
+    } catch {
+      return empty;
+    }
+  }
+
+  async getScope(): Promise<bigint> {
+    if (!this.v2Address) return 0n;
+    return await this.publicClient.readContract({
+      address: this.v2Address,
+      abi: KYCGatewayV2ABI,
+      functionName: "scope",
+    });
   }
 }

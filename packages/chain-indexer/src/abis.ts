@@ -251,7 +251,7 @@ export const reputationManagerAbi = [
   },
 ] as const;
 
-// ── KYCGateway ──────────────────────────────────────────────────────
+// ── KYCGateway (V1) ─────────────────────────────────────────────────
 export const kycGatewayAbi = [
   {
     anonymous: false,
@@ -260,6 +260,22 @@ export const kycGatewayAbi = [
       { indexed: false, name: 'selfAgentId', type: 'uint256' },
     ],
     name: 'HumanVerified',
+    type: 'event',
+  },
+] as const;
+
+// ── KYCGatewayV2 (Self IdentityVerificationHub V2) ─────────────────
+export const kycGatewayV2Abi = [
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: 'account', type: 'address' },
+      { indexed: false, name: 'kycLevel', type: 'uint8' },
+      { indexed: false, name: 'nullifier', type: 'uint256' },
+      { indexed: false, name: 'olderThan', type: 'uint256' },
+      { indexed: false, name: 'ofacClean', type: 'bool' },
+    ],
+    name: 'HumanVerifiedV2',
     type: 'event',
   },
 ] as const;

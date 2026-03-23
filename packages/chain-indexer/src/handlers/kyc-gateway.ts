@@ -1,11 +1,13 @@
 import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
 
-const EVENT_NAMES = ['HumanVerified'] as const;
+const EVENT_NAMES = ['HumanVerified', 'HumanVerifiedV2'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
 
 /**
- * HumanVerified(address indexed account, uint256 selfAgentId)
+ * HumanVerified(address indexed account, uint256 selfAgentId)          — V1 (KYCGateway)
+ * HumanVerifiedV2(address indexed account, uint8 kycLevel,
+ *                 uint256 nullifier, uint256 olderThan, bool ofacClean) — V2 (KYCGatewayV2)
  *
  * Uses direct .update() instead of queueUpsert because this is a conditional
  * update (must find the agent first). Matches URIUpdated/MetadataSet in agent-registry.ts.
@@ -76,6 +78,75 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
         }, 'id');
       } else {
         console.warn(`[kyc-gateway] HumanVerified for ${account} but no agent found in DB`);
+      }
+      break;
+    }
+
+    // ── HumanVerifiedV2 (KYCGatewayV2 — granular attributes) ───
+    case 'HumanVerifiedV2': {
+      const args = decoded.args as {
+        account: Hex;
+        kycLevel: number;
+        nullifier: bigint;
+        olderThan: bigint;
+        ofacClean: boolean;
+      };
+      const account = args.account.toLowerCase();
+
+      let { data: agent } = await sb
+        .from('agents')
+        .select('id')
+        .eq('owner', account)
+        .order('id', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!agent) {
+        ({ data: agent } = await sb
+          .from('agents')
+          .select('id')
+          .eq('wallet', account)
+          .order('id', { ascending: true })
+          .limit(1)
+          .maybeSingle());
+      }
+
+      if (agent) {
+        const { error } = await sb
+          .from('agents')
+          .update({
+            self_verified: true,
+            self_verified_at: Number(timestamp),
+            kyc_level: args.kycLevel,
+            kyc_older_than: Number(args.olderThan),
+            kyc_ofac_clean: args.ofacClean,
+            kyc_nullifier: args.nullifier.toString(),
+          })
+          .eq('id', agent.id);
+
+        if (error) {
+          console.error('[kyc-gateway] HumanVerifiedV2 update error:', error.message);
+        } else {
+          console.log(`[kyc-gateway] Agent #${agent.id} verified V2 (level=${args.kycLevel}, age>=${args.olderThan}, ofac=${args.ofacClean})`);
+        }
+
+        queueUpsert('activity_feed', {
+          id: `${txHash}-${logIndex}`,
+          type: 'HumanVerifiedV2',
+          actor: account,
+          data: {
+            agentId: agent.id.toString(),
+            kycLevel: args.kycLevel.toString(),
+            olderThan: args.olderThan.toString(),
+            ofacClean: String(args.ofacClean),
+          },
+          created_at: timestamp.toString(),
+          block_number: blockNumber.toString(),
+          tx_hash: txHash,
+          log_index: Number(logIndex),
+        }, 'id');
+      } else {
+        console.warn(`[kyc-gateway] HumanVerifiedV2 for ${account} but no agent found in DB`);
       }
       break;
     }
