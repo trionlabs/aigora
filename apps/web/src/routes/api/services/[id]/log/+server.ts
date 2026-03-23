@@ -32,25 +32,34 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
 
   if (!service) throw error(404, 'Service not found');
 
+  const payee = (service as any).agent?.wallet?.toLowerCase();
+  if (!payee) {
+    console.error('[x402-log] no payee wallet for service', serviceId);
+    return json({ ok: true }); // can't record without payee
+  }
+
   const body = await request.json().catch(() => ({}));
   const success = body.success === true;
-  const status = typeof body.status === 'number' ? body.status : 0;
   const amountRaw = typeof body.amountRaw === 'number' && body.amountRaw > 0
     ? body.amountRaw
     : 0;
 
   // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
-  await sb.from('x402_payments').insert({
+  const { error: insertErr } = await sb.from('x402_payments').insert({
     service_id: serviceId,
     endpoint: service.endpoint_url,
     payer: auth.address.toLowerCase(),
-    payee: (service as any).agent?.wallet?.toLowerCase() || '',
+    payee,
     amount_raw: amountRaw,
     asset: 'USDC',
     network: 'eip155:11142220',
     status: success && amountRaw > 0 ? 1 : 0, // 1=settled (paid), 0=pending (free/failed)
     settled_at: success && amountRaw > 0 ? new Date().toISOString() : null,
   });
+
+  if (insertErr) {
+    console.error('[x402-log] insert failed:', insertErr.message, { serviceId, payer: auth.address });
+  }
 
   return json({ ok: true });
 };

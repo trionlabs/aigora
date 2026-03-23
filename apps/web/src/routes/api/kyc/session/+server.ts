@@ -1,14 +1,23 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
+import { isRateLimited } from "$lib/server/rate-limit";
 
 const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+  if (isRateLimited(getClientAddress(), 10)) {
+    return json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
+
   const body = await request.json();
   const { agentName, humanAddress, level } = body;
 
   if (!agentName || !humanAddress) {
     return json({ error: "agentName and humanAddress are required" }, { status: 400 });
+  }
+
+  if (typeof humanAddress !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(humanAddress)) {
+    return json({ error: "Valid Ethereum address required" }, { status: 400 });
   }
 
   const disclosures: Record<string, unknown> = {};
@@ -34,7 +43,8 @@ export const POST: RequestHandler = async ({ request }) => {
 
   if (!res.ok) {
     const text = await res.text();
-    return json({ error: `Self registration failed: ${text}` }, { status: res.status });
+    console.error('[kyc-session] Self registration failed:', res.status, text);
+    return json({ error: 'KYC session creation failed' }, { status: 502 });
   }
 
   const data = await res.json();

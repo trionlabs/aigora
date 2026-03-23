@@ -1,9 +1,13 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
+import { isRateLimited } from "$lib/server/rate-limit";
 
 const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, getClientAddress }) => {
+  if (isRateLimited(getClientAddress(), 20)) {
+    return json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
   const sessionToken = url.searchParams.get("token");
   if (!sessionToken) {
     return json({ error: "token query parameter required" }, { status: 400 });
@@ -18,7 +22,8 @@ export const GET: RequestHandler = async ({ url }) => {
   }
 
   if (!res.ok) {
-    return json({ status: "failed", error: `Self API returned ${res.status}` });
+    console.error('[kyc-status] Self API returned', res.status);
+    return json({ status: "failed", error: 'KYC status check failed' });
   }
 
   const data = await res.json();

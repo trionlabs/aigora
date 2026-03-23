@@ -7,6 +7,13 @@ function sb() {
   return _sb!;
 }
 
+// Validate Ethereum address format to prevent PostgREST filter injection in .or() calls
+const ETH_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
+function assertAddress(addr: string): string {
+  if (!ETH_ADDRESS_RE.test(addr)) throw new Error(`Invalid address: ${addr}`);
+  return addr;
+}
+
 // ── Participant transform (unified agent + human) ─
 
 function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
@@ -22,6 +29,9 @@ function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
     registeredAt: Number(raw.registered_at),
     selfVerified,
     selfAgentId: raw.self_agent_id ?? undefined,
+    kycLevel: raw.kyc_level ?? 0,
+    ofacClean: raw.kyc_ofac_clean ?? false,
+    olderThan: raw.kyc_older_than ?? null,
     name: metadata?.name || (selfVerified ? `Human #${Number(raw.id)}` : `Agent #${Number(raw.id)}`),
     description: metadata?.description || null,
     skills: metadata?.skills || [],
@@ -53,7 +63,7 @@ export async function fetchParticipants(params?: { limit?: number; offset?: numb
   const offset = params?.offset ?? 0;
   let query = sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id")
+    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
     .order(col, { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -85,7 +95,7 @@ export async function fetchParticipant(id: number) {
   if (!_sb) return null;
   const { data: raw, error } = await sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id")
+    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
     .eq("id", id)
     .single();
 
@@ -145,7 +155,7 @@ export async function fetchAgentTasks(agentId: number) {
   const { data: raw } = await sb()
     .from("tasks")
     .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
-    .or(`poster.eq.${agent.owner},accepted_bidder.eq.${agent.wallet}`)
+    .or(`poster.eq.${assertAddress(agent.owner)},accepted_bidder.eq.${assertAddress(agent.wallet)}`)
     .order("created_at", { ascending: false })
     .limit(50);
 
@@ -487,7 +497,7 @@ export async function fetchX402PaymentsByWallet(wallet: string, limit = 50): Pro
   const { data, error } = await sb()
     .from("x402_payments")
     .select("id, service_id, endpoint, payer, payee, amount_raw, asset, tx_hash, status, settled_at, created_at")
-    .or(`payer.eq.${wallet.toLowerCase()},payee.eq.${wallet.toLowerCase()}`)
+    .or(`payer.eq.${assertAddress(wallet.toLowerCase())},payee.eq.${assertAddress(wallet.toLowerCase())}`)
     .order("created_at", { ascending: false })
     .limit(limit);
 

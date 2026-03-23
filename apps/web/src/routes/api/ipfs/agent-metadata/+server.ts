@@ -112,7 +112,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     });
     if (!res.ok) {
       const msg = await res.text().catch(() => 'Unknown error');
-      throw error(502, `IPFS upload failed: ${msg}`);
+      console.error('[ipfs-metadata] upload failed:', msg);
+      throw error(502, 'IPFS upload failed');
     }
     const { IpfsHash } = await res.json();
     return json({ cid: `ipfs://${IpfsHash}` });

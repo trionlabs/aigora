@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { guardSession } from '$lib/server/auth';
 import { supabaseAdmin } from '$lib/server/supabase.server';
+import { isRateLimited } from '$lib/server/rate-limit';
 
 /**
  * PATCH /api/services/[id]
@@ -9,15 +10,20 @@ import { supabaseAdmin } from '$lib/server/supabase.server';
  * Only the agent owner can update their service.
  * These fields stay in Supabase only (not on-chain or IPFS).
  */
-export const PATCH: RequestHandler = async ({ params, request, cookies }) => {
+export const PATCH: RequestHandler = async ({ params, request, cookies, getClientAddress }) => {
   const auth = guardSession(cookies);
   if (auth instanceof Response) return auth;
+
+  if (isRateLimited(getClientAddress(), 20)) {
+    throw error(429, 'Rate limit exceeded');
+  }
 
   const serviceId = params.id;
   if (!serviceId) throw error(400, 'Service ID required');
 
   const body = await request.json();
-  const sb = supabaseAdmin();
+  const sb = supabaseAdmin;
+  if (!sb) throw error(503, 'Database unavailable');
 
   // Fetch service + agent to verify ownership
   const { data: service, error: fetchErr } = await sb
@@ -89,7 +95,10 @@ export const PATCH: RequestHandler = async ({ params, request, cookies }) => {
     .update(update)
     .eq('id', serviceId);
 
-  if (updateErr) throw error(500, `Update failed: ${updateErr.message}`);
+  if (updateErr) {
+    console.error('[service-update] failed:', updateErr.message, { serviceId });
+    throw error(500, 'Service update failed');
+  }
 
   return json({ ok: true });
 };

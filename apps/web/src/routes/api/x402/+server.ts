@@ -77,7 +77,8 @@ async function handleX402(request: Request, url: URL, method: string) {
     if (message.includes("not configured")) {
       return json({ error: "x402 not configured", hint: "Set THIRDWEB_SECRET_KEY and X402_SERVER_WALLET" }, { status: 503 });
     }
-    return json({ error: "Payment failed", details: message }, { status: 500 });
+    console.error('[x402] payment failed:', message);
+    return json({ error: "Payment processing failed" }, { status: 500 });
   }
 }
 
