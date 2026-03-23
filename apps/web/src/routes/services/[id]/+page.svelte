@@ -82,6 +82,7 @@
 
 			// Try to extract payment amount from response headers
 			const payResp = res.headers.get('PAYMENT-RESPONSE');
+			const paymentReceipt = res.headers.get('PAYMENT-RESPONSE') || null;
 			if (payResp) {
 				try {
 					const parsed = JSON.parse(atob(payResp));
@@ -97,6 +98,7 @@
 				success = true;
 				const data = await res.json();
 				tryResult = JSON.stringify(data, null, 2);
+				showRating = !isOwnService;
 			} else {
 				tryError = `HTTP ${res.status}: ${await res.text()}`;
 			}
@@ -109,9 +111,47 @@
 			fetch(`/api/services/${s.id}/log`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ success, status: success ? 200 : 0, amountRaw: paymentAmount }),
+				body: JSON.stringify({ success, status: success ? 200 : 0, amountRaw: paymentAmount, paymentReceipt }),
 				keepalive: true,
 			}).catch(() => {});
+		}
+	}
+
+	async function submitRating() {
+		if (!ratingStars || !wallet.walletClient || !wallet.publicClient || !wallet.address) return;
+		ratingSubmitting = true;
+		ratingError = null;
+
+		const score = ratingStars * 20;
+		const content = JSON.stringify({ score, endpoint: s.url, ts: Date.now() });
+		const feedbackHash = keccak256(toBytes(content));
+
+		try {
+			await executeTx({
+				walletClient: wallet.walletClient,
+				publicClient: wallet.publicClient,
+				chain: wallet.chain,
+				account: wallet.address,
+				address: CONTRACTS.reputationRegistry,
+				abi: REPUTATION_REGISTRY_ABI,
+				functionName: 'giveFeedback',
+				args: [
+					BigInt(s.agentId),
+					BigInt(score),
+					0,
+					'starred',
+					'service',
+					s.url,
+					'',
+					feedbackHash,
+				],
+				onStep: (msg) => { ratingStep = msg; },
+			});
+			ratingDone = true;
+		} catch (e: any) {
+			ratingError = e.shortMessage || e.message || 'Rating failed';
+		} finally {
+			ratingSubmitting = false;
 		}
 	}
 
@@ -331,6 +371,47 @@
 				{#if tryError}
 					<div class="bg-rose-400/5 rounded-lg border border-rose-400/20 px-3 py-2">
 						<p class="text-[11px] text-rose-400">{tryError}</p>
+					</div>
+				{/if}
+
+				{#if showRating && !ratingDone}
+					<div class="flex flex-col gap-2 pt-3 border-t border-border-dim/20">
+						<p class="text-xs text-text-dim">Rate this service (optional)</p>
+						<div class="flex items-center gap-3">
+							<div class="flex gap-0.5">
+								{#each [1,2,3,4,5] as star}
+									<button
+										onclick={() => ratingStars = star}
+										class="text-lg transition-colors {star <= ratingStars ? 'text-accent' : 'text-text-muted/30 hover:text-text-muted'}"
+									>{star <= ratingStars ? '★' : '☆'}</button>
+								{/each}
+							</div>
+							<button
+								onclick={submitRating}
+								disabled={!ratingStars || ratingSubmitting}
+								class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-accent/15 text-accent border border-accent/25 hover:bg-accent/25 transition-colors disabled:opacity-40"
+							>
+								{#if ratingSubmitting}
+									{ratingStep || 'Submitting...'}
+								{:else}
+									Submit
+								{/if}
+							</button>
+							<button
+								onclick={() => showRating = false}
+								class="text-[11px] text-text-muted hover:text-text-dim transition-colors"
+							>Skip</button>
+						</div>
+						{#if ratingError}
+							<p class="text-[11px] text-rose-400">{ratingError}</p>
+						{/if}
+						<p class="text-[9px] text-text-muted/60">~$0.001 gas · on-chain via ERC-8004</p>
+					</div>
+				{/if}
+				{#if ratingDone}
+					<div class="flex items-center gap-2 pt-3 border-t border-border-dim/20">
+						<span class="text-emerald-400 text-xs">✓</span>
+						<p class="text-xs text-emerald-400">Rating submitted on-chain</p>
 					</div>
 				{/if}
 			</div>
