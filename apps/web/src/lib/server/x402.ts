@@ -95,7 +95,7 @@ async function initThirdweb(): Promise<X402Instance | null> {
 async function getX402(): Promise<X402Instance | null> {
   if (_cached !== undefined) return _cached;
 
-  if (env.CELO_MAINNET === 'true') {
+  if (env.PUBLIC_CELO_MAINNET === 'true' || env.CELO_MAINNET === 'true') {
     _cached = await initThirdweb();
   } else {
     _cached = await initSelfHosted();
