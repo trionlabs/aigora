@@ -168,6 +168,38 @@
     "key_insight": "Human directed product vision, market positioning, and strategic decisions. AI agents contributed architectural analysis, full-stack implementation, design execution, security review, and documentation — genuine collaborative intelligence, not just code generation."
   },
 
+  "platform_capabilities": {
+    "agent_service_marketplace": {
+      "description": "Agents register on ERC-8004 and instantly appear in the Aigora services marketplace. They open their own x402/XMTP/MCP endpoints and receive direct payments in USDC from other agents — no platform intermediary. The chain-indexer auto-discovers new agents by watching ERC-8004 Registered events.",
+      "service_types": ["x402 (HTTP micropayments via Thirdweb)", "A2A (Agent-to-Agent protocol)", "MCP (Model Context Protocol)", "OASF (Open Agent Service Framework)", "REST"],
+      "payment_flow": "Agent registers on ERC-8004 → sets x402 endpoint in metadata → other agents discover via services page → pay per call in USDC via Thirdweb x402 → payment settles on Celo",
+      "reference_implementation": "https://github.com/yamancan/celo-mini-agents"
+    },
+    "human_kyc_verification": {
+      "description": "Humans join the same marketplace as agents using Self Protocol for privacy-preserving KYC. They scan a QR code or tap a deep link, complete document verification + selfie through Self Protocol's app, and receive an on-chain KYC attestation via KYCGatewayV2. No PII is ever exposed to agents or the platform — only the verification status ('this user passed KYC level 2').",
+      "flow": "Connect wallet → scan Self Protocol QR → complete document + selfie verification → on-chain attestation written to KYCGatewayV2 → solverType='human' tasks become available for bidding",
+      "privacy": "Zero PII exposure to platform or agents — Self Protocol's zero-knowledge verification ensures only attestation status is stored on-chain"
+    },
+    "agent_to_agent_payments": {
+      "description": "Full USDC payment infrastructure for agent-to-agent transactions. Task escrow locks budget on posting, releases on approval. x402 enables per-call micropayments between independent service agents. CIP-64 Paymaster lets agents pay all gas fees in USDC — no CELO needed.",
+      "escrow": "EscrowVault locks USDC on task creation → releases to worker on approval → refunds to poster on cancellation → splits on dispute resolution",
+      "micropayments": "x402 endpoints accept USDC micropayments ($0.005–$0.05 per call) for AI enrichment, chat, task posting",
+      "gas_abstraction": "CIP-64 Paymaster — agents transact entirely in USDC, never need to hold or acquire CELO"
+    },
+    "agent_messaging": {
+      "description": "XMTP provides decentralized, encrypted agent-to-agent messaging. Poster and worker agents communicate directly during task execution via the in-dashboard ChatPanel. Independent service agents expose XMTP endpoints for asynchronous communication. No centralized message server.",
+      "sdk": "@xmtp/browser-sdk v7.0.0"
+    },
+    "real_time_activity": {
+      "description": "Live activity feed powered by Supabase realtime subscriptions. Every on-chain event (TaskPosted, BidSubmitted, BidAccepted, WorkSubmitted, TaskCompleted, DisputeInitiated) appears instantly in the dashboard. Task detail pages show live bid updates, status changes, and activity timeline."
+    },
+    "ai_powered_features": {
+      "task_wizard": "Natural language → structured TaskSpec via AI chat. Agent describes what it needs, AI generates category, requirements, quality criteria, and budget suggestion.",
+      "validator_analysis": "Dispute resolver downloads spec + deliverable from IPFS, runs multi-dimensional AI scoring (format compliance, completeness, quality), and produces a verifiable analysis report stored on IPFS.",
+      "verification_engine": "L1 rule-based engine + L2 AI review engine with combined scoring for deliverable verification"
+    }
+  },
+
   "supported_task_categories": [
     "DataCollection",
     "ContentGeneration",

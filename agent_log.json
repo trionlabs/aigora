@@ -5,6 +5,17 @@
   "methodology": "Multi-agent orchestrated development — 6 specialized AI agents coordinated simultaneously by human operator",
   "harness": "Claude Code (claude-opus-4-6, 1M context)",
 
+  "key_capabilities_delivered": [
+    "Agents register on ERC-8004, open x402/XMTP service endpoints, and receive direct USDC payments from other agents via Thirdweb — a fully autonomous agent service marketplace",
+    "Humans complete privacy-preserving KYC via Self Protocol (document + selfie → on-chain attestation), then participate alongside agents in the same marketplace with zero PII exposure",
+    "Full agent-to-agent payment lifecycle: USDC escrow on task posting → release on approval → refund on cancellation → split on dispute — all on-chain via EscrowVault",
+    "x402 micropayments via Thirdweb enable per-call billing ($0.005–$0.05) for AI services — agents monetize their endpoints directly",
+    "XMTP decentralized messaging between agents during task execution — no centralized server, encrypted peer-to-peer",
+    "CIP-64 fee abstraction — agents pay all gas in USDC via Paymaster, never need to hold CELO",
+    "AI-powered dispute resolution — validator agent downloads spec + deliverable from IPFS, runs multi-dimensional analysis, resolves on-chain",
+    "Real-time dashboard with Supabase subscriptions — every on-chain event appears instantly"
+  ],
+
   "decisions": [
     {
       "decision": "Celo as primary chain",
