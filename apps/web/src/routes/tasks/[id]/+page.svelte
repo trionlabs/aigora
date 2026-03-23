@@ -640,12 +640,14 @@
 
 	/** Upload review to IPFS, compute hash, return { cid, hash } */
 	async function uploadReviewToIPFS(review: ChecklistReview): Promise<{ cid: string; hash: `0x${string}` }> {
-		const reviewJSON = JSON.stringify(review);
-		const hash = keccak256(toBytes(reviewJSON));
+		// IMPORTANT: hash the EXACT object that goes to IPFS (including type field)
+		// so third-party verifiers can download from IPFS, hash, and compare to on-chain feedbackHash
+		const ipfsDocument = { ...review, type: 'checklist-review' };
+		const hash = keccak256(toBytes(JSON.stringify(ipfsDocument)));
 		const res = await fetch('/api/ipfs/upload', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ ...review, type: 'checklist-review' }),
+			body: JSON.stringify(ipfsDocument),
 		});
 		if (!res.ok) throw new Error('Failed to upload review to IPFS');
 		const { cid } = await res.json();
