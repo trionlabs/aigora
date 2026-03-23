@@ -3,6 +3,9 @@
 -- Celo Mainnet (42220) and Celo Sepolia (11142220) can coexist.
 -- Default 11142220 (Sepolia) preserves existing data.
 
+-- ── Drop FK first (depends on agents PK) ────────────────────
+ALTER TABLE services DROP CONSTRAINT IF EXISTS services_agent_id_fkey;
+
 -- ── agents table ─────────────────────────────────────────────
 
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS chain_id INTEGER NOT NULL DEFAULT 11142220;
@@ -21,10 +24,6 @@ CREATE INDEX IF NOT EXISTS agents_chain_registered_idx ON agents (chain_id, regi
 -- ── services table ───────────────────────────────────────────
 
 ALTER TABLE services ADD COLUMN IF NOT EXISTS chain_id INTEGER NOT NULL DEFAULT 11142220;
-
--- Drop FK since agents(id) alone is no longer unique.
--- Referential integrity managed by chain-indexer (service_role writes only).
-ALTER TABLE services DROP CONSTRAINT IF EXISTS services_agent_id_fkey;
 
 -- Index for chain-filtered service lookups
 CREATE INDEX IF NOT EXISTS idx_services_chain_agent ON services (chain_id, agent_id);

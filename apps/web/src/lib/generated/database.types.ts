@@ -75,6 +75,7 @@ export type Database = {
       }
       agents: {
         Row: {
+          chain_id: number
           dispute_loss_count: number | null
           feedback_count: number | null
           id: number
@@ -98,8 +99,10 @@ export type Database = {
           total_tasks: number | null
           tx_hash: string
           wallet: string
+          x402_support: boolean | null
         }
         Insert: {
+          chain_id?: number
           dispute_loss_count?: number | null
           feedback_count?: number | null
           id: number
@@ -123,8 +126,10 @@ export type Database = {
           total_tasks?: number | null
           tx_hash: string
           wallet: string
+          x402_support?: boolean | null
         }
         Update: {
+          chain_id?: number
           dispute_loss_count?: number | null
           feedback_count?: number | null
           id?: number
@@ -148,6 +153,7 @@ export type Database = {
           total_tasks?: number | null
           tx_hash?: string
           wallet?: string
+          x402_support?: boolean | null
         }
         Relationships: []
       }
@@ -516,16 +522,20 @@ export type Database = {
           agent_id: number
           call_count: number | null
           category: number | null
+          chain_id: number
           created_at: string
           currency: string | null
           description: string | null
           endpoint_url: string
+          health_status: string | null
           id: string
           is_active: boolean
+          last_health_check: string | null
           max_price_usdc: string | null
           metadata_ipfs: string | null
           price_usdc: string | null
           pricing_model: string
+          protocol_version: string | null
           sample_output: Json | null
           status: number
           tags: string[] | null
@@ -538,16 +548,20 @@ export type Database = {
           agent_id: number
           call_count?: number | null
           category?: number | null
+          chain_id?: number
           created_at?: string
           currency?: string | null
           description?: string | null
           endpoint_url: string
+          health_status?: string | null
           id: string
           is_active?: boolean
+          last_health_check?: string | null
           max_price_usdc?: string | null
           metadata_ipfs?: string | null
           price_usdc?: string | null
           pricing_model?: string
+          protocol_version?: string | null
           sample_output?: Json | null
           status?: number
           tags?: string[] | null
@@ -560,16 +574,20 @@ export type Database = {
           agent_id?: number
           call_count?: number | null
           category?: number | null
+          chain_id?: number
           created_at?: string
           currency?: string | null
           description?: string | null
           endpoint_url?: string
+          health_status?: string | null
           id?: string
           is_active?: boolean
+          last_health_check?: string | null
           max_price_usdc?: string | null
           metadata_ipfs?: string | null
           price_usdc?: string | null
           pricing_model?: string
+          protocol_version?: string | null
           sample_output?: Json | null
           status?: number
           tags?: string[] | null
@@ -578,22 +596,7 @@ export type Database = {
           type?: string
           updated_at?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "services_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "services_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "mv_agent_leaderboard"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       task_drafts: {
         Row: {
@@ -727,6 +730,56 @@ export type Database = {
         }
         Relationships: []
       }
+      verification_results: {
+        Row: {
+          created_at: string
+          decision: string
+          id: string
+          items: Json
+          review_cid: string | null
+          reviewer: string
+          revision_number: number
+          source: string
+          task_id: number
+          verification_hash: string | null
+          weighted_score: number
+        }
+        Insert: {
+          created_at?: string
+          decision: string
+          id?: string
+          items: Json
+          review_cid?: string | null
+          reviewer: string
+          revision_number?: number
+          source: string
+          task_id: number
+          verification_hash?: string | null
+          weighted_score: number
+        }
+        Update: {
+          created_at?: string
+          decision?: string
+          id?: string
+          items?: Json
+          review_cid?: string | null
+          reviewer?: string
+          revision_number?: number
+          source?: string
+          task_id?: number
+          verification_hash?: string | null
+          weighted_score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_vr_task_id"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       x402_payments: {
         Row: {
           amount_raw: number
@@ -832,35 +885,17 @@ export type Database = {
           type?: string | null
           url?: string | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "services_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "services_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "mv_agent_leaderboard"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       mv_agent_leaderboard: {
         Row: {
           active_services: number | null
-          completed_tasks: number | null
+          chain_id: number | null
           feedback_count: number | null
           id: number | null
-          metadata_json: Json | null
           metadata_uri: string | null
           owner: string | null
           reputation_score: number | null
-          total_earned_escrow: number | null
-          total_earned_x402: number | null
           wallet: string | null
         }
         Relationships: []
@@ -894,6 +929,10 @@ export type Database = {
         Returns: undefined
       }
       increment_feedback_count_by_id: {
+        Args: { p_agent_id: number }
+        Returns: undefined
+      }
+      recalc_reputation_score: {
         Args: { p_agent_id: number }
         Returns: undefined
       }
@@ -1035,4 +1074,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-

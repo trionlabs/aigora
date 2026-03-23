@@ -10,7 +10,7 @@
 -- ── 1. Dedup any existing rows before adding unique constraint ──
 DELETE FROM verification_results
 WHERE id NOT IN (
-  SELECT MIN(id)
+  SELECT (array_agg(id ORDER BY created_at ASC))[1]
   FROM verification_results
   GROUP BY task_id, reviewer, revision_number, source
 );
