@@ -11,3 +11,4 @@ export type { ContractContext } from "./helpers";
 export * from "./abis";
 export * from "./schemas";
 export { createX402Fetch } from "./x402";
+export { runL1Checks } from "./verification/l1-engine";
