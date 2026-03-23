@@ -94,8 +94,8 @@ export async function handleReputationLog(log: Log): Promise<void> {
         try {
           const review = await fetchReviewFromIPFS(args.feedbackURI);
           if (review && review.taskId) {
+            // Use unique constraint (task_id, reviewer, revision_number, source) for conflict
             await sb.from('verification_results').upsert({
-              id: `${txHash}-${logIndex}`,
               task_id: Number(review.taskId),
               reviewer: args.clientAddress.toLowerCase(),
               revision_number: review.revisionNumber ?? 0,
@@ -105,8 +105,7 @@ export async function handleReputationLog(log: Log): Promise<void> {
               items: review.items || [],
               review_cid: args.feedbackURI,
               verification_hash: args.feedbackHash,
-              created_at: new Date(Number(timestamp) * 1000).toISOString(),
-            }, { onConflict: 'id' });
+            }, { onConflict: 'task_id,reviewer,revision_number,source' });
           }
         } catch (e) {
           console.warn('[reputation] verification_results cache write failed:', e);
