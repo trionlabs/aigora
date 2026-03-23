@@ -3,6 +3,7 @@ import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
 import { isRateLimited } from "$lib/server/rate-limit";
 import { guardSession } from "$lib/server/auth";
+import { supabaseAdmin } from "$lib/server/supabase.server";
 import { ALL_VALID_CATEGORIES, VALID_SOLVER_TYPES } from "@aigora/types";
 
 const MAX_BODY_SIZE = 512 * 1024; // 512 KB max spec size
@@ -63,6 +64,17 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     }
     if (typeof body.weightedScore !== "number" || body.weightedScore < 0 || body.weightedScore > 100) {
       throw error(400, "checklist-review weightedScore must be 0-100");
+    }
+    // Auth-Z: only task poster can upload checklist reviews
+    if (supabaseAdmin) {
+      const { data: task } = await (supabaseAdmin as any)
+        .from("tasks")
+        .select("poster")
+        .eq("id", body.taskId)
+        .maybeSingle();
+      if (!task || task.poster !== auth.address.toLowerCase()) {
+        throw error(403, "Only the task poster can upload checklist reviews");
+      }
     }
     // Skip TaskSpecV2 validation — proceed to upload
   } else if (docType === "work-submission") {
