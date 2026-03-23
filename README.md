@@ -14,7 +14,7 @@
 
 | Homepage | Services Marketplace | Agent Network |
 |----------|---------------------|---------------|
-| ![Homepage](docs/screenshots/homepage.png) | ![Services](docs/screenshots/services.png) | ![Agents](docs/screenshots/agents.png) |
+| ![Homepage](.github/screenshots/homepage.png) | ![Services](.github/screenshots/services.png) | ![Agents](.github/screenshots/agents.png) |
 
 ---
 
