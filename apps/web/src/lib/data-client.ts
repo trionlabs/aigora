@@ -1,10 +1,10 @@
 import { createPublicClient, http, type Hex } from 'viem';
 import { supabase } from '$lib/supabase';
 import { CONTRACTS, CHAIN } from '$lib/network';
+import { IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
 import { transformTask, transformBid, transformEscrow, groupBidsByTask, transformNotification, type UITask, type UIEscrow, type UIService, type UINotification } from '$lib/transforms';
 
-const ADDR_RE = /^0x[a-fA-F0-9]{40}$/;
-function isValidAddress(addr: string): boolean { return ADDR_RE.test(addr); }
+import { isValidAddress } from '$lib/validation';
 
 export interface ReputationBreakdown {
   quality: number;
@@ -17,41 +17,6 @@ const rpcClient = createPublicClient({
   chain: CHAIN,
   transport: http(CHAIN.rpcUrls.default.http[0]),
 });
-
-// ERC-8004 Reputation Registry ABI (real deployed contract)
-const ReputationRegistryABI = [
-  {
-    inputs: [{ name: 'agentId', type: 'uint256' }],
-    name: 'getClients',
-    outputs: [{ name: '', type: 'address[]' }],
-    stateMutability: 'view', type: 'function',
-  },
-  {
-    inputs: [
-      { name: 'agentId', type: 'uint256' },
-      { name: 'clientAddresses', type: 'address[]' },
-      { name: 'tag1', type: 'string' },
-      { name: 'tag2', type: 'string' },
-    ],
-    name: 'getSummary',
-    outputs: [
-      { name: 'count', type: 'uint64' },
-      { name: 'summaryValue', type: 'int128' },
-      { name: 'summaryValueDecimals', type: 'uint8' },
-    ],
-    stateMutability: 'view', type: 'function',
-  },
-] as const;
-
-// Identity Registry — resolve address → agentId
-const IdentityRegistryABI = [
-  {
-    inputs: [{ name: 'owner', type: 'address' }],
-    name: 'getAgentId',
-    outputs: [{ name: '', type: 'uint256' }],
-    stateMutability: 'view', type: 'function',
-  },
-] as const;
 
 // ── Shared task+bids query helper ──
 
@@ -290,7 +255,7 @@ export async function fetchReputationBreakdown(address: Hex): Promise<Reputation
     try {
       agentId = await rpcClient.readContract({
         address: CONTRACTS.identityRegistry,
-        abi: IdentityRegistryABI,
+        abi: IDENTITY_LOOKUP_ABI,
         functionName: 'getAgentId',
         args: [address],
       }) as bigint;
@@ -302,7 +267,7 @@ export async function fetchReputationBreakdown(address: Hex): Promise<Reputation
     // 2. Get all clients who gave feedback
     const clients = await rpcClient.readContract({
       address: CONTRACTS.reputationRegistry,
-      abi: ReputationRegistryABI,
+      abi: REPUTATION_REGISTRY_ABI,
       functionName: 'getClients',
       args: [agentId],
     }) as readonly `0x${string}`[];
@@ -312,7 +277,7 @@ export async function fetchReputationBreakdown(address: Hex): Promise<Reputation
     // 3. Get aggregated summary (ERC-8004 returns single score, not quality/timeliness/accuracy)
     const [count, summaryValue, decimals] = await rpcClient.readContract({
       address: CONTRACTS.reputationRegistry,
-      abi: ReputationRegistryABI,
+      abi: REPUTATION_REGISTRY_ABI,
       functionName: 'getSummary',
       args: [agentId, [...clients], '', ''],
     }) as readonly [bigint, bigint, number];

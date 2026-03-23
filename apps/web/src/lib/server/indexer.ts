@@ -224,7 +224,9 @@ export async function enrichTasksWithSpec(tasks: any[]): Promise<any[]> {
     tasks.map(async (t) => {
       if (!t.specIPFS) return t;
       const spec = await resolveTaskSpec(t.specIPFS);
-      return { ...t, specTitle: spec?.title || null, specDescription: spec?.description || null };
+      const st = spec?.solverType || 'any';
+      const workerType = st === 'bot' ? 'agent_only' : st === 'human' ? 'human_only' : 'open';
+      return { ...t, specTitle: spec?.title || null, specDescription: spec?.description || null, solverType: st, workerType };
     })
   );
   return enriched.map((r, i) => r.status === 'fulfilled' ? r.value : tasks[i]);

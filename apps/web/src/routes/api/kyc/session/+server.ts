@@ -1,9 +1,8 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { isRateLimited } from "$lib/server/rate-limit";
-import { SELF_CONFIG } from "$lib/network";
-
-const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
+import { SELF_CONFIG, SELF_API_BASE } from "$lib/network";
+import { isValidAddress } from "$lib/validation";
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (isRateLimited(getClientAddress(), 10)) {
@@ -21,7 +20,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     return json({ error: "Agent name must be a string (max 100 chars)" }, { status: 400 });
   }
 
-  if (typeof humanAddress !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(humanAddress)) {
+  if (typeof humanAddress !== 'string' || !isValidAddress(humanAddress)) {
     return json({ error: "Valid Ethereum address required" }, { status: 400 });
   }
 

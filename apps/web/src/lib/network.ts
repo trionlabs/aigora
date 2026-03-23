@@ -60,6 +60,8 @@ export const KYC_GATEWAY_V2 = IS_MAINNET
 
 // ── Self Protocol config ────────────────────────────────────
 
+export const SELF_API_BASE = 'https://app.ai.self.xyz/api/agent';
+
 export const SELF_CONFIG = {
   endpointType: (IS_MAINNET ? 'celo' : 'staging_celo') as 'celo' | 'staging_celo',
   network: (IS_MAINNET ? 'mainnet' : 'testnet') as 'mainnet' | 'testnet',

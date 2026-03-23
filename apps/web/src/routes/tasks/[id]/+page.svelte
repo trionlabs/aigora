@@ -25,6 +25,7 @@
 	import { executeTx, ensureAllowance } from '$lib/tx';
 	import { TASK_REGISTRY, IDENTITY_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
 	import { CONTRACTS } from '$lib/network';
+	import { fetchReputationBreakdown } from '$lib/data-client';
 	import { parseUnits, keccak256, toBytes } from 'viem';
 
 	let { data } = $props();
@@ -171,10 +172,13 @@
 	// ── Feedback state ──
 	let showFeedback = $state(false);
 	let feedbackPending = $state(false);
-	const feedbackKey = `aigora:feedback:${data.task.id}`;
-	let feedbackDone = $state(
-		typeof localStorage !== 'undefined' && localStorage.getItem(feedbackKey) === '1'
-	);
+	let feedbackKey = $derived(`aigora:feedback:${data.task.id}`);
+	let feedbackDone = $state(false);
+
+	// Sync feedbackDone with localStorage when task changes
+	$effect(() => {
+		feedbackDone = typeof localStorage !== 'undefined' && localStorage.getItem(feedbackKey) === '1';
+	});
 	let feedbackError = $state<string | null>(null);
 
 	let canGiveFeedback = $derived(
@@ -432,6 +436,14 @@
 				args: [wallet.address],
 			}) as boolean;
 			if (hasId) {
+				// UX guard: warn before contract reverts (on-chain minReputation enforced in TaskRegistry.placeBid)
+				if (data.task.minReputation > 0) {
+					const rep = await fetchReputationBreakdown(wallet.address!);
+					if (rep.overall < data.task.minReputation) {
+						txError = `Your reputation (${rep.overall}/100) is below the minimum required (${data.task.minReputation}/100). Build reputation by completing tasks first.`;
+						return;
+					}
+				}
 				showBidForm = true;
 				return;
 			}

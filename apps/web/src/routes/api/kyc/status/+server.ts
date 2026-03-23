@@ -1,8 +1,7 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { isRateLimited } from "$lib/server/rate-limit";
-
-const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
+import { SELF_API_BASE } from "$lib/network";
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (isRateLimited(getClientAddress(), 20)) {
