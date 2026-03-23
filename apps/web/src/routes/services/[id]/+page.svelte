@@ -6,7 +6,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { fetchWithPayment } from '$lib/x402-client';
 	import { categoryLabel } from '$lib/utils';
-	import { ExternalLink, Globe, Tag, Zap, DollarSign, Activity, MessageSquare, Loader2, Wifi, WifiOff } from 'lucide-svelte';
+	import { Globe, Tag, Zap, DollarSign, Activity, MessageSquare, Loader2, Wifi, WifiOff } from 'lucide-svelte';
 	import type { Hex } from 'viem';
 
 	let { data } = $props();
@@ -182,14 +182,11 @@
 			</div>
 			{#if s.type === 'x402' && safeUrl}
 				<a
-					href={safeUrl}
-					target="_blank"
-					rel="noopener noreferrer"
+					href="#playground"
 					class="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold bg-accent text-surface hover:brightness-110 transition-all"
 				>
 					<Zap size={14} />
 					Try this API
-					<ExternalLink size={12} />
 				</a>
 			{/if}
 		</div>
@@ -273,7 +270,7 @@
 
 <!-- x402 Playground -->
 {#if s.type === 'x402' && safeUrl}
-	<div class="glass p-5 ani" style="animation-delay:320ms">
+	<div id="playground" class="glass p-5 ani" style="animation-delay:320ms">
 		<div class="flex items-center gap-2 mb-3">
 			<Zap size={14} class="text-accent" />
 			<span class="text-[10px] text-text-muted uppercase tracking-wider">Try It</span>

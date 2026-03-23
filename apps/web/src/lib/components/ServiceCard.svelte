@@ -93,9 +93,7 @@
       </div>
       {#if service.type === 'x402' && safeUrl}
         <a
-          href={safeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/services/{service.id}"
           class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-accent/15 text-accent border border-accent/25 hover:bg-accent/25 transition-colors"
         >
           Try
