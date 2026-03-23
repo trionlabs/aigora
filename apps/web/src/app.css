@@ -116,6 +116,9 @@
   }
   .glass > * { position: relative; z-index: 1; }
 
+  /* Banner slide-in */
+  .ani-slide { animation: slideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; opacity: 0; }
+
   /* Animations */
   .ani { animation: fadeIn 0.35s ease-out forwards; opacity: 0; }
   .pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
@@ -125,6 +128,11 @@
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes pulse-soft {
@@ -140,6 +148,7 @@
 /* Reduced motion (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   .ani { animation: none; opacity: 1; }
+  .ani-slide { animation: none; opacity: 1; }
   .pulse-soft { animation: none; }
   .dot-live { animation: none; }
   * { transition-duration: 0.01ms !important; }

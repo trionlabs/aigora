@@ -1,6 +1,6 @@
 import { supabaseAdmin as _sb } from "./supabase.server";
 import { resolveMetadata, resolveMetadataBatch, resolveTaskSpec, resolveTaskSpecBatch, type AgentMetadata } from "./metadata";
-import { transformTask, transformEscrow, groupBidsByTask, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
+import { transformTask, transformEscrow, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
 
 // Non-null accessor — all exported functions guard with early return before calling this
 function sb() {
@@ -44,19 +44,6 @@ function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
 
 // ── Batch bid loader (prevents N+1) ─────────────────────────
 
-async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>> {
-  if (taskIds.length === 0 || !_sb) return new Map();
-
-  const { data } = await sb()
-    .from("bids")
-    .select("task_id, bidder, proposed_price, status, proposal_ipfs")
-    .in("task_id", taskIds)
-    .order("created_at", { ascending: false })
-    .limit(500);
-
-  return groupBidsByTask(data || []);
-}
-
 // ── Exported: Participants (unified agents + humans) ─────────
 
 export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation'; chainId?: number }) {
@@ -80,7 +67,32 @@ export async function fetchParticipants(params?: { limit?: number; offset?: numb
     return [];
   }
 
-  return (raw || []).map((a: any) => transformParticipant(a, a.metadata_json));
+  // Batch-resolve metadata for entries without cached metadata_json
+  const needsResolve = (raw || []).filter((a: any) => !a.metadata_json && a.metadata_uri);
+  const resolvedMeta = needsResolve.length > 0
+    ? await resolveMetadataBatch(needsResolve.map((a: any) => a.metadata_uri))
+    : new Map();
+
+  // Batch-check which agent owners are KYC-verified (human-backed agents)
+  const owners = [...new Set((raw || []).map((a: any) => a.owner).filter(Boolean))];
+  const verifiedOwners = new Map<string, number>();
+  if (owners.length > 0) {
+    const kycRes = await sb()
+      .from('kyc_verifications' as any)
+      .select('wallet, kyc_level')
+      .in('wallet', owners);
+    if (!kycRes.error) {
+      for (const r of (kycRes.data as unknown as { wallet: string; kyc_level: number }[]) || []) {
+        verifiedOwners.set(r.wallet, r.kyc_level ?? 1);
+      }
+    }
+  }
+
+  return (raw || []).map((a: any) => ({
+    ...transformParticipant(a, a.metadata_json || resolvedMeta.get(a.metadata_uri) || null),
+    ownerVerified: verifiedOwners.has(a.owner),
+    ownerKycLevel: verifiedOwners.get(a.owner) ?? 0,
+  }));
 }
 
 export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' | 'reputation'; chainId?: number }) {
@@ -102,7 +114,7 @@ export async function fetchParticipant(id: number, chainId?: number) {
 
   if (error || !raw) return null;
 
-  const [meta, { data: feedbacks }] = await Promise.all([
+  const [meta, feedbacksRes, kycRes] = await Promise.all([
     resolveMetadata(raw.metadata_uri),
     sb()
       .from("feedbacks")
@@ -110,10 +122,21 @@ export async function fetchParticipant(id: number, chainId?: number) {
       .eq("agent", String(raw.id))
       .order("created_at", { ascending: false })
       .limit(100),
+    sb()
+      .from('kyc_verifications' as any)
+      .select('kyc_level, kyc_ofac_clean, kyc_older_than')
+      .eq('wallet', raw.owner)
+      .maybeSingle(),
   ]);
+
+  const feedbacks = feedbacksRes.data;
+  const kycRow = kycRes.error ? null : (kycRes.data as { kyc_level: number; kyc_ofac_clean: boolean; kyc_older_than: number } | null);
 
   return {
     ...transformParticipant(raw, meta),
+    ownerVerified: !!kycRow,
+    ownerKycLevel: kycRow?.kyc_level ?? 0,
+    ownerOfacClean: kycRow?.kyc_ofac_clean ?? false,
     feedbacks: (feedbacks || []).map((f: any) => ({
       from: f.from_address,
       quality: f.quality,
@@ -164,14 +187,12 @@ export async function fetchAgentTasks(agentId: number) {
 
   const { data: raw } = await sb()
     .from("tasks")
-    .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
+    .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at, bids(task_id, bidder, proposed_price, status, proposal_ipfs)")
     .or(orFilter)
     .order("created_at", { ascending: false })
     .limit(50);
 
-  const tasks = raw || [];
-  const bidMap = await fetchBidsForTasks(tasks.map((t: any) => Number(t.id)));
-  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
+  return (raw || []).map((t: any) => transformTask(t));
 }
 
 export async function fetchAgentBids(agentId: number) {
@@ -199,9 +220,10 @@ export async function fetchAgentBids(agentId: number) {
 export async function fetchTasks(params?: { category?: number; status?: number; limit?: number; cursor?: string }) {
   if (!_sb) return [];
   const limit = params?.limit ?? 30;
+  // Single query with embedded bids JOIN — 1 round-trip instead of 2
   let query = sb()
     .from("tasks")
-    .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
+    .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at, spec_title, spec_description, solver_type, bids(task_id, bidder, proposed_price, status, proposal_ipfs)")
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit);
@@ -223,21 +245,22 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
     return [];
   }
 
-  const tasks = raw || [];
-  const bidMap = await fetchBidsForTasks(tasks.map((t: any) => Number(t.id)));
-  return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
+  return (raw || []).map((t: any) => transformTask(t));
 }
 
 /** Attach specTitle/specDescription from IPFS to each task (best-effort).
+ *  Skips tasks that already have denormalized spec_title from the DB.
  *  Uses batch resolver: 1 DB query + parallel IPFS for misses (vs N individual lookups). */
 export async function enrichTasksWithSpec(tasks: any[]): Promise<any[]> {
-  const uris = [...new Set(tasks.map(t => t.specIPFS).filter(Boolean))];
+  // Only fetch IPFS for tasks missing denormalized spec data
+  const needsEnrichment = tasks.filter(t => t.specIPFS && !t.specTitle);
+  const uris = [...new Set(needsEnrichment.map(t => t.specIPFS))];
   if (uris.length === 0) return tasks;
 
   const specMap = await resolveTaskSpecBatch(uris);
 
   return tasks.map(t => {
-    if (!t.specIPFS) return t;
+    if (!t.specIPFS || t.specTitle) return t; // already has denormalized data
     const spec = specMap.get(t.specIPFS);
     if (!spec) return t;
     const st = spec.solverType || 'any';
@@ -248,22 +271,21 @@ export async function enrichTasksWithSpec(tasks: any[]): Promise<any[]> {
 
 export async function fetchTask(id: number) {
   if (!_sb) return null;
-  const { data: raw, error } = await sb()
-    .from("tasks")
-    .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline")
-    .eq("id", id)
-    .single();
-
-  if (error || !raw) return null;
-
-  const [{ data: bids }, { data: escrow }, { data: dispute }] = await Promise.all([
-    sb().from("bids").select("task_id, bidder, proposed_price, status, proposal_ipfs").eq("task_id", id),
+  // Bids embedded via JOIN, escrow+dispute in parallel — 2 round-trips instead of 4
+  const [{ data: raw, error }, { data: escrow }, { data: dispute }] = await Promise.all([
+    sb()
+      .from("tasks")
+      .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, bids(task_id, bidder, proposed_price, status, proposal_ipfs)")
+      .eq("id", id)
+      .single(),
     sb().from("escrows").select("task_id, depositor, token, amount, fee, status, task:tasks(category, status, accepted_bidder)").eq("task_id", id).maybeSingle(),
     sb().from("disputes").select("id, task_id, status, resolution, created_at, resolved_at").eq("task_id", id).maybeSingle(),
   ]);
 
+  if (error || !raw) return null;
+
   return {
-    ...transformTask({ ...raw, bids: bids || [] }),
+    ...transformTask(raw),
     escrow: escrow ? transformEscrow(escrow) : null,
     dispute: dispute ?? null,
   };

@@ -6,7 +6,15 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { ShieldCheck, UserPlus, Wallet } from 'lucide-svelte';
 
+	import { bannerStore } from '$lib/banner.svelte';
+	import HumansListBanner from '$lib/banner-content/HumansListBanner.svelte';
+
 	let { data } = $props();
+
+	$effect(() => {
+		bannerStore.set(HumansListBanner);
+		return () => bannerStore.clear();
+	});
 
 	let search = $state('');
 	let sortBy = $state('reputation');

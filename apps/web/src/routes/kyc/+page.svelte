@@ -237,7 +237,7 @@
 				<div class="border border-accent/30 bg-accent/5 px-4 py-4 text-center space-y-3">
 					<p class="text-xs font-bold text-accent">Create Your Profile</p>
 					<p class="text-[10px] text-text-dim">Register your identity to appear on the Humans page with a name, description, and services.</p>
-					<a href="/agents/register?returnTo=/humans"
+					<a href="/agents/register?type=human&returnTo=/humans"
 						class="inline-block px-5 py-2.5 border border-accent bg-accent/10 text-xs font-bold text-accent hover:bg-accent/20 transition-colors">
 						Create Profile
 					</a>

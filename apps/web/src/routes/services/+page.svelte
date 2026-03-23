@@ -2,9 +2,25 @@
 	import ServiceCard from '$lib/components/ServiceCard.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import BottomSheet from '$lib/components/BottomSheet.svelte';
-	import { SlidersHorizontal } from 'lucide-svelte';
+	import { SlidersHorizontal, Rocket, ExternalLink, X as XIcon } from 'lucide-svelte';
+	import { browser } from '$app/environment';
+
+	const REPO_URL = 'https://github.com/yamancan/celo-mini-agents';
+	let ctaDismissed = $state(browser && localStorage.getItem('aigora-services-cta-dismissed') === '1');
+
+	function dismissCta() {
+		ctaDismissed = true;
+		if (browser) localStorage.setItem('aigora-services-cta-dismissed', '1');
+	}
 	import type { UIService } from '$lib/transforms';
+	import { bannerStore } from '$lib/banner.svelte';
+	import ServicesListBanner from '$lib/banner-content/ServicesListBanner.svelte';
 	let { data } = $props();
+
+	$effect(() => {
+		bannerStore.set(ServicesListBanner);
+		return () => bannerStore.clear();
+	});
 
 	// Filter state
 	let selType = $state('all');
@@ -104,6 +120,32 @@
 		</div>
 	</div>
 </div>
+
+<!-- Build Your Agent CTA -->
+{#if !ctaDismissed}
+	<div class="rounded-[5px] border-l-2 border-l-accent/40 border border-white/[0.04] bg-white/[0.015] px-4 py-3 mb-4 ani">
+		<div class="flex items-start gap-3">
+			<Rocket size={14} class="text-accent/60 shrink-0 mt-0.5" />
+			<div class="flex-1 min-w-0">
+				<p class="text-[11px] text-text-dim leading-relaxed">
+					<span class="text-white font-medium">Build an Agent Service</span> — deploy your own AI agent with x402 payments on Celo. It automatically appears here.
+				</p>
+				<div class="flex items-center gap-3 mt-1.5">
+					<a href="/agents/register" class="text-[10px] text-accent/70 hover:text-accent transition-colors">Get Started &rarr;</a>
+					<a
+						href={REPO_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="inline-flex items-center gap-1 text-[10px] text-text-muted/40 hover:text-accent transition-colors"
+					>Reference Implementation <ExternalLink size={7} /></a>
+				</div>
+			</div>
+			<button onclick={dismissCta} class="text-text-muted/30 hover:text-text-dim transition-colors shrink-0">
+				<XIcon size={12} strokeWidth={2} />
+			</button>
+		</div>
+	</div>
+{/if}
 
 <!-- Services Grid -->
 {#if filtered.length === 0}

@@ -125,7 +125,7 @@ async function fetchFromIPFS(uri: string): Promise<any | null> {
   }
 }
 
-const NEGATIVE_TTL = 60 * 1000; // Cache failures for 1 minute to avoid hammering IPFS
+const NEGATIVE_TTL = 10 * 1000; // Cache failures for 10s — short enough to retry on next navigation
 
 /** Fetch URIs from IPFS with concurrency limit, cache results (including failures).
  *  memCachePrefix is prepended to memCache keys to namespace by resolver type. */
@@ -167,16 +167,23 @@ async function fetchAndCacheMisses(uris: string[], memCachePrefix = 'agent'): Pr
 
 async function resolveFromIPFS<T>(uri: string, prefix: string): Promise<T | null> {
   if (!uri) return null;
-  const cacheKey = prefix ? `${prefix}:${uri}` : uri;
-  const cached = await getCached(cacheKey);
-  if (cached) return cached as T;
+  const memKey = prefix ? `${prefix}:${uri}` : uri;
+  // Check memCache with prefixed key (namespace separation)
+  const mem = memCache.get(memKey);
+  if (mem && mem.expires > Date.now()) return mem.data as T | null;
+  // Check DB with raw URI (no prefix — single row per IPFS hash)
+  const cached = await getCached(uri);
+  if (cached) {
+    memCache.set(memKey, { data: cached, expires: Date.now() + MEM_TTL });
+    return cached as T;
+  }
 
   const data = await fetchFromIPFS(uri);
   if (data) {
-    await setCache(cacheKey, data);
+    await setCache(uri, data); // DB: raw URI
+    memCache.set(memKey, { data, expires: Date.now() + MEM_TTL }); // mem: prefixed
   } else {
-    // Negative cache: avoid repeated 3s timeouts for broken URIs
-    memCache.set(cacheKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
+    memCache.set(memKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
   }
   return data as T | null;
 }
@@ -214,24 +221,20 @@ export async function resolveTaskSpecBatch(uris: string[]): Promise<Map<string, 
 
   if (misses.length === 0) return result;
 
-  // Batch DB lookup — keys match resolveFromIPFS('spec') format
+  // Batch DB lookup — raw URIs (no prefix in DB, prefix only in memCache)
   let ipfsMisses = misses;
   if (supabaseAdmin) {
-    const dbKeys = misses.map(u => `spec:${u}`);
     const { data: rows } = await supabaseAdmin
       .from("metadata_cache")
       .select("uri, data, expires_at")
-      .in("uri", dbKeys);
+      .in("uri", misses)
+      .gt("expires_at", new Date().toISOString());
 
-    const now = new Date();
     const dbHits = new Set<string>();
     for (const row of rows || []) {
-      if (new Date(row.expires_at) > now) {
-        const rawUri = row.uri.slice(5); // strip 'spec:' prefix
-        result.set(rawUri, row.data as unknown as TaskSpecV2);
-        memCache.set(row.uri, { data: row.data, expires: Date.now() + MEM_TTL });
-        dbHits.add(rawUri);
-      }
+      result.set(row.uri, row.data as unknown as TaskSpecV2);
+      memCache.set(`spec:${row.uri}`, { data: row.data, expires: Date.now() + MEM_TTL });
+      dbHits.add(row.uri);
     }
     ipfsMisses = misses.filter(u => !dbHits.has(u));
   }
@@ -244,12 +247,10 @@ export async function resolveTaskSpecBatch(uris: string[]): Promise<Map<string, 
     const fetches = await Promise.allSettled(
       batch.map(async (uri) => {
         const data = await fetchFromIPFS(uri);
-        const cacheKey = `spec:${uri}`;
         if (data) {
-          await setCache(cacheKey, data);
-        } else {
-          memCache.set(cacheKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
+          await setCache(uri, data); // DB: raw URI
         }
+        memCache.set(`spec:${uri}`, { data: data ?? null, expires: Date.now() + (data ? MEM_TTL : NEGATIVE_TTL) });
         return { uri, data };
       })
     );

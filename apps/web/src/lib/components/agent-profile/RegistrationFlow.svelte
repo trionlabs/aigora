@@ -7,11 +7,12 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import type { ProfileData } from '$lib/types/agent-profile';
 
-	let { profileData, onComplete, trigger = false, onError }: {
+	let { profileData, onComplete, trigger = false, onError, mode = 'agent' }: {
 		profileData: ProfileData;
 		onComplete: (agentId: bigint, txHash: string) => void;
 		trigger?: boolean;
 		onError?: () => void;
+		mode?: 'human' | 'agent';
 	} = $props();
 
 	let step = $state('');
@@ -38,7 +39,7 @@
 			progress = 15;
 
 			const metadata = {
-				type: 'Agent',
+				type: mode === 'human' ? 'Human' : 'Agent',
 				name: profileData.name,
 				description: profileData.description,
 				...(profileData.skills.length ? { skills: profileData.skills } : {}),
@@ -109,7 +110,7 @@
 		<div class="flex items-center gap-3">
 			<div class="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin"></div>
 			<div class="flex flex-col gap-0.5">
-				<span class="text-sm font-medium text-text-200">Registering Agent</span>
+				<span class="text-sm font-medium text-text-200">{mode === 'human' ? 'Creating Profile' : 'Registering Agent'}</span>
 				<span class="text-xs text-accent font-data">{step}</span>
 			</div>
 		</div>

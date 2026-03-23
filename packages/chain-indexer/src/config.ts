@@ -53,12 +53,18 @@ export const CONTRACTS = {
     )
   ).toLowerCase() as Hex,
   kycGateway: (
-    process.env.KYC_GATEWAY_ADDRESS ??
-    '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A'
+    process.env.KYC_GATEWAY_ADDRESS ?? (
+      IS_MAINNET
+        ? '0x0000000000000000000000000000000000000000'
+        : '0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A'
+    )
   ).toLowerCase() as Hex,
   kycGatewayV2: (
-    process.env.KYC_GATEWAY_V2_ADDRESS ??
-    '0x110c586e46016EAAb711228D8adDA1d08130cdf1'
+    process.env.KYC_GATEWAY_V2_ADDRESS ?? (
+      IS_MAINNET
+        ? '0x0000000000000000000000000000000000000000'
+        : '0x110c586e46016EAAb711228D8adDA1d08130cdf1'
+    )
   ).toLowerCase() as Hex,
 } as const;
 

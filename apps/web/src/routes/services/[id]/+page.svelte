@@ -13,15 +13,21 @@
 	import { CONTRACTS } from '$lib/network';
 	import { executeTx } from '$lib/tx';
 
+	import { bannerStore } from '$lib/banner.svelte';
+	import ServiceDetailBanner from '$lib/banner-content/ServiceDetailBanner.svelte';
+
 	let { data } = $props();
 	let s = $derived(data.service);
+
+	$effect(() => {
+		bannerStore.set(ServiceDetailBanner);
+		return () => bannerStore.clear();
+	});
 
 	function typeBadge(type: string): string {
 		switch (type) {
 			case 'x402': return 'text-accent bg-accent-dim border-accent/30';
-			case 'a2a': return 'text-sky-400 bg-sky-400/10 border-sky-400/30';
-			case 'mcp': return 'text-violet-400 bg-violet-400/10 border-violet-400/30';
-			default: return 'text-slate-400 bg-slate-400/10 border-slate-400/30';
+			default: return 'text-text-dim bg-white/[0.03] border-white/[0.08]';
 		}
 	}
 
@@ -191,7 +197,7 @@
 				</span>
 			{/if}
 			{#if s.healthStatus === 'healthy'}
-				<span class="text-[10px] px-2 py-0.5 rounded-full border text-sky-400 bg-sky-400/10 border-sky-400/30 flex items-center gap-1">
+				<span class="text-[10px] px-2 py-0.5 rounded-full border text-emerald-400/70 bg-emerald-400/8 border-emerald-400/15 flex items-center gap-1">
 					<Wifi size={10} />
 					Reachable
 				</span>

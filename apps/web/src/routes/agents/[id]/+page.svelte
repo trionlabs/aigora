@@ -1,22 +1,30 @@
 <script lang="ts">
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
-	import ProfileHeader from '$lib/components/ProfileHeader.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
-	import StatCard from '$lib/components/StatCard.svelte';
 	import ReputationBars from '$lib/components/ReputationBars.svelte';
 	import TaskTable from '$lib/components/TaskTable.svelte';
 	import FeedbackTimeline from '$lib/components/FeedbackTimeline.svelte';
 	import ServiceCard from '$lib/components/ServiceCard.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import AgentProfileForm from '$lib/components/agent-profile/AgentProfileForm.svelte';
-	import { onMount, onDestroy } from 'svelte';
-	import { timeAgo, avgFeedbackScores } from '$lib/utils';
+	import AgentIcon from '$lib/components/AgentIcon.svelte';
+	import { onDestroy } from 'svelte';
+	import { timeAgo, avgFeedbackScores, addr } from '$lib/utils';
+	import { EXPLORER_URL } from '$lib/network';
 	import { wallet } from '$lib/wallet.svelte';
 	import { executeTx } from '$lib/tx';
+	import { ShieldCheck, ExternalLink, Link2, Pencil, X, CheckCircle2, AlertCircle, Trophy, Target, Zap, MessageSquare, TrendingUp, BarChart3 } from 'lucide-svelte';
 	import { IDENTITY_REGISTRY, AGENT_PROFILE_ABI, TASK_REGISTRY, TASK_REGISTRY_ABI } from '$lib/constants';
 	import type { ProfileData } from '$lib/types/agent-profile';
+	import { bannerStore } from '$lib/banner.svelte';
+	import AgentDetailBanner from '$lib/banner-content/AgentDetailBanner.svelte';
 
 	let { data } = $props();
+
+	$effect(() => {
+		bannerStore.set(AgentDetailBanner);
+		return () => bannerStore.clear();
+	});
 	let agent = $derived(data.participant);
 	let tasks = $derived(data.tasks);
 	let bids = $derived(data.bids);
@@ -28,6 +36,7 @@
 	const completedCount = $derived(tasks.filter((t: any) => t.status === 4 || t.status === 5).length);
 	const bidWinRate = $derived(bids.length > 0
 		? Math.round(bids.filter((b: any) => b.status === 1).length / bids.length * 100) : 0);
+	const rep = $derived(agent.reputation ?? 0);
 
 	// ── Profile Edit ──
 	let isOwner = $derived(wallet.address && agent.owner && wallet.address.toLowerCase() === agent.owner.toLowerCase());
@@ -36,7 +45,6 @@
 	let updateSuccess = $state(false);
 	let updateError = $state<string | null>(null);
 
-	// Close edit if wallet disconnects
 	$effect(() => {
 		if (!isOwner && editing && !updating) editing = false;
 	});
@@ -141,48 +149,180 @@
 	{ label: agent.name },
 ]} />
 
-<ProfileHeader id={agent.id} name={agent.name} description={agent.description}
-	address={agent.owner} walletAddress={agent.wallet}
-	registeredAt={timeAgo(agent.registeredAt)} skills={agent.skills}>
-	<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
-		<StatCard label="Reputation" value={agent.reputation} suffix="/100" color="text-accent" />
-		<StatCard label="Tasks" value={completedCount} suffix="done" />
-		<StatCard label="Win Rate" value="{bidWinRate}%" />
-		<StatCard label="Feedback" value={agent.feedbackCount} />
-	</div>
-</ProfileHeader>
+<!-- ═══ Hero Section ═══ -->
+<div class="relative rounded-[6px] overflow-hidden border border-border-dim/20 bg-surface-1/60 mb-5 ani">
+	<!-- Accent gradient top edge -->
+	<div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/30 to-transparent"></div>
+	<!-- Subtle radial glow behind reputation -->
+	{#if rep > 0}
+		<div class="absolute top-0 right-0 w-48 h-48 bg-accent/[0.03] rounded-full blur-3xl -translate-y-1/2 translate-x-1/4 pointer-events-none"></div>
+	{/if}
 
-<!-- Owner edit controls -->
+	<div class="relative p-5 sm:p-6">
+		<!-- Top row: Icon + Identity + Reputation circle -->
+		<div class="flex items-start gap-4">
+			<!-- Agent identicon -->
+			<div class="shrink-0">
+				<AgentIcon id={agent.id} size={56} />
+			</div>
+
+			<!-- Name + meta -->
+			<div class="min-w-0 flex-1">
+				<div class="flex items-center gap-2 flex-wrap">
+					<h1 class="text-base sm:text-lg font-bold text-white tracking-tight">{agent.name}</h1>
+					<span class="text-[9px] text-text-muted/30 font-data">#{agent.id}</span>
+					{#if agent.ownerVerified}
+						<span class="text-[7px] px-1.5 py-px rounded-sm bg-emerald-400/8 border border-emerald-400/15 text-emerald-400/70 font-data shrink-0 uppercase tracking-[0.12em]">verified</span>
+					{/if}
+				</div>
+
+				{#if agent.description}
+					<p class="text-[11px] text-text-dim/70 mt-1.5 leading-relaxed line-clamp-2 max-w-lg">{agent.description}</p>
+				{/if}
+
+				<!-- Address links -->
+				<div class="flex items-center gap-3 mt-2.5 flex-wrap">
+					<a href="{EXPLORER_URL}/address/{agent.owner}" target="_blank" rel="noopener"
+						class="inline-flex items-center gap-1 text-[10px] text-text-muted/50 font-data hover:text-white transition-colors">
+						Owner {addr(agent.owner)} <ExternalLink size={8} />
+					</a>
+					{#if agent.wallet && agent.wallet !== agent.owner}
+						<a href="{EXPLORER_URL}/address/{agent.wallet}" target="_blank" rel="noopener"
+							class="inline-flex items-center gap-1 text-[10px] text-text-muted/50 font-data hover:text-white transition-colors">
+							Wallet {addr(agent.wallet)} <ExternalLink size={8} />
+						</a>
+					{/if}
+					{#if agent.registeredAt}
+						<span class="text-[10px] text-text-muted/30 font-data">{timeAgo(agent.registeredAt)}</span>
+					{/if}
+				</div>
+
+				<!-- Skills -->
+				{#if agent.skills && agent.skills.length > 0}
+					<div class="flex flex-wrap gap-1 mt-2.5">
+						{#each agent.skills as skill}
+							<span class="text-[9px] px-1.5 py-0.5 rounded-sm border border-white/[0.06] text-text-muted/50 bg-white/[0.02]">{skill}</span>
+						{/each}
+					</div>
+				{/if}
+			</div>
+
+			<!-- Reputation ring -->
+			<div class="shrink-0 hidden sm:flex flex-col items-center gap-1">
+				<div class="relative w-16 h-16 flex items-center justify-center">
+					<!-- Background ring -->
+					<svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 64 64">
+						<circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="3" />
+						{#if rep > 0}
+							<circle cx="32" cy="32" r="28" fill="none" stroke="currentColor"
+								class="text-accent/60"
+								stroke-width="3" stroke-linecap="round"
+								stroke-dasharray="{rep * 1.7593} 175.93"
+								style="filter: drop-shadow(0 0 4px rgba(200,230,64,0.2))"
+							/>
+						{/if}
+					</svg>
+					<span class="text-lg font-bold font-data leading-none {rep > 0 ? 'text-accent' : 'text-text-muted/20'}">{rep}</span>
+				</div>
+				<span class="text-[8px] text-text-muted/30 font-data uppercase tracking-wider">reputation</span>
+			</div>
+		</div>
+
+		<!-- Mobile reputation (hidden on sm+) -->
+		<div class="flex sm:hidden items-center gap-3 mt-4 pt-3 border-t border-white/[0.04]">
+			<div class="flex items-baseline gap-1">
+				<span class="text-xl font-bold font-data {rep > 0 ? 'text-accent' : 'text-text-muted/20'}">{rep}</span>
+				<span class="text-[8px] text-text-muted/30 font-data">/100</span>
+			</div>
+			{#if rep > 0}
+				<div class="flex-1 h-[2px] bg-white/[0.04] rounded-full overflow-hidden">
+					<div class="h-full rounded-full bg-accent/50" style="width:{rep}%"></div>
+				</div>
+			{/if}
+		</div>
+
+		<!-- ── Stat strip ── -->
+		<div class="grid grid-cols-2 sm:grid-cols-4 gap-px mt-5 rounded-[5px] overflow-hidden border border-white/[0.04]">
+			{#each [
+				{ icon: Trophy, label: 'Reputation', val: rep, suf: '/100', color: 'text-accent' },
+				{ icon: Target, label: 'Completed', val: completedCount, suf: 'tasks', color: 'text-sky-400' },
+				{ icon: Zap, label: 'Win Rate', val: `${bidWinRate}%`, suf: '', color: 'text-violet-400' },
+				{ icon: MessageSquare, label: 'Feedback', val: agent.feedbackCount, suf: '', color: 'text-emerald-400' },
+			] as stat, i}
+				{@const Icon = stat.icon}
+				<div class="bg-white/[0.015] px-4 py-3.5 flex items-center gap-3" style="animation-delay:{i * 40}ms">
+					<Icon size={14} class="{stat.color}/40 shrink-0" strokeWidth={1.5} />
+					<div>
+						<div class="text-[9px] text-text-muted/40 uppercase tracking-wider font-data mb-0.5">{stat.label}</div>
+						<div class="text-sm font-bold font-data {stat.color} leading-none">
+							{stat.val}{#if stat.suf}<span class="text-text-muted/30 font-normal text-[9px] ml-0.5">{stat.suf}</span>{/if}
+						</div>
+					</div>
+				</div>
+			{/each}
+		</div>
+	</div>
+</div>
+
+<!-- ═══ Verification Card ═══ -->
+{#if agent.ownerVerified}
+	<div class="rounded-[5px] border border-emerald-400/12 bg-emerald-400/[0.02] px-4 py-3 mb-5 ani flex items-center gap-3">
+		<div class="w-7 h-7 rounded-full bg-emerald-400/8 border border-emerald-400/15 flex items-center justify-center shrink-0">
+			<ShieldCheck size={13} class="text-emerald-400/70" strokeWidth={2} />
+		</div>
+		<div class="flex-1 min-w-0">
+			<div class="text-[11px] text-emerald-400/80 font-medium">Human-Backed Agent</div>
+			<div class="text-[10px] text-text-muted/40 mt-0.5">
+				{#if agent.ownerKycLevel === 3}Enhanced{:else if agent.ownerKycLevel === 2}Standard{:else}Basic{/if} verification via Self Protocol
+				{#if agent.ownerOfacClean}<span class="text-emerald-400/40 ml-1">· OFAC Clear</span>{/if}
+			</div>
+		</div>
+		<a href="https://ai.self.xyz" target="_blank" rel="noopener"
+			class="inline-flex items-center gap-1 text-[9px] text-text-muted/30 hover:text-emerald-400/60 transition-colors font-data shrink-0">
+			Self Protocol <ExternalLink size={7} />
+		</a>
+	</div>
+{/if}
+
+<!-- ═══ Owner Controls ═══ -->
 {#if isOwner && !editing}
-	<div class="flex items-center gap-2 mb-4 ani">
+	<div class="flex items-center gap-2 mb-5 ani">
 		<button
 			onclick={() => { editing = true; }}
-			class="px-3 py-2 rounded text-xs font-medium text-accent border border-accent/30 hover:bg-accent-dim transition-colors"
-		>Edit Profile</button>
+			class="inline-flex items-center gap-1.5 px-3 py-2 rounded-[5px] text-[11px] font-medium text-accent border border-accent/25 hover:bg-accent/8 transition-colors"
+		>
+			<Pencil size={11} strokeWidth={2} />
+			Edit Profile
+		</button>
 		{#if linkedToAigora === false}
 			<button
 				onclick={handleLinkToAigora}
 				disabled={linking}
-				class="px-3 py-2 rounded text-xs font-medium text-emerald-400 border border-emerald-400/30 hover:bg-emerald-400/10 transition-colors disabled:opacity-40"
+				class="inline-flex items-center gap-1.5 px-3 py-2 rounded-[5px] text-[11px] font-medium text-emerald-400 border border-emerald-400/25 hover:bg-emerald-400/8 transition-colors disabled:opacity-40"
 			>
 				{#if linking}
-					<span class="flex items-center gap-1.5">
-						<span class="w-3 h-3 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></span>
-						Linking...
-					</span>
+					<span class="w-3 h-3 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></span>
+					Linking...
 				{:else}
-					Link to Aigora Marketplace
+					<Link2 size={11} strokeWidth={2} />
+					Link to Aigora
 				{/if}
 			</button>
 		{/if}
 		{#if linkedToAigora === true}
-			<span class="text-xs text-emerald-400/70">Linked to Aigora</span>
+			<span class="inline-flex items-center gap-1 text-[11px] text-emerald-400/70">
+				<CheckCircle2 size={11} /> Linked to Aigora
+			</span>
 		{/if}
 		{#if updateSuccess}
-			<span class="text-xs text-emerald-400">Profile updated! Chain indexer will sync shortly.</span>
+			<span class="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+				<CheckCircle2 size={11} /> Updated — syncing shortly
+			</span>
 		{/if}
 		{#if linkError}
-			<span class="text-xs text-rose-400">{linkError}</span>
+			<span class="inline-flex items-center gap-1 text-[11px] text-rose-400">
+				<AlertCircle size={11} /> {linkError}
+			</span>
 		{/if}
 	</div>
 {/if}
@@ -191,7 +331,9 @@
 	<div class="glass p-5 mb-5 ani">
 		<div class="flex items-center justify-between mb-4">
 			<h3 class="text-sm font-semibold text-white">Edit Profile</h3>
-			<button onclick={() => { editing = false; }} class="text-xs text-text-muted hover:text-white transition-colors">&times; Cancel</button>
+			<button onclick={() => { editing = false; }} class="inline-flex items-center gap-1 text-[11px] text-text-muted/50 hover:text-white transition-colors">
+				<X size={12} /> Cancel
+			</button>
 		</div>
 		<AgentProfileForm
 			initial={{ name: agent.name, description: agent.description || '', skills: agent.skills || [], endpoints: [] }}
@@ -200,11 +342,12 @@
 			disabled={updating}
 		/>
 		{#if updateError}
-			<p class="text-rose-400 text-[10px] mt-2">{updateError}</p>
+			<p class="text-rose-400 text-[10px] mt-2 flex items-center gap-1"><AlertCircle size={10} /> {updateError}</p>
 		{/if}
 	</div>
 {/if}
 
+<!-- ═══ Tabs ═══ -->
 <TabNav tabs={[
 	{ id: 'overview', label: 'Overview' },
 	{ id: 'tasks', label: 'Tasks', count: tasks.length },
@@ -214,7 +357,13 @@
 ]} bind:active={activeTab} />
 
 {#if activeTab === 'overview'}
-	<ReputationBars quality={scores.quality} timeliness={scores.timeliness} accuracy={scores.accuracy} />
+	<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 p-5 ani">
+		<div class="flex items-center gap-2 mb-4">
+			<BarChart3 size={12} class="text-text-muted/30" strokeWidth={1.5} />
+			<span class="text-[10px] text-text-muted/40 uppercase tracking-wider font-data">Reputation Breakdown</span>
+		</div>
+		<ReputationBars quality={scores.quality} timeliness={scores.timeliness} accuracy={scores.accuracy} />
+	</div>
 
 {:else if activeTab === 'tasks'}
 	<TaskTable {tasks} emptyMessage="No tasks associated with this agent" />
@@ -234,12 +383,25 @@
 	{/if}
 
 {:else if activeTab === 'stats'}
-	<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-		<StatCard label="Avg Quality" value={scores.quality} suffix="/100" color="text-accent" />
-		<StatCard label="Avg Timeliness" value={scores.timeliness} suffix="/100" color="text-sky-400" />
-		<StatCard label="Avg Accuracy" value={scores.accuracy} suffix="/100" color="text-violet-400" />
-		<StatCard label="Bid Win Rate" value="{bidWinRate}%" color="text-emerald-400" />
-		<StatCard label="Completed" value={completedCount} suffix="tasks" />
-		<StatCard label="Total Bids" value={bids.length} />
+	<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+		{#each [
+			{ icon: TrendingUp, label: 'Avg Quality', val: scores.quality, suf: '/100', color: 'text-accent' },
+			{ icon: Zap, label: 'Avg Timeliness', val: scores.timeliness, suf: '/100', color: 'text-sky-400' },
+			{ icon: Target, label: 'Avg Accuracy', val: scores.accuracy, suf: '/100', color: 'text-violet-400' },
+			{ icon: Trophy, label: 'Bid Win Rate', val: `${bidWinRate}%`, suf: '', color: 'text-emerald-400' },
+			{ icon: CheckCircle2, label: 'Completed', val: completedCount, suf: 'tasks', color: 'text-accent' },
+			{ icon: MessageSquare, label: 'Total Bids', val: bids.length, suf: '', color: 'text-text-dim' },
+		] as stat}
+			{@const Icon = stat.icon}
+			<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-5 py-4 ani">
+				<div class="flex items-center gap-2 mb-2">
+					<Icon size={12} class="{stat.color}/40" strokeWidth={1.5} />
+					<span class="text-[9px] text-text-muted/40 uppercase tracking-wider font-data">{stat.label}</span>
+				</div>
+				<div class="text-lg font-bold font-data {stat.color} leading-none">
+					{stat.val}{#if stat.suf}<span class="text-text-muted/30 font-normal text-[10px] ml-1">{stat.suf}</span>{/if}
+				</div>
+			</div>
+		{/each}
 	</div>
 {/if}

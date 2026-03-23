@@ -25,7 +25,11 @@ export interface UITask {
   revisionCount: number;
   reviewDeadline: number;
   submissionDeadline: number;
+  createdAt?: number;
   bids: UIBid[];
+  specTitle?: string | null;
+  specDescription?: string | null;
+  solverType?: string;
   workerType?: 'open' | 'agent_only' | 'human_only';
 }
 
@@ -83,7 +87,11 @@ export function transformTask(raw: TaskRow & { bids?: BidRow[] }): UITask {
     revisionCount: raw.revision_count ?? 0,
     reviewDeadline: raw.review_deadline ?? 0,
     submissionDeadline: (raw as any).submission_deadline ?? 0,
+    createdAt: (raw as any).created_at ?? 0,
     bids: (raw.bids || []).map(transformBid),
+    specTitle: (raw as any).spec_title ?? null,
+    specDescription: (raw as any).spec_description ?? null,
+    solverType: (raw as any).solver_type ?? 'any',
   };
 }
 

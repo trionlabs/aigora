@@ -5,15 +5,26 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { addr } from '$lib/utils';
 	import { CATEGORY_FILTERS } from '$lib/constants';
-	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X, ExternalLink, ChevronDown, SlidersHorizontal } from 'lucide-svelte';
+	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X, ExternalLink, ChevronDown, SlidersHorizontal, Rocket } from 'lucide-svelte';
+
+	import { bannerStore } from '$lib/banner.svelte';
+	import AgentsListBanner from '$lib/banner-content/AgentsListBanner.svelte';
+
+	const REPO_URL = 'https://github.com/yamancan/celo-mini-agents';
 
 	let { data } = $props();
+
+	$effect(() => {
+		bannerStore.set(AgentsListBanner);
+		return () => bannerStore.clear();
+	});
 
 	// ── Search + filter state ──
 	let search = $state('');
 	let selCat = $state(-1);
 	let selChain = $state<number | undefined>(data.chainId);
 	let sortBy = $state('reputation');
+	let selTrust = $state<'all' | 'verified' | 'unverified'>('all');
 	let showFilters = $state(false);
 	let showProtocol = $state(false);
 
@@ -33,7 +44,7 @@
 	const cats = CATEGORY_FILTERS;
 
 	let activeFilterCount = $derived(
-		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0) + (selChain !== undefined ? 1 : 0)
+		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0) + (selChain !== undefined ? 1 : 0) + (selTrust !== 'all' ? 1 : 0)
 	);
 
 	function setChain(chainId: number | undefined) {
@@ -49,6 +60,12 @@
 
 		if (selChain !== undefined) {
 			items = items.filter((a) => a.chainId === selChain);
+		}
+
+		if (selTrust === 'verified') {
+			items = items.filter((a) => a.ownerVerified);
+		} else if (selTrust === 'unverified') {
+			items = items.filter((a) => !a.ownerVerified);
 		}
 
 		if (selCat !== -1) {
@@ -75,6 +92,7 @@
 
 	function resetFilters() {
 		selCat = -1;
+		selTrust = 'all';
 		search = '';
 		setChain(undefined);
 	}
@@ -135,6 +153,23 @@
 						>
 							{opt.label}
 						</button>
+					{/each}
+				</div>
+			</div>
+
+			<!-- Trust filter -->
+			<div class="flex items-center gap-3">
+				<span class="text-[10px] text-text-muted/40 uppercase tracking-wider font-data w-12 shrink-0">Trust</span>
+				<div class="flex items-center gap-1">
+					{#each [['all', 'All'], ['verified', 'Verified'], ['unverified', 'Unverified']] as [val, label]}
+						{@const isActive = selTrust === val}
+						<button
+							class="px-2.5 py-1 rounded-[4px] text-[10px] font-medium transition-all border
+								{isActive
+									? (val === 'all' ? 'text-white bg-white/8 border-white/12' : 'text-emerald-400 bg-emerald-400/8 border-emerald-400/20')
+									: 'text-text-muted/50 border-transparent hover:text-text-dim hover:bg-white/4'}"
+							onclick={() => selTrust = val as typeof selTrust}
+						>{label}</button>
 					{/each}
 				</div>
 			</div>
@@ -221,6 +256,25 @@
 	</div>
 {/if}
 
+<!-- Deploy Your Own Agent CTA -->
+<div class="rounded-[5px] border border-white/[0.04] bg-white/[0.015] px-4 py-3 mb-4 ani">
+	<div class="flex items-center gap-3">
+		<Rocket size={14} class="text-accent/50 shrink-0" />
+		<p class="text-[10px] text-text-muted/50 flex-1">
+			<span class="text-text-dim/70">Deploy your own agent</span> — register on ERC-8004, add x402 + XMTP endpoints, and start earning USDC.
+		</p>
+		<div class="flex items-center gap-2.5 shrink-0">
+			<a href="/agents/register" class="text-[10px] text-accent/60 hover:text-accent transition-colors">Register &rarr;</a>
+			<a
+				href={REPO_URL}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-flex items-center gap-0.5 text-[9px] text-text-muted/30 hover:text-accent transition-colors font-data"
+			>GitHub <ExternalLink size={7} /></a>
+		</div>
+	</div>
+</div>
+
 <!-- Grid / Empty -->
 {#if data.agents.length === 0}
 	<EmptyState message="No AI agents registered yet" action="/agents/register" actionLabel="Register Agent" />
@@ -237,7 +291,7 @@
 {:else}
 	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
 		{#each filtered as agent, i}
-			<div class="ani" style="animation-delay:{Math.min(i, 15) * 30}ms">
+			<div class="ani h-full" style="animation-delay:{Math.min(i, 15) * 30}ms">
 				<AgentCard {agent} />
 			</div>
 		{/each}

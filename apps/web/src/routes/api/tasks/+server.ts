@@ -14,7 +14,17 @@ export const GET: RequestHandler = async ({ url, getClientAddress }) => {
 	const status = url.searchParams.has('status') ? Number(url.searchParams.get('status')) : undefined;
 
 	const tasks = await fetchTasks({ limit, cursor, category, status });
-	const result = await enrichTasksWithSpec(tasks);
+
+	// Race enrichment against 3s timeout — never hang on slow IPFS
+	let result: typeof tasks;
+	try {
+		result = await Promise.race([
+			enrichTasksWithSpec(tasks),
+			new Promise<typeof tasks>((_, reject) => setTimeout(() => reject(new Error('enrichment timeout')), 3_000)),
+		]);
+	} catch {
+		result = tasks;
+	}
 
 	// Build next cursor from last item: "created_at:id"
 	const last = tasks.at(-1);

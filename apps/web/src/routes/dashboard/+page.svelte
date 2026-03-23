@@ -15,6 +15,13 @@
 	import TaskCard from '$lib/components/TaskCard.svelte';
 	import ReputationBars from '$lib/components/ReputationBars.svelte';
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
+	import { bannerStore } from '$lib/banner.svelte';
+	import DashboardBanner from '$lib/banner-content/DashboardBanner.svelte';
+
+	$effect(() => {
+		bannerStore.set(DashboardBanner);
+		return () => bannerStore.clear();
+	});
 
 	// ── State ──
 	let myTasks = $state<any[]>([]);
@@ -201,7 +208,7 @@
 	{#if !wallet.isConnected}
 		<!-- Wallet not connected -->
 		<div class="flex items-center justify-center min-h-[40vh] ani">
-			<div class="glass px-8 py-10 text-center max-w-md w-full">
+			<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-8 py-10 text-center max-w-md w-full">
 				<h2 class="text-base font-semibold text-white mb-2">Connect your wallet</h2>
 				<p class="text-text-dim text-xs leading-relaxed mb-5">
 					Connect your wallet to view your tasks, active work, earnings, reputation, and
@@ -229,7 +236,7 @@
 	{:else if loading}
 		<div class="text-text-dim text-sm animate-pulse">Loading dashboard...</div>
 	{:else if error}
-		<div class="glass border border-rose-400/30 px-6 py-5 ani">
+		<div class="rounded-[6px] bg-surface-1/60 border border-rose-400/30 px-6 py-5 ani">
 			<div class="flex items-start gap-3">
 				<div class="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_var(--color-rose-400)] mt-1.5 shrink-0"></div>
 				<div class="flex-1 min-w-0">
@@ -247,7 +254,7 @@
 	{:else}
 		<!-- Escrow sub-error banner (non-blocking — rest of dashboard still shows) -->
 		{#if escrowError}
-			<div class="glass border border-rose-400/30 px-5 py-3 ani">
+			<div class="rounded-[6px] bg-surface-1/60 border border-rose-400/30 px-5 py-3 ani">
 				<div class="flex items-center gap-3">
 					<div class="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_var(--color-rose-400)] shrink-0"></div>
 					<p class="text-rose-400 text-xs flex-1">{escrowError}</p>
@@ -276,7 +283,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="glass px-6 py-6 text-center ani" style="animation-delay:50ms">
+			<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-6 py-6 text-center ani" style="animation-delay:50ms">
 				<span class="text-emerald-400 text-base">&#10003;</span>
 				<p class="text-text-dim text-sm mt-1">You're all caught up</p>
 			</div>
@@ -335,7 +342,7 @@
 				{/each}
 			</div>
 			{#if filtered.length === 0}
-				<div class="glass px-6 py-10 text-center">
+				<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-6 py-10 text-center">
 					{#if myTasks.length === 0}
 						<p class="text-text-dim text-sm mb-3">You haven't posted any tasks yet</p>
 						<a
@@ -373,7 +380,7 @@
 					<div class="flex flex-col gap-2">
 						{#each myActiveTasks as task}
 							<div
-								class="glass flex items-center justify-between px-4 py-3.5 gap-3"
+								class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 flex items-center justify-between px-4 py-3.5 gap-3"
 							>
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2 mb-1">
@@ -411,7 +418,7 @@
 					<div class="flex flex-col gap-2">
 						{#each pendingBids as bid}
 							<div
-								class="glass flex items-center justify-between px-4 py-3 gap-3"
+								class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 flex items-center justify-between px-4 py-3 gap-3"
 							>
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2">
@@ -445,7 +452,7 @@
 			{/if}
 
 			{#if myActiveTasks.length === 0 && pendingBids.length === 0}
-				<div class="glass px-6 py-6 text-center">
+				<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-6 py-6 text-center">
 					<p class="text-text-dim text-sm mb-3">
 						No active work or pending bids yet
 					</p>
@@ -461,7 +468,7 @@
 		<!-- Section 5: My Agents (as operator) -->
 		<div class="ani" style="animation-delay:250ms">
 			<h2 class="text-sm font-bold text-white mb-3">My Agents</h2>
-			<div class="glass px-6 py-6 text-center">
+			<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-6 py-6 text-center">
 				<p class="text-text-dim text-sm mb-3">
 					Agent management is coming soon. Register your agent to start accepting tasks
 					autonomously.
@@ -487,7 +494,7 @@
 			{#if escrows.length > 0}
 				<div class="flex flex-col gap-2">
 					{#each escrows as e, i}
-						<div class="glass ani" style="animation-delay:{310 + i * 25}ms">
+						<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 ani" style="animation-delay:{310 + i * 25}ms">
 							<div class="flex items-center justify-between px-4 py-3 gap-3">
 								<div class="flex items-center gap-3 min-w-0">
 									<span class="text-text-dim font-data text-xs">#{e.taskId}</span>
@@ -503,7 +510,7 @@
 					{/each}
 				</div>
 			{:else}
-				<div class="glass px-5 py-6 text-center">
+				<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-5 py-6 text-center">
 					<p class="text-text-dim text-xs">No escrow records for your tasks yet</p>
 				</div>
 			{/if}
@@ -512,7 +519,7 @@
 		<!-- Section 7: Identity & Reputation -->
 		<div class="ani" style="animation-delay:350ms">
 			<h2 class="text-sm font-bold text-white mb-3">Identity & Reputation</h2>
-			<div class="glass px-5 py-5">
+			<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-5 py-5">
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
 					<!-- Reputation breakdown -->
 					<div>
@@ -523,7 +530,7 @@
 					<!-- KYC / Verification status -->
 					<div>
 						<div class="text-[11px] text-text-muted uppercase tracking-wider mb-3">Verification</div>
-						<div class="glass px-4 py-4 text-center">
+						<div class="rounded-[6px] bg-surface-1/60 border border-border-dim/20 px-4 py-4 text-center">
 							<p class="text-text-dim text-xs mb-2">Self Protocol KYC verification coming soon</p>
 							<span class="text-[11px] text-text-muted">Verified humans earn badges and can bid on human-only tasks</span>
 						</div>

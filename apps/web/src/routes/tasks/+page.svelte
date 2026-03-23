@@ -8,10 +8,18 @@
 	import SkeletonGrid from '$lib/components/SkeletonGrid.svelte';
 	import { categoryLabel } from '$lib/utils';
 	import { CATEGORY_FILTERS, TASKS_PAGE_SIZE } from '$lib/constants';
+	import { bannerStore } from '$lib/banner.svelte';
+	import TasksListBanner from '$lib/banner-content/TasksListBanner.svelte';
 	let { data } = $props();
+
+	$effect(() => {
+		bannerStore.set(TasksListBanner);
+		return () => bannerStore.clear();
+	});
 
 	// Cursor-based pagination — O(1) vs OFFSET's O(n)
 	let extraTasks = $state<typeof data.tasks>([]);
+	let enrichedTasks = $state<typeof data.tasks | null>(null);
 	let nextCursor = $state<string | null>(null);
 	let hasMoreOverride = $state<boolean | null>(null);
 	let loadingMore = $state(false);
@@ -20,12 +28,21 @@
 	$effect.pre(() => {
 		void data.tasks;
 		extraTasks = [];
+		enrichedTasks = null;
 		nextCursor = null;
 		hasMoreOverride = null;
 	});
 
-	// Combined views — SSR data + client-loaded pages
-	let allTasks = $derived([...data.tasks, ...extraTasks]);
+	// Merge streamed enrichment into base tasks when it resolves
+	$effect(() => {
+		data.enriched.then((enriched: typeof data.tasks) => {
+			enrichedTasks = enriched;
+		});
+	});
+
+	// Combined views — use enriched data when available, else raw tasks
+	let baseTasks = $derived(enrichedTasks ?? data.tasks);
+	let allTasks = $derived([...baseTasks, ...extraTasks]);
 	let hasMore = $derived(hasMoreOverride ?? data.hasMore);
 	let currentCursor = $derived(nextCursor ?? data.nextCursor);
 

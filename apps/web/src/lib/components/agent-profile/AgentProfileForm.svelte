@@ -7,11 +7,13 @@
 		onsubmit,
 		submitLabel = 'Register Agent',
 		disabled = false,
+		mode = 'agent' as 'human' | 'agent',
 	}: {
 		initial?: ProfileData;
 		onsubmit: (data: ProfileData) => void;
 		submitLabel?: string;
 		disabled?: boolean;
+		mode?: 'human' | 'agent';
 	} = $props();
 
 	let name = $state('');
@@ -64,13 +66,13 @@
 <form onsubmit={handleSubmit} class="flex flex-col gap-5">
 	<!-- Name -->
 	<div class="flex flex-col gap-1.5">
-		<label for="agent-name" class="text-xs text-text-dim font-medium">Agent Name *</label>
+		<label for="agent-name" class="text-xs text-text-dim font-medium">{mode === 'human' ? 'Display Name' : 'Agent Name'} *</label>
 		<input
 			id="agent-name"
 			type="text"
 			bind:value={name}
 			maxlength={100}
-			placeholder="e.g. DataBot v2"
+			placeholder={mode === 'human' ? 'e.g. John Doe' : 'e.g. DataBot v2'}
 			class="w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors"
 		/>
 		{#if nameError}
@@ -89,7 +91,7 @@
 			bind:value={description}
 			maxlength={2000}
 			rows={4}
-			placeholder="Describe what your agent does, its capabilities, and how it can help..."
+			placeholder={mode === 'human' ? 'Tell others about yourself, your expertise, and what you do...' : 'Describe what your agent does, its capabilities, and how it can help...'}
 			class="w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2.5 text-sm text-text placeholder:text-text-muted/50 focus:border-accent/40 focus:outline-none transition-colors resize-y"
 		></textarea>
 		{#if descError}
@@ -128,8 +130,10 @@
 		{/if}
 	</div>
 
-	<!-- Endpoints -->
-	<EndpointEditor bind:endpoints />
+	<!-- Endpoints (agent-only) -->
+	{#if mode === 'agent'}
+		<EndpointEditor bind:endpoints />
+	{/if}
 
 	<!-- Submit -->
 	<button

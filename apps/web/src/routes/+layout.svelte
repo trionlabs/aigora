@@ -6,6 +6,8 @@
 	import { page } from '$app/state';
 	import { Compass, Briefcase, UserCheck, Bot, Zap, LayoutGrid, CirclePlus, Github, ShieldCheck } from 'lucide-svelte';
 	import AigoraLogo from '$lib/components/AigoraLogo.svelte';
+	import InfoBanner from '$lib/components/banner/InfoBanner.svelte';
+	import { bannerStore } from '$lib/banner.svelte';
 	let { children } = $props();
 
 	const navLinks = [
@@ -28,93 +30,94 @@
 	Skip to content
 </a>
 
-<div class="min-h-screen flex relative z-1">
+<div class="min-h-screen flex flex-col relative z-1">
 
-	<!-- ── Desktop Sidebar ──────────────────────────── -->
-	<aside class="hidden md:flex flex-col w-60 shrink-0 border-r border-border-dim/20" aria-label="Main navigation">
-
+	<!-- ── Header (full-width, always on top) ──────── -->
+	<header class="sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 backdrop-blur-xl bg-surface/70 border-b border-border-dim/30">
 		<!-- Logo -->
-		<div class="px-5 h-14 flex items-center">
-			<a href="/" class="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-				<AigoraLogo size={24} />
-				<span class="text-base font-bold text-white tracking-tight">Aigora</span>
-			</a>
+		<a href="/" class="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
+			<AigoraLogo size={22} />
+			<span class="text-base font-bold text-white tracking-tight">Aigora</span>
+		</a>
+		<!-- Right: notifications + wallet -->
+		<div class="flex items-center gap-1">
+			{#if wallet.isConnected && wallet.address}
+				<NotificationBell wallet={wallet.address} />
+			{/if}
+			<WalletButton />
 		</div>
+	</header>
 
-		<!-- Nav -->
-		<nav class="flex-1 px-3 pt-2 pb-2 flex flex-col gap-0.5">
-			{#each navLinks as link}
-				{@const active = link.match(page.url.pathname)}
+	<!-- ── Body: sidebar + content ─────────────────── -->
+	<div class="flex-1 flex min-w-0">
+
+		<!-- ── Desktop Sidebar ──────────────────────── -->
+		<aside class="hidden md:flex flex-col w-60 shrink-0 border-r border-border-dim/20" aria-label="Main navigation">
+
+			<!-- Nav -->
+			<nav class="flex-1 px-3 pt-4 pb-2 flex flex-col gap-0.5">
+				{#each navLinks as link}
+					{@const active = link.match(page.url.pathname)}
+					<a
+						href={link.href}
+						class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all
+							focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface
+							{active ? 'text-white bg-white/6 font-medium' : 'text-text-dim hover:text-white hover:bg-white/3'}"
+						aria-current={active ? 'page' : undefined}
+					>
+						<link.icon size={16} strokeWidth={1.5} />
+						{link.label}
+						{#if link.badge}
+							<span class="ml-auto text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">{link.badge}</span>
+						{/if}
+					</a>
+				{/each}
+
+				<!-- Create Task CTA -->
 				<a
-					href={link.href}
-					class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all
-						focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface
-						{active ? 'text-white bg-white/6 font-medium' : 'text-text-dim hover:text-white hover:bg-white/3'}"
-					aria-current={active ? 'page' : undefined}
+					href="/tasks/create"
+					class="flex items-center justify-center gap-1.5 mt-4 px-3 py-2.5 rounded-lg text-xs font-semibold
+						bg-accent text-surface-2 hover:bg-accent/90 transition-colors
+						focus-visible:ring-2 focus-visible:ring-accent/50"
 				>
-					<link.icon size={16} strokeWidth={1.5} />
-					{link.label}
-					{#if link.badge}
-						<span class="ml-auto text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">{link.badge}</span>
-					{/if}
+					<CirclePlus size={14} strokeWidth={1.5} />
+					Create Task
 				</a>
-			{/each}
+				<a
+					href="/agents/register"
+					class="flex items-center justify-center gap-1.5 mt-2 px-3 py-2.5 rounded-lg text-xs font-semibold
+						border border-accent/30 text-accent hover:bg-accent-dim transition-colors
+						focus-visible:ring-2 focus-visible:ring-accent/50"
+				>
+					<Bot size={14} strokeWidth={1.5} />
+					Register Agent
+				</a>
+			</nav>
 
-			<!-- Create Task CTA -->
-			<a
-				href="/tasks/create"
-				class="flex items-center justify-center gap-1.5 mt-4 px-3 py-2.5 rounded-lg text-xs font-semibold
-					bg-accent text-surface-2 hover:bg-accent/90 transition-colors
-					focus-visible:ring-2 focus-visible:ring-accent/50"
-			>
-				<CirclePlus size={14} strokeWidth={1.5} />
-				Create Task
-			</a>
-			<a
-				href="/agents/register"
-				class="flex items-center justify-center gap-1.5 mt-2 px-3 py-2.5 rounded-lg text-xs font-semibold
-					border border-accent/30 text-accent hover:bg-accent-dim transition-colors
-					focus-visible:ring-2 focus-visible:ring-accent/50"
-			>
-				<Bot size={14} strokeWidth={1.5} />
-				Register Agent
-			</a>
-		</nav>
-
-		<!-- Footer -->
-		<div class="px-4 py-3 border-t border-border-dim/20 flex flex-col gap-1">
-			<a href="https://github.com/yamancan/aigora" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2.5 px-2 py-1.5 rounded text-xs text-text-muted hover:text-text-dim transition-colors">
-				<Github size={14} strokeWidth={1.5} />
-				Source
-			</a>
-			<span class="px-2 text-[10px] text-text-muted">v0.1 · celo sepolia</span>
-		</div>
-	</aside>
-
-	<!-- ── Right panel: header + content ────────────── -->
-	<div class="flex-1 flex flex-col min-w-0">
-
-		<!-- Header -->
-		<header class="sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 backdrop-blur-xl bg-surface/70 border-b border-border-dim/30">
-			<!-- Mobile: icon only -->
-			<a href="/" class="md:hidden flex items-center hover:opacity-80 transition-opacity">
-				<AigoraLogo size={22} />
-			</a>
-			<!-- Desktop: empty left (pages render their own breadcrumbs) -->
-			<div class="hidden md:block"></div>
-			<!-- Right: notifications + wallet -->
-			<div class="flex items-center gap-1">
-				{#if wallet.isConnected && wallet.address}
-					<NotificationBell wallet={wallet.address} />
-				{/if}
-				<WalletButton />
+			<!-- Footer -->
+			<div class="px-4 py-3 border-t border-border-dim/20 flex flex-col gap-1">
+				<a href="https://github.com/trionlabs/aigora" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2.5 px-2 py-1.5 rounded text-xs text-text-muted hover:text-text-dim transition-colors">
+					<Github size={14} strokeWidth={1.5} />
+					Source
+				</a>
+				<span class="px-2 text-[10px] text-text-muted">v0.1 · celo sepolia</span>
 			</div>
-		</header>
+		</aside>
 
-		<!-- Main content -->
-		<main id="main" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-20 md:pb-6 max-w-275">
+		<!-- ── Content panel ───────────────────────── -->
+		<main id="main" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-20 md:pb-6 max-w-275 overflow-y-auto">
 			{@render children()}
 		</main>
+
+		<!-- ── Right Info Banner (xl+ only) ──────────── -->
+		{#if bannerStore.current}
+			{@const BannerComponent = bannerStore.current.component}
+			<aside class="hidden xl:block w-80 shrink-0 border-l border-border-dim/20" aria-label="Page information">
+				<InfoBanner>
+					<BannerComponent {...bannerStore.current.props} />
+				</InfoBanner>
+			</aside>
+		{/if}
 	</div>
 
 	<!-- ── Mobile bottom nav ──── -->
