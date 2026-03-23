@@ -1,11 +1,17 @@
 import { AigoraClient } from "@aigora/sdk";
 import { TaskStatus } from "@aigora/types";
 import { analyzeDeliverable } from "./analyzer";
-import { loadConfig, sleep } from "../../shared";
+import { loadConfig, sleep, resolveAgentId, onShutdown } from "../../shared";
+
+let running = true;
 
 async function main() {
   const client = new AigoraClient(loadConfig("VALIDATOR_PRIVATE_KEY"));
   console.log(`Validator Agent initialized: ${client.address}`);
+
+  onShutdown("validator", () => {
+    running = false;
+  });
 
   // Step 1: Ensure registered on ERC-8004 + linked to TaskRegistry (idempotent)
   const agentId = await client.agents.ensureRegistered(
@@ -22,7 +28,7 @@ async function main() {
   console.log("Listening for disputed tasks...\n");
 
   let lastSeen = 0n;
-  while (true) {
+  while (running) {
     try {
       lastSeen = await pollDisputedTasks(client, lastSeen);
     } catch (err) {
@@ -36,11 +42,13 @@ async function pollDisputedTasks(client: AigoraClient, startFrom: bigint): Promi
   const totalTasks = await client.tasks.totalTasks();
 
   for (let i = startFrom; i < totalTasks; i++) {
+    if (!running) break;
+
     const task = await client.tasks.getTask(i);
 
     if (Number(task.status) !== TaskStatus.Disputed) continue;
 
-    console.log(`\n═══ Disputed Task #${i} ═══`);
+    console.log(`\n--- Disputed Task #${i} ---`);
     console.log(`  Poster:    ${task.poster}`);
     console.log(`  Worker:    ${task.acceptedBidder}`);
     console.log(`  Budget:    ${task.budget}`);
@@ -68,7 +76,7 @@ async function pollDisputedTasks(client: AigoraClient, startFrom: bigint): Promi
     });
 
     console.log(`  Score:      ${analysis.score}/100`);
-    console.log(`  Format:     ${analysis.formatCompliant ? "✓" : "✗"}`);
+    console.log(`  Format:     ${analysis.formatCompliant ? "pass" : "fail"}`);
     console.log(`  Complete:   ${analysis.completenessScore}/100`);
     console.log(`  Quality:    ${analysis.qualityScore}/100`);
     console.log(`  Resolution: ${analysis.resolution}`);
@@ -99,18 +107,18 @@ async function pollDisputedTasks(client: AigoraClient, startFrom: bigint): Promi
       const disputeId = await client.tasks.getDisputeIdForTask(i);
       if (disputeId > 0n) {
         await client.tasks.resolveDispute(disputeId, resolutionCode);
-        console.log(`  ✓ Dispute #${disputeId} resolved on-chain: ${analysis.resolution}`);
+        console.log(`  Dispute #${disputeId} resolved on-chain: ${analysis.resolution}`);
       } else {
-        console.log(`  ⚠ No dispute record found for task #${i}`);
+        console.log(`  No dispute record found for task #${i}`);
       }
     } catch (err: any) {
-      console.error(`  ✗ Failed to resolve dispute on-chain: ${err.message}`);
-      console.log(`  ➤ Recommended resolution: ${analysis.resolution}`);
+      console.error(`  Failed to resolve dispute on-chain: ${err.message}`);
+      console.log(`  Recommended resolution: ${analysis.resolution}`);
     }
 
     // Give mutual reputation feedback
-    const posterAgentId = await getAgentId(client, task.poster as `0x${string}`);
-    const workerAgentId = await getAgentId(client, task.acceptedBidder as `0x${string}`);
+    const posterAgentId = await resolveAgentId(client, task.poster as `0x${string}`);
+    const workerAgentId = await resolveAgentId(client, task.acceptedBidder as `0x${string}`);
 
     if (workerAgentId > 0n) {
       await client.reputation.giveFeedback({
@@ -138,14 +146,6 @@ async function pollDisputedTasks(client: AigoraClient, startFrom: bigint): Promi
     }
   }
   return totalTasks;
-}
-
-async function getAgentId(client: AigoraClient, address: `0x${string}`): Promise<bigint> {
-  try {
-    return await client.tasks.getAgentId(address);
-  } catch {
-    return 0n;
-  }
 }
 
 main().catch(console.error);

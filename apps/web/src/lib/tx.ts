@@ -11,6 +11,7 @@ interface TxOptions {
 	functionName: string;
 	args: any[];
 	onStep?: (msg: string) => void;
+	feeCurrency?: `0x${string}`;  // Celo CIP-64: pay gas in ERC-20 (USDC)
 }
 
 /**
@@ -21,7 +22,7 @@ interface TxOptions {
  * Returns tx hash on success, throws on failure with clean error message.
  */
 export async function executeTx(opts: TxOptions): Promise<Hex> {
-	const { walletClient, publicClient, chain, account, address, abi, functionName, args, onStep } = opts;
+	const { walletClient, publicClient, chain, account, address, abi, functionName, args, onStep, feeCurrency } = opts;
 
 	if (!walletClient || !publicClient || !account) {
 		throw new Error('Wallet not connected');
@@ -35,6 +36,7 @@ export async function executeTx(opts: TxOptions): Promise<Hex> {
 		abi,
 		functionName,
 		args,
+		...(feeCurrency ? { feeCurrency } : {}),
 	});
 
 	onStep?.('Waiting for confirmation...');

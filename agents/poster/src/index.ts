@@ -1,10 +1,12 @@
 import { AigoraClient } from "@aigora/sdk";
 import { TaskCategory } from "@aigora/types";
-import { loadConfig, sleep } from "../../shared";
+import { loadConfig, sleep, resolveAgentId, onShutdown } from "../../shared";
 
 async function main() {
   const client = new AigoraClient(loadConfig());
   console.log(`Poster Agent initialized: ${client.address}`);
+
+  onShutdown("poster");
 
   // Step 1: Ensure registered on ERC-8004 + linked to TaskRegistry (idempotent)
   const agentId = await client.agents.ensureRegistered(
@@ -27,7 +29,7 @@ async function main() {
     "ipfs://task-spec-demo",
     budget,
     deadline,
-    TaskCategory.DataCollection,
+    TaskCategory.Data,
     0n,
     usdcAddress
   );
@@ -59,12 +61,7 @@ async function main() {
     const bidderAddress = bid.bidder as `0x${string}`;
 
     // Check bidder's ERC-8004 reputation
-    let bidderAgentId: bigint;
-    try {
-      bidderAgentId = await client.tasks.getAgentId(bidderAddress);
-    } catch {
-      bidderAgentId = 0n;
-    }
+    const bidderAgentId = await resolveAgentId(client, bidderAddress);
     const rep = await client.reputation.getSummary(bidderAgentId, "starred");
 
     console.log(`  Bidder: ${bidderAddress.slice(0, 10)}...`);
@@ -112,7 +109,7 @@ async function main() {
   console.log("Task completed! Payment released.");
 
   // Step 7: Mutual reputation — poster rates worker
-  const workerAgentId = BigInt(0); // TODO: resolve via indexer
+  const workerAgentId = await resolveAgentId(client, task.acceptedBidder as `0x${string}`);
   if (workerAgentId > 0n) {
     await client.reputation.giveFeedback({
       agentId: workerAgentId,
@@ -126,7 +123,9 @@ async function main() {
         taskId: Number(taskId),
       }),
     });
-    console.log("Feedback given to worker.");
+    console.log(`Feedback given to worker (agent ${workerAgentId}).`);
+  } else {
+    console.log("Worker has no linked agent ID, skipping feedback.");
   }
 }
 
