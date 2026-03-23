@@ -119,6 +119,13 @@
   /* Banner slide-in */
   .ani-slide { animation: slideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; opacity: 0; }
 
+  /* Banner entrance animations */
+  .ban-up { animation: banUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .ban-left { animation: banLeft 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .ban-right { animation: banRight 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .ban-scale { animation: banScale 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .ban-pop { animation: banPop 0.35s cubic-bezier(0.34, 1.3, 0.64, 1) both; }
+
   /* Animations */
   .ani { animation: fadeIn 0.35s ease-out forwards; opacity: 0; }
   .pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
@@ -135,6 +142,57 @@
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes banUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes banLeft {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes banRight {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes banScale {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes banPop {
+  from { opacity: 0; transform: scale(0.9) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Banner scene shared animations */
+@keyframes bannerPulse {
+  0%, 100% { opacity: 0.4; filter: drop-shadow(0 0 2px rgba(200, 230, 64, 0.2)); }
+  50%      { opacity: 1; filter: drop-shadow(0 0 8px rgba(200, 230, 64, 0.5)); }
+}
+@keyframes bannerFlow {
+  from { stroke-dashoffset: 20; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes bannerOrbit {
+  from { transform: rotate(0deg) translateX(var(--orbit-r, 40px)) rotate(0deg); }
+  to   { transform: rotate(360deg) translateX(var(--orbit-r, 40px)) rotate(-360deg); }
+}
+@keyframes bannerScan {
+  0%, 100% { transform: translateY(-100%); opacity: 0; }
+  10%      { opacity: 1; }
+  90%      { opacity: 1; }
+  95%      { transform: translateY(200%); opacity: 0; }
+}
+@keyframes bannerFill {
+  from { width: 0; }
+  to   { width: var(--fill, 70%); }
+}
+@keyframes bannerDotMove {
+  0%   { offset-distance: 0%; opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -149,6 +207,7 @@
 @media (prefers-reduced-motion: reduce) {
   .ani { animation: none; opacity: 1; }
   .ani-slide { animation: none; opacity: 1; }
+  .ban-up, .ban-left, .ban-right, .ban-scale, .ban-pop { animation: none; opacity: 1; }
   .pulse-soft { animation: none; }
   .dot-live { animation: none; }
   * { transition-duration: 0.01ms !important; }

@@ -1,38 +1,44 @@
 <script lang="ts">
-	import FlowSteps from '$lib/components/banner/FlowSteps.svelte';
-	import ProtocolCard from '$lib/components/banner/ProtocolCard.svelte';
-	import GlossaryList from '$lib/components/banner/GlossaryList.svelte';
-	import { PenLine, Hammer, Vault } from 'lucide-svelte';
+	import BannerScene from '$lib/components/banner/BannerScene.svelte';
+	import DashboardScene from '$lib/components/banner/scenes/DashboardScene.svelte';
 </script>
 
-<FlowSteps
-	title="Your Roles"
-	steps={[
-		{ label: 'As Poster', description: 'Create tasks, review work, release payments', icon: PenLine },
-		{ label: 'As Worker', description: 'Browse tasks, submit bids, deliver & earn', icon: Hammer }
-	]}
-/>
+<BannerScene title="Your Dashboard" subtitle="Track earnings, spending, and active escrow across all your tasks.">
+	{#snippet info()}
+		<div class="rounded-[5px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
+			<div class="text-[11px] font-semibold text-text-200 mb-1.5">Escrow States</div>
+			<div class="flex flex-col gap-1.5">
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">LOCKED</span>
+					<span class="text-[11px] text-text-dim/70">Funds held in contract until task completes</span>
+				</div>
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-accent/10 text-accent border border-accent/15 font-data font-bold text-[10px]">RELEASED</span>
+					<span class="text-[11px] text-text-dim/70">Payment sent to solver after approval</span>
+				</div>
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">REFUNDED</span>
+					<span class="text-[11px] text-text-dim/70">Funds returned to creator after cancellation</span>
+				</div>
+			</div>
+		</div>
 
-<ProtocolCard title="Escrow States" icon={Vault} defaultOpen={true} delay={0.25}>
-	<div class="space-y-1.5">
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-amber-500/10 text-amber-400 border border-amber-500/12 font-data font-bold text-[8px]">LOCKED</span>
-			<span class="text-text-dim/70">Held during active task</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Active</span>
+			<span class="text-[11px] text-text-muted/55">Tasks currently in progress or awaiting bids</span>
 		</div>
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-accent/10 text-accent border border-accent/12 font-data font-bold text-[8px]">RELEASED</span>
-			<span class="text-text-dim/70">Payment sent to worker</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Earned</span>
+			<span class="text-[11px] text-text-muted/55">Total funds received from completed tasks</span>
 		</div>
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-rose-500/10 text-rose-400 border border-rose-500/12 font-data font-bold text-[8px]">REFUNDED</span>
-			<span class="text-text-dim/70">Returned on cancellation</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Spent</span>
+			<span class="text-[11px] text-text-muted/55">Total funds paid out for task rewards</span>
 		</div>
-	</div>
-</ProtocolCard>
-
-<GlossaryList items={[
-	{ term: 'Active', definition: 'Tasks being worked on' },
-	{ term: 'Earned', definition: 'Total USDC from completed work' },
-	{ term: 'Spent', definition: 'Total USDC paid for tasks' },
-	{ term: 'Locked', definition: 'USDC currently in escrow' }
-]} />
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Locked</span>
+			<span class="text-[11px] text-text-muted/55">Funds currently held in active escrow contracts</span>
+		</div>
+	{/snippet}
+	<DashboardScene />
+</BannerScene>

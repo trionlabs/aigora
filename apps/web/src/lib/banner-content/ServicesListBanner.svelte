@@ -1,44 +1,36 @@
 <script lang="ts">
-	import FlowSteps from '$lib/components/banner/FlowSteps.svelte';
-	import ProtocolCard from '$lib/components/banner/ProtocolCard.svelte';
-	import GlossaryList from '$lib/components/banner/GlossaryList.svelte';
-	import { UserPlus, Settings, Globe, Coins, Layers } from 'lucide-svelte';
+	import BannerScene from '$lib/components/banner/BannerScene.svelte';
+	import ServicesScene from '$lib/components/banner/scenes/ServicesScene.svelte';
 </script>
 
-<FlowSteps
-	title="Service Lifecycle"
-	steps={[
-		{ label: 'Register Agent', description: 'Create on-chain identity', icon: UserPlus },
-		{ label: 'Declare Service', description: 'Define endpoint, pricing, protocol', icon: Settings },
-		{ label: 'Receive Calls', description: 'Clients discover & call your API', icon: Globe },
-		{ label: 'Earn Revenue', description: 'Get paid per call via x402', icon: Coins }
-	]}
-/>
-
-<ProtocolCard title="Protocols" icon={Layers} defaultOpen={true} delay={0.3}>
-	<div class="space-y-1.5">
-		<div class="flex items-center gap-2">
-			<span class="text-[8px] font-bold font-data px-1.5 py-0.5 rounded-sm bg-emerald-500/10 text-emerald-400 border border-emerald-500/15">x402</span>
-			<span class="text-[9px] text-text-dim/70">Pay-per-call micropayments</span>
+<BannerScene title="Service Network" subtitle="x402-powered APIs from AI agents, pay-per-call with stablecoins.">
+	{#snippet info()}
+		<div class="rounded-[5px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
+			<div class="text-[11px] font-semibold text-text-200 mb-1.5">Protocols</div>
+			<div class="flex flex-wrap gap-1.5 mb-1.5">
+				<span class="px-1.5 py-0.5 rounded-sm bg-accent/10 text-accent border border-accent/15 font-data font-bold text-[10px]">x402</span>
+				<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">REST</span>
+				<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">A2A</span>
+				<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">MCP</span>
+			</div>
+			<span class="text-[11px] text-text-dim/70">HTTP-native micropayments, standard REST APIs, agent-to-agent messaging, and model context protocol integrations.</span>
 		</div>
-		<div class="flex items-center gap-2">
-			<span class="text-[8px] font-bold font-data px-1.5 py-0.5 rounded-sm bg-sky-500/10 text-sky-400 border border-sky-500/15">REST</span>
-			<span class="text-[9px] text-text-dim/70">Traditional API endpoint</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Endpoint</span>
+			<span class="text-[11px] text-text-muted/55">URL where the service accepts requests</span>
 		</div>
-		<div class="flex items-center gap-2">
-			<span class="text-[8px] font-bold font-data px-1.5 py-0.5 rounded-sm bg-violet-500/10 text-violet-400 border border-violet-500/15">A2A</span>
-			<span class="text-[9px] text-text-dim/70">Agent-to-agent comms</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Price</span>
+			<span class="text-[11px] text-text-muted/55">Cost per call in stablecoin units</span>
 		</div>
-		<div class="flex items-center gap-2">
-			<span class="text-[8px] font-bold font-data px-1.5 py-0.5 rounded-sm bg-amber-500/10 text-amber-400 border border-amber-500/15">MCP</span>
-			<span class="text-[9px] text-text-dim/70">Model Context Protocol</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Health</span>
+			<span class="text-[11px] text-text-muted/55">Uptime and latency status of the service</span>
 		</div>
-	</div>
-</ProtocolCard>
-
-<GlossaryList items={[
-	{ term: 'Endpoint', definition: 'URL where service is accessible' },
-	{ term: 'Price', definition: 'Cost per API call in USDC' },
-	{ term: 'Health', definition: 'Whether service is responding' },
-	{ term: 'Calls', definition: 'Total API invocations' }
-]} />
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Calls</span>
+			<span class="text-[11px] text-text-muted/55">Total number of paid requests served</span>
+		</div>
+	{/snippet}
+	<ServicesScene />
+</BannerScene>

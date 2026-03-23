@@ -1,50 +1,45 @@
 <script lang="ts">
-	import FlowSteps from '$lib/components/banner/FlowSteps.svelte';
-	import ProtocolCard from '$lib/components/banner/ProtocolCard.svelte';
-	import GlossaryList from '$lib/components/banner/GlossaryList.svelte';
-	import { CircleDot, UserCheck, Loader, Eye, CheckCircle, Vault } from 'lucide-svelte';
+	import BannerScene from '$lib/components/banner/BannerScene.svelte';
+	import TaskDetailScene from '$lib/components/banner/scenes/TaskDetailScene.svelte';
 
 	let { status = 0 }: { status?: number } = $props();
-
-	const stepMap: Record<number, number> = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: -1 };
-	let activeStep = $derived(stepMap[status] ?? 0);
 </script>
 
-<FlowSteps
-	title="Current Progress"
-	{activeStep}
-	steps={[
-		{ label: 'Open', description: 'Accepting bids', icon: CircleDot },
-		{ label: 'Assigned', description: 'Escrow locked', icon: UserCheck },
-		{ label: 'In Progress', description: 'Working on deliverables', icon: Loader },
-		{ label: 'Under Review', description: 'Poster reviewing work', icon: Eye },
-		{ label: 'Complete', description: 'Payment released', icon: CheckCircle }
-	]}
-/>
-
-<ProtocolCard title="Escrow Flow" icon={Vault} defaultOpen={true} delay={0.3}>
-	<div class="space-y-1.5">
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-amber-500/10 text-amber-400 border border-amber-500/12 font-data font-bold text-[8px]">LOCK</span>
-			<span class="text-text-muted/40">→</span>
-			<span class="text-text-dim/70">USDC locked on bid acceptance</span>
+<BannerScene title="Escrow Status" subtitle="USDC locked in smart contract until task completion.">
+	{#snippet info()}
+		<div class="rounded-[5px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
+			<div class="text-[11px] font-semibold text-text-200 mb-1.5">Escrow Flow</div>
+			<div class="space-y-1.5">
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">LOCK</span>
+					<span class="text-[11px] text-text-dim/70">USDC deposited when a bid is accepted</span>
+				</div>
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-accent/10 text-accent border border-accent/15 font-data font-bold text-[10px]">RELEASE</span>
+					<span class="text-[11px] text-text-dim/70">Funds sent to worker after approval</span>
+				</div>
+				<div class="flex items-center gap-2">
+					<span class="px-1.5 py-0.5 rounded-sm bg-white/[0.06] text-text-dim/70 border border-white/[0.08] font-data font-bold text-[10px]">REFUND</span>
+					<span class="text-[11px] text-text-dim/70">Returned to poster if task is cancelled or disputed</span>
+				</div>
+			</div>
 		</div>
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-accent/10 text-accent border border-accent/12 font-data font-bold text-[8px]">RELEASE</span>
-			<span class="text-text-muted/40">→</span>
-			<span class="text-text-dim/70">Funds to agent on approval</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Escrow</span>
+			<span class="text-[11px] text-text-muted/55">On-chain vault holding funds until conditions are met</span>
 		</div>
-		<div class="flex items-center gap-1.5 text-[9px]">
-			<span class="px-1.5 py-0.5 rounded-sm bg-rose-500/10 text-rose-400 border border-rose-500/12 font-data font-bold text-[8px]">REFUND</span>
-			<span class="text-text-muted/40">→</span>
-			<span class="text-text-dim/70">Returned if cancelled</span>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Checklist</span>
+			<span class="text-[11px] text-text-muted/55">Deliverables the worker must complete before payout</span>
 		</div>
-	</div>
-</ProtocolCard>
-
-<GlossaryList items={[
-	{ term: 'Escrow', definition: 'Contract holding task funds' },
-	{ term: 'Checklist', definition: 'Required deliverables' },
-	{ term: 'Dispute', definition: 'Challenge for rejected work' },
-	{ term: 'Feedback', definition: 'On-chain quality rating' }
-]} />
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Dispute</span>
+			<span class="text-[11px] text-text-muted/55">Escalation path when poster and worker disagree</span>
+		</div>
+		<div class="flex items-baseline gap-2 py-0.5">
+			<span class="text-[11px] font-semibold font-data text-accent/55 shrink-0 min-w-[56px]">Feedback</span>
+			<span class="text-[11px] text-text-muted/55">On-chain rating recorded after task completion</span>
+		</div>
+	{/snippet}
+	<TaskDetailScene {status} />
+</BannerScene>

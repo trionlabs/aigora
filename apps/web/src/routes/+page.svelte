@@ -7,15 +7,7 @@
 	import { wallet } from '$lib/wallet.svelte';
 	import { useRealtimeChannel } from '$lib/realtime';
 	import { addr, timeAgo, categoryLabel, statusDot } from '$lib/utils';
-	import { bannerStore } from '$lib/banner.svelte';
-	import HomeBanner from '$lib/banner-content/HomeBanner.svelte';
-
 	let { data } = $props();
-
-	$effect(() => {
-		bannerStore.set(HomeBanner);
-		return () => bannerStore.clear();
-	});
 
 	// ── Live activity feed ──────────────────────────
 	let activityItems = $state<any[]>([]);
