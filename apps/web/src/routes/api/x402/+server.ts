@@ -4,33 +4,37 @@ import { env } from "$env/dynamic/private";
 import { isRateLimited } from "$lib/server/rate-limit";
 import { CHAIN } from "$lib/network";
 
-// Lazy singleton — constructed once, reused across requests
-let _cached: {
+// Lazy singleton — cache the promise to prevent thundering-herd on concurrent requests
+let _initPromise: Promise<{
   settlePayment: any;
   thirdwebFacilitator: any;
-  celoSepolia: any;
+  chain: any;
   serverWallet: `0x${string}`;
-} | null = null;
+}> | null = null;
 
-async function getX402() {
-  if (_cached) return _cached;
+function getX402() {
+  if (_initPromise) return _initPromise;
+  _initPromise = (async () => {
+    const { settlePayment, facilitator } = await import("thirdweb/x402");
+    const { createThirdwebClient } = await import("thirdweb");
+    const { defineChain } = await import("thirdweb/chains");
+    const chain = defineChain(CHAIN.id);
 
-  const { settlePayment, facilitator } = await import("thirdweb/x402");
-  const { createThirdwebClient } = await import("thirdweb");
-  const { defineChain } = await import("thirdweb/chains");
-  const celoSepolia = defineChain(CHAIN.id);
+    const secretKey = env.THIRDWEB_SECRET_KEY;
+    if (!secretKey) throw new Error("THIRDWEB_SECRET_KEY not configured");
 
-  const secretKey = env.THIRDWEB_SECRET_KEY;
-  if (!secretKey) throw new Error("THIRDWEB_SECRET_KEY not configured");
+    const serverWallet = env.X402_SERVER_WALLET as `0x${string}`;
+    if (!serverWallet) throw new Error("X402_SERVER_WALLET not configured");
 
-  const serverWallet = env.X402_SERVER_WALLET as `0x${string}`;
-  if (!serverWallet) throw new Error("X402_SERVER_WALLET not configured");
+    const client = createThirdwebClient({ secretKey });
+    const thirdwebFacilitator = facilitator({ client, serverWalletAddress: serverWallet });
 
-  const client = createThirdwebClient({ secretKey });
-  const thirdwebFacilitator = facilitator({ client, serverWalletAddress: serverWallet });
-
-  _cached = { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet };
-  return _cached;
+    return { settlePayment, thirdwebFacilitator, chain, serverWallet };
+  })().catch((e) => {
+    _initPromise = null; // allow retry on transient failures
+    throw e;
+  });
+  return _initPromise;
 }
 
 const PRICE = "0.01";
@@ -45,14 +49,14 @@ async function handleX402(request: Request, url: URL, method: string, getClientA
     null;
 
   try {
-    const { settlePayment, thirdwebFacilitator, celoSepolia, serverWallet } = await getX402();
+    const { settlePayment, thirdwebFacilitator, chain, serverWallet } = await getX402();
 
     const result = await settlePayment({
       resourceUrl: url.toString(),
       method,
       paymentData,
       payTo: serverWallet,
-      network: celoSepolia,
+      network: chain,
       price: PRICE,
       facilitator: thirdwebFacilitator,
       routeConfig: {

@@ -7,20 +7,23 @@ const SESSION_COOKIE = 'aigora_session';
 const SESSION_MAX_AGE = 60 * 60 * 4; // 4 hours
 
 // HMAC signing key — must be set via SESSION_SECRET env var
-const SESSION_SECRET = env.SESSION_SECRET || crypto.randomUUID();
+const SESSION_SECRET = env.SESSION_SECRET;
 
-// ── Signature replay protection ──────────────────────────────
-const usedSignatures = new Map<string, number>();
+// ── Signature replay protection (dual-map rotation, O(1) amortized) ──
+const SIG_TTL = 5 * 60 * 1000; // 5 minutes
+let currentSigs = new Map<string, true>();
+let previousSigs = new Map<string, true>();
+let lastRotation = Date.now();
 
 function isSignatureUsed(sig: string): boolean {
   const now = Date.now();
-  if (usedSignatures.size > 1000) {
-    for (const [k, t] of usedSignatures) {
-      if (now - t > 5 * 60 * 1000) usedSignatures.delete(k);
-    }
+  if (now - lastRotation > SIG_TTL) {
+    previousSigs = currentSigs;
+    currentSigs = new Map();
+    lastRotation = now;
   }
-  if (usedSignatures.has(sig)) return true;
-  usedSignatures.set(sig, now);
+  if (currentSigs.has(sig) || previousSigs.has(sig)) return true;
+  currentSigs.set(sig, true);
   return false;
 }
 
@@ -32,6 +35,7 @@ export interface Session {
 // ── Cookie signing ──────────────────────────────────────────
 
 function signPayload(payload: string): string {
+  if (!SESSION_SECRET) throw new Error('SESSION_SECRET is required');
   return createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
 }
 
@@ -77,6 +81,10 @@ export async function createSession(
   signature: `0x${string}`,
   timestamp: number,
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!SESSION_SECRET) {
+    return { ok: false, error: 'Server not configured for authentication' };
+  }
+
   const now = Date.now();
   if (Math.abs(now - timestamp) > 5 * 60 * 1000) {
     return { ok: false, error: 'Signature expired' };
@@ -139,7 +147,7 @@ export function clearSession(cookies: Cookies) {
 }
 
 export function guardSession(cookies: Cookies): Session | Response {
-  if (!env.SESSION_SECRET) {
+  if (!SESSION_SECRET) {
     throw new Error('SESSION_SECRET is required — set it in environment variables');
   }
 

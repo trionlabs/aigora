@@ -4,7 +4,7 @@
  * Dual-mode:
  *   - Testnet (default): Self-hosted facilitator via @x402/core + @x402/evm
  *     Works on ANY EVM chain including Celo Sepolia.
- *   - Mainnet (CELO_MAINNET=true): Thirdweb hosted facilitator.
+ *   - Mainnet (PUBLIC_CELO_MAINNET=true): Thirdweb hosted facilitator.
  *     Only supports chains in thirdweb's facilitator list.
  *
  * Dev mode: If no x402 keys are configured, payments are skipped.
@@ -21,17 +21,10 @@ export const X402_PRICES: Record<string, { usd: string; raw: string }> = {
 
 export type X402Action = keyof typeof X402_PRICES;
 
-// ── Celo Sepolia USDC (EIP-3009 compatible) ─────────────────────
+import { IS_MAINNET, CAIP2_NETWORK, CHAIN as _CHAIN, USDC_ADDRESS } from '$lib/network';
 
-const CELO_SEPOLIA_USDC = {
-  address: '0x01C5C0122039549AD1493B8220cABEdD739BC44E',
-  decimals: 6,
-  name: 'USDC',
-  version: '2',
-};
-
-import { CAIP2_NETWORK, CHAIN as _CHAIN } from '$lib/network';
-const CELO_SEPOLIA_NETWORK = CAIP2_NETWORK;
+// USDC metadata (constant across chains)
+const USDC_META = { decimals: 6, name: 'USDC', version: '2' };
 
 // ── Lazy-loaded modules ─────────────────────────────────────────
 
@@ -46,7 +39,8 @@ interface X402Instance {
   network?: any;
 }
 
-let _cached: X402Instance | null | undefined;
+// Cache the init promise to prevent thundering-herd on concurrent requests
+let _initPromise: Promise<X402Instance | null> | undefined;
 
 async function initSelfHosted(): Promise<X402Instance | null> {
   const facilitatorKey = env.X402_FACILITATOR_KEY;
@@ -69,7 +63,7 @@ async function initSelfHosted(): Promise<X402Instance | null> {
 
   const facilitator = new x402Facilitator();
   facilitator.register(
-    CELO_SEPOLIA_NETWORK as any,
+    CAIP2_NETWORK as any,
     new ExactEvmScheme(toFacilitatorEvmSigner(viemClient as any)),
   );
 
@@ -87,20 +81,18 @@ async function initThirdweb(): Promise<X402Instance | null> {
 
   const client = createThirdwebClient({ secretKey });
   const fac = facilitator({ client, serverWalletAddress: serverWallet });
-  const network = defineChain(42220); // Celo Mainnet
+  const network = defineChain(_CHAIN.id);
 
   return { mode: 'thirdweb', payTo: receiver, settlePayment, thirdwebFacilitator: fac, network };
 }
 
-async function getX402(): Promise<X402Instance | null> {
-  if (_cached !== undefined) return _cached;
-
-  if (env.PUBLIC_CELO_MAINNET === 'true' || env.CELO_MAINNET === 'true') {
-    _cached = await initThirdweb();
-  } else {
-    _cached = await initSelfHosted();
-  }
-  return _cached;
+function getX402(): Promise<X402Instance | null> {
+  if (_initPromise !== undefined) return _initPromise;
+  _initPromise = (IS_MAINNET ? initThirdweb() : initSelfHosted()).catch((e) => {
+    _initPromise = undefined; // allow retry on transient failures
+    throw e;
+  });
+  return _initPromise;
 }
 
 // ── Payment Requirements Header ─────────────────────────────────
@@ -110,17 +102,17 @@ function buildPaymentRequiredHeader(resource: string, amount: string, payTo: str
     x402Version: 2,
     accepts: [{
       scheme: 'exact',
-      network: CELO_SEPOLIA_NETWORK,
+      network: CAIP2_NETWORK,
       maxAmountRequired: amount,
       resource,
       description: 'Aigora AI service',
       mimeType: 'application/json',
       payTo,
       maxTimeoutSeconds: 300,
-      asset: CELO_SEPOLIA_USDC.address,
+      asset: USDC_ADDRESS,
       extra: {
-        name: CELO_SEPOLIA_USDC.name,
-        version: CELO_SEPOLIA_USDC.version,
+        name: USDC_META.name,
+        version: USDC_META.version,
         primaryType: 'TransferWithAuthorization',
       },
     }],
@@ -162,15 +154,15 @@ async function guardSelfHosted(
     // Build the matching requirements for verification
     const requirements = {
       scheme: 'exact',
-      network: CELO_SEPOLIA_NETWORK,
+      network: CAIP2_NETWORK,
       maxAmountRequired: price.raw,
       resource: url.toString(),
       payTo: instance.payTo,
       maxTimeoutSeconds: 300,
-      asset: CELO_SEPOLIA_USDC.address,
+      asset: USDC_ADDRESS,
       extra: {
-        name: CELO_SEPOLIA_USDC.name,
-        version: CELO_SEPOLIA_USDC.version,
+        name: USDC_META.name,
+        version: USDC_META.version,
         primaryType: 'TransferWithAuthorization',
       },
     };
