@@ -322,7 +322,9 @@ export async function fetchActivity(limit = 10) {
 
 // ── Exported: Services ────────────────────────
 
-const SERVICE_SELECT = "id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, protocol_version, health_status, last_health_check, call_count, total_earned_usdc, is_active, created_at, agent:agents(id, owner, wallet, reputation_score, metadata_uri)";
+// Note: protocol_version, health_status, last_health_check added in migration 010.
+// Query without them if migration hasn't been applied yet — mapServiceRow handles nulls.
+const SERVICE_SELECT = "id, agent_id, type, endpoint_url, title, description, pricing_model, price_usdc, currency, category, tags, call_count, total_earned_usdc, is_active, created_at, agent:agents(id, owner, wallet, reputation_score, metadata_uri)";
 
 function mapServiceRow(s: any, metaMap: Map<string, any>): UIService {
   const agentMeta = s.agent?.metadata_uri ? metaMap.get(s.agent.metadata_uri) : null;
