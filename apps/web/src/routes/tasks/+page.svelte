@@ -10,23 +10,22 @@
 	import { CATEGORY_FILTERS, TASKS_PAGE_SIZE } from '$lib/constants';
 	let { data } = $props();
 
-	// Pagination
-	let allTasks = $state([...data.tasks]);
-	let hasMore = $state(data.hasMore);
+	// Pagination: extra pages loaded client-side beyond SSR data
+	let extraTasks = $state<typeof data.tasks>([]);
+	let hasMoreOverride = $state<boolean | null>(null);
 	let loadingMore = $state(false);
 
-	// Reset only when SSR data actually changes (e.g. navigation), not on every reactivity tick
-	let lastDataRef = data.tasks;
-	$effect(() => {
-		if (data.tasks !== lastDataRef) {
-			lastDataRef = data.tasks;
-			allTasks = [...data.tasks];
-			hasMore = data.hasMore;
-			serverOffset = data.tasks.length;
-		}
+	// Reset pagination when SSR data changes (navigation)
+	$effect.pre(() => {
+		void data.tasks;
+		extraTasks = [];
+		hasMoreOverride = null;
 	});
 
-	let serverOffset = $state(data.tasks.length);
+	// Combined views — SSR data + client-loaded pages
+	let allTasks = $derived([...data.tasks, ...extraTasks]);
+	let hasMore = $derived(hasMoreOverride ?? data.hasMore);
+	let serverOffset = $derived(data.tasks.length + extraTasks.length);
 
 	async function loadMore() {
 		if (loadingMore || !hasMore) return;
@@ -36,9 +35,8 @@
 			if (selCat !== -1) params.set('category', String(selCat));
 			const res = await fetch(`/api/tasks?${params}`);
 			const json = await res.json();
-			allTasks = [...allTasks, ...json.tasks];
-			serverOffset += json.tasks.length;
-			hasMore = json.hasMore;
+			extraTasks = [...extraTasks, ...json.tasks];
+			hasMoreOverride = json.hasMore;
 		} catch (e) { console.error('[tasks] loadMore failed:', e); } finally { loadingMore = false; }
 	}
 

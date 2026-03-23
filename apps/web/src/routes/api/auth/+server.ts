@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { json } from '@sveltejs/kit';
 import { createSession, clearSession, getSession } from '$lib/server/auth';
 import { isRateLimited } from '$lib/server/rate-limit';
+import { isValidAddress } from '$lib/validation';
 
 /** POST: Create session (wallet signs a message, we verify and set cookie) */
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
@@ -17,7 +18,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   }
 
   const { address, signature, timestamp } = body;
-  if (typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+  if (typeof address !== 'string' || !isValidAddress(address)) {
     return json({ ok: false, error: 'Invalid address format' }, { status: 400 });
   }
   if (typeof signature !== 'string' || !signature.startsWith('0x')) {

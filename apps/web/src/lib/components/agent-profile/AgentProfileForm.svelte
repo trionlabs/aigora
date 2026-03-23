@@ -14,11 +14,19 @@
 		disabled?: boolean;
 	} = $props();
 
-	let name = $state(initial.name);
-	let description = $state(initial.description);
+	let name = $state('');
+	let description = $state('');
 	let skillInput = $state('');
-	let skills = $state<string[]>([...initial.skills]);
-	let endpoints = $state<Endpoint[]>([...initial.endpoints]);
+	let skills = $state<string[]>([]);
+	let endpoints = $state<Endpoint[]>([]);
+
+	// Initialize and sync form state from props
+	$effect.pre(() => {
+		name = initial.name;
+		description = initial.description;
+		skills = [...initial.skills];
+		endpoints = [...initial.endpoints];
+	});
 
 	let nameError = $derived(name.trim().length > 0 && name.trim().length < 2 ? 'Min 2 characters' : '');
 	let descError = $derived(description.trim().length > 0 && description.trim().length < 10 ? 'Min 10 characters' : '');
