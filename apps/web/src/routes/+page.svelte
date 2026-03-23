@@ -124,10 +124,8 @@
 			<div class="lava-blob lava-blob-2"></div>
 			<div class="lava-blob lava-blob-3"></div>
 			<div class="lava-blob lava-blob-4"></div>
+			<div class="lava-blob lava-blob-5"></div>
 		</div>
-
-		<!-- Grid pattern -->
-		<div class="hero-grid"></div>
 
 		<!-- Film grain -->
 		<div class="hero-grain"></div>
@@ -341,9 +339,9 @@
 		to   { opacity: 1; transform: translateY(0) scale(1); }
 	}
 
-	/* Thin border frame */
+	/* Thin border frame — always subtly visible */
 	.hero-frame {
-		border: 0.5px solid rgba(255, 255, 255, 0.06);
+		border: 0.5px solid rgba(255, 255, 255, 0.12);
 	}
 
 	/* Mouse-following border glow */
@@ -370,30 +368,19 @@
 		transition: opacity 0.35s ease;
 	}
 
-	/* Fine dust-like grid */
-	.hero-grid {
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		background-image:
-			linear-gradient(rgba(255, 255, 255, 0.018) 0.5px, transparent 0.5px),
-			linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0.5px, transparent 0.5px);
-		background-size: 14px 14px;
-	}
-
 	/* Film grain texture */
 	.hero-grain {
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
-		opacity: 0.035;
+		opacity: 0.045;
 		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23a)'/%3E%3C/svg%3E");
 	}
 
 	/* Lava lamp liquid effect — inverted (dark blobs cut into accent field) */
 	.lava-container {
 		filter: url(#lava-goo);
-		opacity: 0.12;
+		opacity: 0.18;
 		background: rgb(200, 230, 64);
 		mask-image: radial-gradient(ellipse 85% 90% at 50% 50%, black 15%, transparent 72%);
 		-webkit-mask-image: radial-gradient(ellipse 85% 90% at 50% 50%, black 15%, transparent 72%);
@@ -433,6 +420,14 @@
 		animation-delay: -3s, -2s;
 	}
 
+	.lava-blob-5 {
+		width: 140px;
+		height: 150px;
+		border-radius: 52% 48% 45% 55% / 55% 45% 50% 50%;
+		animation: lava5 20s ease-in-out infinite, morph2 11s ease-in-out infinite;
+		animation-delay: -7s, -4s;
+	}
+
 	/* Fluid movement paths */
 	@keyframes lava1 {
 		0%   { transform: translate(5%, 50%) scale(1); }
@@ -460,6 +455,14 @@
 		35%  { transform: translate(20%, 20%) scale(1.3); }
 		70%  { transform: translate(55%, 75%) scale(0.95); }
 		100% { transform: translate(75%, 45%) scale(1); }
+	}
+
+	@keyframes lava5 {
+		0%   { transform: translate(50%, 30%) scale(1); }
+		20%  { transform: translate(15%, 65%) scale(1.15); }
+		45%  { transform: translate(70%, 15%) scale(0.9); }
+		70%  { transform: translate(30%, 45%) scale(1.25); }
+		100% { transform: translate(50%, 30%) scale(1); }
 	}
 
 	/* Organic shape deformation */
