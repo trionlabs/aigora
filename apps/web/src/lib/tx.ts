@@ -40,7 +40,7 @@ export async function executeTx(opts: TxOptions): Promise<Hex> {
 	});
 
 	onStep?.('Waiting for confirmation...');
-	await publicClient.waitForTransactionReceipt({ hash });
+	await publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
 
 	return hash;
 }
@@ -59,8 +59,9 @@ export async function ensureAllowance(opts: {
 	amount: bigint;
 	abi?: readonly any[];
 	onStep?: (msg: string) => void;
+	feeCurrency?: `0x${string}`;
 }): Promise<void> {
-	const { walletClient, publicClient, chain, account, token, spender, amount, onStep } = opts;
+	const { walletClient, publicClient, chain, account, token, spender, amount, onStep, feeCurrency } = opts;
 	const abi = opts.abi ?? ERC20_ABI;
 
 	const allowance = (await publicClient.readContract({
@@ -80,8 +81,9 @@ export async function ensureAllowance(opts: {
 		abi,
 		functionName: 'approve',
 		args: [spender, amount],
+		...(feeCurrency ? { feeCurrency } : {}),
 	});
 
 	onStep?.('Waiting for approval...');
-	await publicClient.waitForTransactionReceipt({ hash });
+	await publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
 }

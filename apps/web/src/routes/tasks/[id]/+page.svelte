@@ -27,6 +27,8 @@
 	import { CONTRACTS } from '$lib/network';
 	import { fetchReputationBreakdown } from '$lib/data-client';
 	import { parseUnits, keccak256, toBytes } from 'viem';
+	import { bannerStore } from '$lib/banner.svelte';
+	import TaskDetailBanner from '$lib/banner-content/TaskDetailBanner.svelte';
 
 	let { data } = $props();
 
@@ -48,6 +50,11 @@
 		liveDeliverableIPFS = data.task.deliverableIPFS;
 		liveRevisionCount = data.task.revisionCount || 0;
 		liveSubmissionDeadline = data.task.submissionDeadline || 0;
+	});
+
+	$effect(() => {
+		bannerStore.set(TaskDetailBanner, { status: liveStatus });
+		return () => bannerStore.clear();
 	});
 
 	let realtimeStatus = $state<import('$lib/realtime').RealtimeStatus>('connecting');
@@ -447,7 +454,14 @@
 				showBidForm = true;
 				return;
 			}
-		} catch {}
+		} catch (e: any) {
+			// hasAgentId might not exist on older contracts — fall through to getAgentId check
+			// But if it's a clear network error, inform the user
+			if (e?.message?.includes('fetch') || e?.message?.includes('network') || e?.message?.includes('timeout')) {
+				txError = 'Network error — please check your connection and try again.';
+				return;
+			}
+		}
 
 		// Not linked — check if registered on ERC-8004 Identity Registry
 		try {
@@ -459,7 +473,13 @@
 			}) as bigint;
 			pendingAgentId = agentId;
 			showLinkPrompt = true;
-		} catch {
+		} catch (e: any) {
+			// getAgentId reverts if not registered — that's expected
+			// But network errors should not trigger registration prompt
+			if (e?.message?.includes('fetch') || e?.message?.includes('network') || e?.message?.includes('timeout')) {
+				txError = 'Network error — please check your connection and try again.';
+				return;
+			}
 			showRegisterPrompt = true;
 		}
 	}

@@ -93,14 +93,17 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         log_index: Number(logIndex),
       }, 'id');
 
-      // Async: resolve solver_type from IPFS spec (non-blocking, best-effort)
+      // Async: denormalize spec fields from IPFS (non-blocking, best-effort)
       fetchMetadata(specIPFS).then(async (spec) => {
         if (!spec) return;
         const solverType = mapSolverType(spec.solverType);
-        if (solverType !== 'any') {
-          const { error: updateErr } = await sb.from('tasks').update({ solver_type: solverType }).eq('id', taskId.toString());
-          if (updateErr) console.warn(`[task-registry] solver_type update failed for task ${taskId}:`, updateErr.message);
-        }
+        const updates: Record<string, unknown> = {};
+        if (solverType !== 'any') updates.solver_type = solverType;
+        if (spec.title) updates.spec_title = spec.title;
+        if (spec.description) updates.spec_description = spec.description.slice(0, 1000);
+        if (Object.keys(updates).length === 0) return;
+        const { error: updateErr } = await sb.from('tasks').update(updates).eq('id', taskId.toString());
+        if (updateErr) console.warn(`[task-registry] spec denorm failed for task ${taskId}:`, updateErr.message);
       }).catch((e) => console.warn(`[task-registry] spec fetch failed for task ${taskId}:`, e.message));
 
       queueUpsert('activity_feed', {
@@ -194,7 +197,7 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
           .eq('id', `${taskId}-${bidder.toLowerCase()}`),
         sb.from('escrows')
           .update({ beneficiary: bidder.toLowerCase() })
-          .eq('task_id', Number(taskId)),
+          .eq('task_id', taskId.toString()),
       ]);
       if (taskErr) console.error(`[task-registry] BidAccepted tasks update failed (tx: ${txHash}):`, taskErr.message);
       if (bidErr) console.error(`[task-registry] BidAccepted bids update failed (tx: ${txHash}):`, bidErr.message);
@@ -269,9 +272,14 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
     case 'TaskCompleted': {
       const { taskId } = decoded.args as { taskId: bigint };
 
+      // Heuristic: if caller != poster, it's triggerAutoApprove (permissionless)
+      const { poster: tcPoster } = await lookupTaskParties(taskId.toString());
+      const isAutoApprove = tcPoster && txFrom.toLowerCase() !== tcPoster.toLowerCase();
+      const completedStatus = isAutoApprove ? 5 : 4;
+
       const { error: taskErr } = await sb
         .from('tasks')
-        .update({ status: 4, completed_at: timestamp.toString() })
+        .update({ status: completedStatus, completed_at: timestamp.toString() })
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] TaskCompleted tasks update failed (tx: ${txHash}):`, taskErr.message);
 

@@ -458,6 +458,7 @@ export const TaskRegistryABI = [
     inputs: [
       { indexed: true, name: "taskId", type: "uint256" },
       { indexed: true, name: "bidder", type: "address" },
+      { indexed: false, name: "submissionDeadline", type: "uint256" },
     ],
     name: "BidAccepted",
     type: "event",
@@ -494,8 +495,42 @@ export const TaskRegistryABI = [
   },
   {
     anonymous: false,
-    inputs: [{ indexed: true, name: "taskId", type: "uint256" }],
+    inputs: [
+      { indexed: true, name: "taskId", type: "uint256" },
+      { indexed: true, name: "disputedBy", type: "address" },
+    ],
     name: "TaskDisputed",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: "taskId", type: "uint256" },
+      { indexed: false, name: "revisionCount", type: "uint8" },
+      { indexed: false, name: "feedbackIPFS", type: "string" },
+    ],
+    name: "RevisionRequested",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [{ indexed: true, name: "taskId", type: "uint256" }],
+    name: "TaskSubmissionExpired",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [{ indexed: true, name: "taskId", type: "uint256" }],
+    name: "TaskCancelled",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, name: "taskId", type: "uint256" },
+      { indexed: false, name: "resolution", type: "uint8" },
+    ],
+    name: "DisputeResolved",
     type: "event",
   },
 ] as const;
