@@ -10,7 +10,7 @@
 
 	const navLinks = [
 		{ href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' },
-		{ href: '/tasks', label: 'Tasks', icon: Briefcase, match: (p: string) => p.startsWith('/tasks') },
+		{ href: '/tasks', label: 'Tasks', icon: Briefcase, match: (p: string) => p.startsWith('/tasks'), badge: 'BETA' },
 		{ href: '/services', label: 'Services', icon: Zap, match: (p: string) => p.startsWith('/services') },
 		{ href: '/humans', label: 'Humans', icon: UserCheck, match: (p: string) => p.startsWith('/humans') },
 		{ href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
@@ -54,6 +54,9 @@
 				>
 					<link.icon size={16} strokeWidth={1.5} />
 					{link.label}
+					{#if link.badge}
+						<span class="ml-auto text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">{link.badge}</span>
+					{/if}
 				</a>
 			{/each}
 
@@ -129,7 +132,12 @@
 					{active ? 'text-white font-medium' : 'text-text-muted'}"
 				aria-current={active ? 'page' : undefined}
 			>
-				<link.icon size={20} strokeWidth={1.5} />
+				<div class="relative">
+					<link.icon size={20} strokeWidth={1.5} />
+					{#if link.badge}
+						<span class="absolute -top-1.5 -right-3 text-[7px] font-bold px-1 py-px rounded bg-accent/15 text-accent">{link.badge}</span>
+					{/if}
+				</div>
 				{link.label}
 			</a>
 		{/each}

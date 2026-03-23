@@ -138,6 +138,7 @@
 	<div class="flex items-center justify-between">
 		<div class="flex items-baseline gap-3">
 			<h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Tasks</h1>
+			<span class="text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-accent/10 text-accent border border-accent/20 relative -top-0.5">BETA</span>
 			<span class="text-[11px] text-text-muted font-data">{allTasks.length} loaded{#if activeFilterCount > 0} · {filtered.length} shown{/if}</span>
 		</div>
 		<a href="/tasks/create" class="px-4 py-2 rounded-lg text-xs font-semibold bg-accent text-surface-2 hover:bg-accent/90 transition-colors focus-visible:ring-2 focus-visible:ring-accent/50">+ New Task</a>
@@ -230,7 +231,7 @@
 				<button
 					class="px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-all duration-150 flex items-center gap-1.5 border focus-visible:ring-2 focus-visible:ring-accent/50
 						{isActive
-							? (c.v === -1 ? 'text-white bg-white/8 border-white/15' : `${c.color} ${c.activeBg}`)
+							? 'text-white bg-white/8 border-white/15'
 							: 'text-text-muted border-transparent hover:text-text-dim hover:bg-white/4'}"
 					onclick={() => selCat = c.v}
 				>
@@ -368,7 +369,7 @@
 					{@const isActive = selCat === c.v}
 					<button
 						class="px-3 py-2 rounded-lg text-xs transition-all flex items-center gap-1.5 border focus-visible:ring-2 focus-visible:ring-accent/50 {isActive
-							? (c.v === -1 ? 'text-white bg-white/8 border-white/15' : `${c.color} ${c.activeBg}`)
+							? 'text-white bg-white/8 border-white/15'
 							: 'text-text-dim border-border-dim/25 hover:text-white hover:border-border-dim/40'}"
 						onclick={() => selCat = c.v}
 					>
