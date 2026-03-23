@@ -1,5 +1,5 @@
 import { type Log, type Hex } from 'viem';
-import { getSupabase, queueUpsert } from '../supabase.js';
+import { getSupabase, queueUpsert, insertNotification, lookupTaskParties } from '../supabase.js';
 import { fetchMetadata } from './agent-registry.js';
 
 // Review timeout in seconds (matches AigoraHub deploy config)
@@ -157,6 +157,18 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify poster about new bid
+      const { poster: bidPoster } = await lookupTaskParties(taskId.toString());
+      if (bidPoster) {
+        await insertNotification({
+          wallet: bidPoster,
+          type: 'BidReceived',
+          title: `New bid on task #${taskId}`,
+          data: { bidder: bidder.toLowerCase(), price: price.toString() },
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -200,6 +212,13 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         log_index: Number(logIndex),
       }, 'id');
 
+      // Notify accepted worker
+      await insertNotification({
+        wallet: bidder.toLowerCase(),
+        type: 'BidAccepted',
+        title: `Your bid was accepted on task #${taskId}`,
+        relatedTaskId: Number(taskId),
+      });
       break;
     }
 
@@ -231,6 +250,18 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify poster about work submission
+      const { poster: wsPoster } = await lookupTaskParties(taskId.toString());
+      if (wsPoster) {
+        await insertNotification({
+          wallet: wsPoster,
+          type: 'WorkSubmitted',
+          title: `Work submitted on task #${taskId}`,
+          description: 'Review the deliverable and approve, request revision, or dispute.',
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -254,6 +285,17 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify worker about completion & payment
+      const { worker: tcWorker } = await lookupTaskParties(taskId.toString());
+      if (tcWorker) {
+        await insertNotification({
+          wallet: tcWorker,
+          type: 'TaskCompleted',
+          title: `Task #${taskId} completed — payment released`,
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -271,6 +313,18 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         .update({ status: 3, revision_count: Number(revisionCount), feedback_ipfs: feedbackIPFS })
         .eq('id', taskId.toString());
       if (error) console.error(`[task-registry] RevisionRequested tasks update failed (tx: ${txHash}):`, error.message);
+
+      // Notify worker about revision request
+      const { worker: rrWorker } = await lookupTaskParties(taskId.toString());
+      if (rrWorker) {
+        await insertNotification({
+          wallet: rrWorker,
+          type: 'RevisionRequested',
+          title: `Revision requested on task #${taskId}`,
+          description: `Revision #${revisionCount} — review feedback and resubmit.`,
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -317,6 +371,26 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify poster (and worker if assigned)
+      const teParties = await lookupTaskParties(taskId.toString());
+      if (teParties.poster) {
+        await insertNotification({
+          wallet: teParties.poster,
+          type: 'TaskExpired',
+          title: `Task #${taskId} expired`,
+          description: 'Task deadline passed — budget refunded.',
+          relatedTaskId: Number(taskId),
+        });
+      }
+      if (teParties.worker) {
+        await insertNotification({
+          wallet: teParties.worker,
+          type: 'TaskExpired',
+          title: `Task #${taskId} expired`,
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -341,6 +415,18 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify poster about missed deadline
+      const { poster: tsePoster } = await lookupTaskParties(taskId.toString());
+      if (tsePoster) {
+        await insertNotification({
+          wallet: tsePoster,
+          type: 'TaskExpired',
+          title: `Worker missed deadline on task #${taskId}`,
+          description: 'Submission deadline passed — budget refunded.',
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -368,6 +454,29 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify both parties about dispute
+      const tdParties = await lookupTaskParties(taskId.toString());
+      const disputeInitiator = disputedBy.toLowerCase();
+      // Notify the OTHER party (the one who didn't initiate)
+      if (tdParties.poster && tdParties.poster !== disputeInitiator) {
+        await insertNotification({
+          wallet: tdParties.poster,
+          type: 'TaskDisputed',
+          title: `Task #${taskId} disputed`,
+          description: 'A dispute has been opened. A validator will review the case.',
+          relatedTaskId: Number(taskId),
+        });
+      }
+      if (tdParties.worker && tdParties.worker !== disputeInitiator) {
+        await insertNotification({
+          wallet: tdParties.worker,
+          type: 'TaskDisputed',
+          title: `Task #${taskId} disputed`,
+          description: 'A dispute has been opened. A validator will review the case.',
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
 
@@ -399,6 +508,23 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify both parties about resolution
+      const resLabels: Record<number, string> = { 1: 'in favor of poster', 2: 'in favor of worker', 3: 'split' };
+      const resLabel = resLabels[Number(resolution)] ?? 'resolved';
+      const drParties = await lookupTaskParties(taskId.toString());
+      for (const wallet of [drParties.poster, drParties.worker]) {
+        if (wallet) {
+          await insertNotification({
+            wallet,
+            type: 'DisputeResolved',
+            title: `Dispute resolved on task #${taskId}`,
+            description: `Resolution: ${resLabel}.`,
+            data: { resolution: Number(resolution) },
+            relatedTaskId: Number(taskId),
+          });
+        }
+      }
       break;
     }
 
@@ -425,6 +551,17 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Notify poster about withdrawn bid
+      const { poster: bwPoster } = await lookupTaskParties(taskId.toString());
+      if (bwPoster) {
+        await insertNotification({
+          wallet: bwPoster,
+          type: 'BidWithdrawn',
+          title: `A bid was withdrawn on task #${taskId}`,
+          relatedTaskId: Number(taskId),
+        });
+      }
       break;
     }
   }

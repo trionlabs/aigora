@@ -8,22 +8,22 @@
 
 -- fetchTasks with no status filter does ORDER BY created_at DESC.
 -- tasks_active_idx only covers status IN (0,1,2,3) — full listing needs this:
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_tasks_created
+CREATE INDEX IF NOT EXISTS idx_tasks_created
   ON tasks (created_at DESC);
 
 -- fetchTasks with category filter needs sort by created_at:
 -- tasks_status_category_idx is (status, category) — no created_at.
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_tasks_category_created
+CREATE INDEX IF NOT EXISTS idx_tasks_category_created
   ON tasks (category, created_at DESC);
 
 -- fetchBidsForTasks: IN(task_ids) ORDER BY created_at DESC
 -- Composite index avoids per-task filesort after index scan:
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_bids_task_created
+CREATE INDEX IF NOT EXISTS idx_bids_task_created
   ON bids (task_id, created_at DESC);
 
 -- fetchX402PaymentsByService: eq(service_id) ORDER BY created_at DESC
 -- Existing idx_x402_service only has (service_id), sort needs filesort:
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_x402_service_created
+CREATE INDEX IF NOT EXISTS idx_x402_service_created
   ON x402_payments (service_id, created_at DESC);
 
 -- ── 2. Covering Index for Task Listing (query-covering-indexes) ──

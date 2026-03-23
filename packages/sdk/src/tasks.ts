@@ -127,6 +127,15 @@ export class TaskManager {
     });
   }
 
+  async expireSubmission(taskId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.taskRegistry,
+      abi: TaskRegistryABI as any,
+      functionName: "expireSubmission",
+      args: [taskId],
+    });
+  }
+
   async disputeTask(taskId: bigint): Promise<void> {
     await writeAndWait(this.ctx, {
       address: this.addresses.taskRegistry,
@@ -134,6 +143,25 @@ export class TaskManager {
       functionName: "disputeTask",
       args: [taskId],
     });
+  }
+
+  /** Timeout a stale dispute (permissionless, requires disputeTimeout elapsed) */
+  async timeoutDispute(disputeId: bigint): Promise<void> {
+    await writeAndWait(this.ctx, {
+      address: this.addresses.disputeResolver,
+      abi: DisputeResolverABI as any,
+      functionName: "timeoutDispute",
+      args: [disputeId],
+    });
+  }
+
+  /** Read the dispute timeout duration from DisputeResolver */
+  async getDisputeTimeout(): Promise<bigint> {
+    return this.publicClient.readContract({
+      address: this.addresses.disputeResolver,
+      abi: DisputeResolverABI,
+      functionName: "disputeTimeout",
+    }) as Promise<bigint>;
   }
 
   /** Resolve dispute via DisputeResolver (requires VALIDATOR_ROLE) */

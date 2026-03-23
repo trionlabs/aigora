@@ -358,6 +358,13 @@ export const TaskRegistryABI = [
   },
   {
     inputs: [{ name: "taskId", type: "uint256" }],
+    name: "expireSubmission",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "taskId", type: "uint256" }],
     name: "disputeTask",
     outputs: [],
     stateMutability: "nonpayable",
@@ -590,6 +597,20 @@ export const DisputeResolverABI = [
   {
     inputs: [],
     name: "totalDisputes",
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ name: "disputeId", type: "uint256" }],
+    name: "timeoutDispute",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "disputeTimeout",
     outputs: [{ name: "", type: "uint256" }],
     stateMutability: "view",
     type: "function",

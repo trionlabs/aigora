@@ -25,6 +25,28 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  agents/keeper:
+    dependencies:
+      '@aigora/agent-shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@aigora/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@aigora/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      '@supabase/supabase-js':
+        specifier: ^2
+        version: 2.99.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+    devDependencies:
+      '@types/node':
+        specifier: ^25.5.0
+        version: 25.5.0
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   agents/poster:
     dependencies:
       '@aigora/agent-shared':

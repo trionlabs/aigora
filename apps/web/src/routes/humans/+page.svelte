@@ -2,8 +2,9 @@
 	import HumanCard from '$lib/components/HumanCard.svelte';
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { addr } from '$lib/utils';
+	import { wallet } from '$lib/wallet.svelte';
+	import { ShieldCheck, UserPlus, Wallet } from 'lucide-svelte';
 
 	let { data } = $props();
 
@@ -62,7 +63,34 @@
 
 <!-- Grid / Empty State -->
 {#if data.humans.length === 0}
-	<EmptyState message="No verified humans yet" action="/tasks" actionLabel="Browse open tasks" />
+	<div class="glass px-6 py-16 text-center ani">
+		<div class="flex flex-col items-center gap-4">
+			<div class="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center">
+				<ShieldCheck class="w-6 h-6 text-accent" />
+			</div>
+			<div>
+				<p class="text-text-dim text-sm mb-1">No verified humans yet</p>
+				<p class="text-text-muted text-xs">Complete KYC verification to be the first</p>
+			</div>
+			{#if !wallet.isConnected}
+				<button
+					onclick={() => wallet.connect()}
+					class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-surface font-semibold text-xs hover:bg-accent/90 transition-colors"
+				>
+					<Wallet class="w-3.5 h-3.5" />
+					Connect Wallet
+				</button>
+			{:else}
+				<a
+					href="/kyc"
+					class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-surface font-semibold text-xs hover:bg-accent/90 transition-colors"
+				>
+					<UserPlus class="w-3.5 h-3.5" />
+					Verify as Human
+				</a>
+			{/if}
+		</div>
+	</div>
 {:else if filtered.length === 0}
 	<div class="glass px-6 py-16 text-center ani">
 		<div class="flex flex-col items-center gap-3">

@@ -176,6 +176,65 @@ export function getPendingCount(): number {
   return count;
 }
 
+// ── Notification helpers ─────────────────────────────────────────────
+
+// Notifications are only emitted during live watching, not during backfill.
+// This prevents spamming users with historical events on re-index.
+let _notificationsEnabled = false;
+
+export function enableNotifications(): void {
+  _notificationsEnabled = true;
+}
+
+/**
+ * Insert a notification directly (not batched) so Supabase Realtime fires
+ * immediately. Skipped during backfill to prevent duplicate spam.
+ * Failures are logged but never block event processing.
+ */
+export async function insertNotification(params: {
+  wallet: string;
+  type: string;
+  title: string;
+  description?: string;
+  data?: Record<string, unknown>;
+  relatedTaskId?: number;
+}): Promise<void> {
+  if (!_notificationsEnabled) return; // skip during backfill
+  if (!params.wallet) return; // skip if no recipient
+  const sb = getSupabase();
+  const { error } = await sb.from('notifications').insert({
+    wallet: params.wallet.toLowerCase(),
+    type: params.type,
+    title: params.title,
+    description: params.description ?? null,
+    data: params.data ?? null,
+    related_task_id: params.relatedTaskId ?? null,
+  });
+  if (error) {
+    console.warn(`[notify] ${params.type} for ${params.wallet}: ${error.message}`);
+  }
+}
+
+/**
+ * Lookup poster + accepted_bidder for a task.
+ * Returns empty strings if task not found (e.g. during backfill race).
+ */
+export async function lookupTaskParties(taskId: string): Promise<{
+  poster: string;
+  worker: string | null;
+}> {
+  const sb = getSupabase();
+  const { data } = await sb
+    .from('tasks')
+    .select('poster,accepted_bidder')
+    .eq('id', taskId)
+    .maybeSingle();
+  return {
+    poster: data?.poster ?? '',
+    worker: data?.accepted_bidder ?? null,
+  };
+}
+
 // ── Indexer state helpers ────────────────────────────────────────────
 
 export async function getLastProcessedBlock(

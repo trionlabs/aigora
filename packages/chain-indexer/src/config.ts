@@ -83,6 +83,7 @@ export const BACKFILL_CHUNK_SIZE = Number(
 export const HEALTH_PORT = Number(process.env.HEALTH_PORT ?? '3001');
 export const SCANNER_BATCH_SIZE = Number(process.env.SCANNER_BATCH_SIZE ?? '50');
 export const SCANNER_THROTTLE_MS = Number(process.env.SCANNER_THROTTLE_MS ?? '100');
+export const SCANNER_META_CONCURRENCY = Number(process.env.SCANNER_META_CONCURRENCY ?? '5');
 
 // Start block — set to the deployment block of your earliest contract
 // to avoid scanning the entire chain history.

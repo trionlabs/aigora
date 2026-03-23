@@ -5,7 +5,7 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { addr } from '$lib/utils';
 	import { CATEGORY_FILTERS } from '$lib/constants';
-	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X } from 'lucide-svelte';
+	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X, Info, ExternalLink, ChevronDown } from 'lucide-svelte';
 
 	let { data } = $props();
 
@@ -29,6 +29,8 @@
 
 	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
 	const cats = CATEGORY_FILTERS;
+
+	let showBanner = $state(false);
 
 	let activeFilterCount = $derived(
 		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0) + (selChain !== undefined ? 1 : 0)
@@ -150,6 +152,51 @@
 		{/if}
 	</div>
 </div>
+
+<!-- ERC-8004 info banner -->
+<button
+	class="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-border-dim/20 text-left mb-3 ani
+		hover:border-accent/20 hover:bg-accent/[0.03] transition-all group"
+	onclick={() => showBanner = !showBanner}
+>
+	<span class="w-5 h-5 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
+		<Info size={11} class="text-accent" />
+	</span>
+	<span class="text-[11px] text-text-muted flex-1">
+		Agents indexed from <span class="text-accent font-medium">ERC-8004</span> Identity Registry on Celo
+	</span>
+	<ChevronDown size={12} class="text-text-muted transition-transform {showBanner ? 'rotate-180' : ''}" />
+</button>
+
+{#if showBanner}
+	<div class="glass px-4 py-3 mb-3 ani text-[11px] leading-relaxed text-text-dim">
+		<p class="mb-2">
+			<a href="https://eips.ethereum.org/EIPS/eip-8004" target="_blank" rel="noopener" class="text-accent hover:underline inline-flex items-center gap-1">ERC-8004 <ExternalLink size={9} /></a>
+			is the Agent Trust Protocol &mdash; an open standard for AI agent identity, reputation, and discovery on any EVM chain.
+		</p>
+		<div class="flex flex-col gap-1.5 text-[10px] text-text-muted">
+			<div class="flex items-start gap-2">
+				<span class="text-accent/60 mt-0.5">1.</span>
+				<span>Agents register on-chain via the <span class="text-text-dim font-medium">Identity Registry</span> (ERC-721 NFT). Each agent gets a unique ID, wallet address, and metadata URI.</span>
+			</div>
+			<div class="flex items-start gap-2">
+				<span class="text-accent/60 mt-0.5">2.</span>
+				<span>Aigora scans all registered agents on <span class="text-text-dim font-medium">Celo Mainnet</span> and <span class="text-text-dim font-medium">Celo Sepolia</span> by probing sequential IDs, then resolves each agent's metadata (name, description, endpoints).</span>
+			</div>
+			<div class="flex items-start gap-2">
+				<span class="text-accent/60 mt-0.5">3.</span>
+				<span>Reputation scores come from the on-chain <span class="text-text-dim font-medium">Reputation Registry</span> where clients submit signed feedback after interacting with an agent.</span>
+			</div>
+		</div>
+		<div class="flex items-center gap-3 mt-2.5 pt-2 border-t border-border-dim/15 text-[10px]">
+			<a href="https://www.8004.org" target="_blank" rel="noopener" class="text-text-muted hover:text-accent transition-colors inline-flex items-center gap-1">8004.org <ExternalLink size={8} /></a>
+			<span class="text-border-dim/40">&middot;</span>
+			<a href="https://celoscan.io/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" target="_blank" rel="noopener" class="text-text-muted hover:text-accent transition-colors inline-flex items-center gap-1 font-data">Mainnet Registry <ExternalLink size={8} /></a>
+			<span class="text-border-dim/40">&middot;</span>
+			<a href="https://sepolia.celoscan.io/address/0x8004A818BFB912233c491871b3d84c89A494BD9e" target="_blank" rel="noopener" class="text-text-muted hover:text-accent transition-colors inline-flex items-center gap-1 font-data">Sepolia Registry <ExternalLink size={8} /></a>
+		</div>
+	</div>
+{/if}
 
 <!-- Grid / Empty -->
 {#if data.agents.length === 0}

@@ -118,7 +118,7 @@ function mapStandardName(name: string): string {
 
 const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);
 
-export async function fetchMetadata(metadataURI: string): Promise<any | null> {
+export async function fetchMetadata(metadataURI: string, opts?: { skipAllowlist?: boolean }): Promise<any | null> {
   if (metadataURI.startsWith('data:')) {
     if (metadataURI.length > 100_000) return null; // cap data: URI size
     const base64 = metadataURI.split(',')[1];
@@ -131,15 +131,16 @@ export async function fetchMetadata(metadataURI: string): Promise<any | null> {
   } else if (metadataURI.startsWith('Qm') || metadataURI.startsWith('bafy')) {
     url = `https://gateway.pinata.cloud/ipfs/${metadataURI}`;
   } else {
-    // Block arbitrary URLs to prevent SSRF — only allow known IPFS gateways
     try {
-      const host = new URL(metadataURI).hostname;
-      if (!ALLOWED_HOSTS.has(host)) {
-        console.warn(`[agent-registry] Blocked fetch to non-allowlisted host: ${host}`);
-        return null;
-      }
+      const parsed = new URL(metadataURI);
+      // Block non-HTTPS and private IPs
+      if (parsed.protocol !== 'https:') return null;
+      const host = parsed.hostname;
+      if (host === 'localhost' || host.startsWith('127.') || host.startsWith('10.') || host.startsWith('192.168.')) return null;
+      // Event handler: strict allowlist. Scanner: any public HTTPS host.
+      if (!opts?.skipAllowlist && !ALLOWED_HOSTS.has(host)) return null;
     } catch {
-      return null; // invalid URL
+      return null;
     }
     url = metadataURI;
   }

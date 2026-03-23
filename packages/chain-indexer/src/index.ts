@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createPublicClient, http, type PublicClient, defineChain } from 'viem';
 import { RPC_URL, CHAIN_ID, IS_MAINNET } from './config.js';
-import { acquireAdvisoryLock, releaseAdvisoryLock } from './supabase.js';
+import { acquireAdvisoryLock, releaseAdvisoryLock, enableNotifications } from './supabase.js';
 import { backfill } from './backfill.js';
 import { startWatchers, stopWatchers } from './watcher.js';
 import { startHealthServer, stopHealthServer } from './health.js';
@@ -77,7 +77,10 @@ async function main() {
   const latestBlock = await backfill(client);
   console.log(`[main] Backfill complete at block ${latestBlock}`);
 
-  // 4. Real-time event watching
+  // 4. Enable notifications (only during live watching, not backfill)
+  enableNotifications();
+
+  // 5. Real-time event watching
   console.log('[main] Starting real-time watchers...');
   startWatchers(client);
   console.log('[main] Indexer is live and watching for events');

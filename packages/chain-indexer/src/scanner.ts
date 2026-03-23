@@ -18,6 +18,7 @@ import {
   AGENT_REGISTRIES,
   SCANNER_BATCH_SIZE,
   SCANNER_THROTTLE_MS,
+  SCANNER_META_CONCURRENCY,
 } from './config.js';
 import {
   getSupabase,
@@ -159,13 +160,30 @@ async function scanChain(chainId: number): Promise<void> {
       }),
     );
 
+    // Collect successful results
+    const fulfilled: { id: number; owner: string; tokenURI: string; agentWallet: string | null }[] = [];
     for (const result of results) {
-      if (result.status === 'rejected') {
-        failed++;
-        continue;
-      }
+      if (result.status === 'rejected') { failed++; continue; }
+      fulfilled.push(result.value);
+    }
 
-      const { id, owner, tokenURI, agentWallet } = result.value;
+    // Resolve metadata in parallel (capped concurrency)
+    const metaResults = new Map<number, any>();
+    for (let i = 0; i < fulfilled.length; i += SCANNER_META_CONCURRENCY) {
+      const chunk = fulfilled.slice(i, i + SCANNER_META_CONCURRENCY);
+      const metas = await Promise.allSettled(
+        chunk.map(async ({ id, tokenURI }) => {
+          if (!tokenURI) return { id, meta: null };
+          const meta = await fetchMetadata(tokenURI, { skipAllowlist: true });
+          return { id, meta };
+        }),
+      );
+      for (const m of metas) {
+        if (m.status === 'fulfilled') metaResults.set(m.value.id, m.value.meta);
+      }
+    }
+
+    for (const { id, owner, tokenURI, agentWallet } of fulfilled) {
       const wallet = (agentWallet || owner).toLowerCase();
 
       queueUpsert('agents', {
@@ -174,6 +192,7 @@ async function scanChain(chainId: number): Promise<void> {
         owner: owner.toLowerCase(),
         wallet,
         metadata_uri: tokenURI || '',
+        metadata_json: metaResults.get(id) || null,
         registered_at: 0, // unknown from probe, event handler will overwrite
         reputation_score: 0,
         total_tasks: 0,
@@ -204,9 +223,59 @@ async function scanChain(chainId: number): Promise<void> {
   console.log(`[scanner] ${registry.name}: done. ${scanned} agents scanned, ${failed} failed.`);
 }
 
+// ── Resolve missing metadata for already-scanned agents ─────────────
+
+async function resolveMetadataPass(): Promise<void> {
+  const sb = getSupabase();
+  const { data: rows, error } = await sb
+    .from('agents')
+    .select('chain_id, id, metadata_uri')
+    .is('metadata_json', null)
+    .neq('metadata_uri', '')
+    .limit(1000);
+
+  if (error || !rows || rows.length === 0) {
+    console.log(`[scanner] No agents with unresolved metadata.`);
+    return;
+  }
+
+  console.log(`[scanner] Resolving metadata for ${rows.length} agents...`);
+  let resolved = 0;
+
+  for (let i = 0; i < rows.length; i += SCANNER_META_CONCURRENCY) {
+    const chunk = rows.slice(i, i + SCANNER_META_CONCURRENCY);
+    const results = await Promise.allSettled(
+      chunk.map(async (row: any) => {
+        const meta = await fetchMetadata(row.metadata_uri, { skipAllowlist: true });
+        return { chainId: row.chain_id, id: row.id, meta };
+      }),
+    );
+    for (const r of results) {
+      if (r.status !== 'fulfilled' || !r.value.meta) continue;
+      await sb.from('agents')
+        .update({ metadata_json: r.value.meta })
+        .eq('chain_id', r.value.chainId)
+        .eq('id', r.value.id);
+      resolved++;
+    }
+
+    if ((i + SCANNER_META_CONCURRENCY) % 50 === 0) {
+      console.log(`[scanner] Resolved ${resolved}/${rows.length}...`);
+    }
+  }
+
+  console.log(`[scanner] Metadata resolve done. ${resolved}/${rows.length} resolved.`);
+}
+
 // ── Entry point ──────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
+  // RESOLVE_ONLY mode: just fill in missing metadata, no chain scanning
+  if (process.env.RESOLVE_ONLY) {
+    await resolveMetadataPass();
+    process.exit(0);
+  }
+
   const scanChainsEnv = process.env.SCAN_CHAINS;
   const chainIds = scanChainsEnv
     ? scanChainsEnv.split(',').map(Number)

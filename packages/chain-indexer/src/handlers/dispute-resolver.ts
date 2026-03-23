@@ -1,5 +1,5 @@
 import { type Log, type Hex } from 'viem';
-import { getSupabase, queueUpsert } from '../supabase.js';
+import { getSupabase, queueUpsert, insertNotification, lookupTaskParties } from '../supabase.js';
 
 const EVENT_NAMES = ['DisputeInitiated', 'DisputeResolved'] as const;
 type DisputeEventName = (typeof EVENT_NAMES)[number];

@@ -66,7 +66,7 @@ export async function fetchParticipants(params?: { limit?: number; offset?: numb
   const offset = params?.offset ?? 0;
   let query = sb()
     .from("agents")
-    .select("chain_id, id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
+    .select("chain_id, id, owner, wallet, metadata_uri, metadata_json, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
     .order(col, { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -80,11 +80,7 @@ export async function fetchParticipants(params?: { limit?: number; offset?: numb
     return [];
   }
 
-  const rows = raw || [];
-  const uris = rows.map((a: any) => a.metadata_uri).filter(Boolean);
-  const metaMap = await resolveMetadataBatch(uris);
-
-  return rows.map((a: any) => transformParticipant(a, metaMap.get(a.metadata_uri)));
+  return (raw || []).map((a: any) => transformParticipant(a, a.metadata_json));
 }
 
 export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' | 'reputation'; chainId?: number }) {

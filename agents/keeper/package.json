@@ -1,0 +1,19 @@
+{
+  "name": "@aigora/agent-keeper",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@aigora/agent-shared": "workspace:*",
+    "@aigora/sdk": "workspace:*",
+    "@aigora/types": "workspace:*",
+    "@supabase/supabase-js": "^2"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^5"
+  }
+}

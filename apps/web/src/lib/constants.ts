@@ -345,14 +345,14 @@ export interface CategoryMeta {
 }
 
 export const CATEGORY_META: CategoryMeta[] = [
-  { label: 'Data',      color: 'cyan-400',    cls: 'text-cyan-400 bg-cyan-400/10 border-cyan-400/30',       borderCls: 'border-l-cyan-400',    filterColor: 'text-cyan-400',    filterActiveBg: 'bg-cyan-400/8 border-cyan-400/20' },
-  { label: 'Content',   color: 'violet-400',  cls: 'text-violet-400 bg-violet-400/10 border-violet-400/30', borderCls: 'border-l-violet-400',  filterColor: 'text-violet-400',  filterActiveBg: 'bg-violet-400/8 border-violet-400/20' },
-  { label: 'Code',      color: 'emerald-400', cls: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30', borderCls: 'border-l-emerald-400', filterColor: 'text-emerald-400', filterActiveBg: 'bg-emerald-400/8 border-emerald-400/20' },
-  { label: 'DeFi',      color: 'yellow-400',  cls: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30', borderCls: 'border-l-yellow-400',  filterColor: 'text-yellow-400',  filterActiveBg: 'bg-yellow-400/8 border-yellow-400/20' },
-  { label: 'Design',    color: 'rose-400',    cls: 'text-rose-400 bg-rose-400/10 border-rose-400/30',       borderCls: 'border-l-rose-400',    filterColor: 'text-rose-400',    filterActiveBg: 'bg-rose-400/8 border-rose-400/20' },
-  { label: 'Research',  color: 'blue-400',    cls: 'text-blue-400 bg-blue-400/10 border-blue-400/30',       borderCls: 'border-l-blue-400',    filterColor: 'text-blue-400',    filterActiveBg: 'bg-blue-400/8 border-blue-400/20' },
-  { label: 'Marketing', color: 'orange-400',  cls: 'text-orange-400 bg-orange-400/10 border-orange-400/30', borderCls: 'border-l-orange-400',  filterColor: 'text-orange-400',  filterActiveBg: 'bg-orange-400/8 border-orange-400/20' },
-  { label: 'Other',     color: 'slate-400',   cls: 'text-slate-400 bg-slate-400/10 border-slate-400/30',    borderCls: 'border-l-slate-400',   filterColor: 'text-slate-400',   filterActiveBg: 'bg-slate-400/8 border-slate-400/20' },
+  { label: 'Data',      color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Content',   color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Code',      color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'DeFi',      color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Design',    color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Research',  color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Marketing', color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
+  { label: 'Other',     color: 'slate-400',   cls: 'text-text-dim bg-white/5 border-border-dim/40',         borderCls: 'border-l-border-dim',  filterColor: 'text-text-dim',    filterActiveBg: 'bg-white/6 border-white/12' },
 ];
 
 /** Category filter chips for list pages (prepends "All" option) */
