@@ -152,10 +152,18 @@ export async function fetchAgentTasks(agentId: number) {
 
   if (!agent) return [];
 
+  // Seed data may have invalid addresses — skip gracefully
+  if (!ETH_ADDRESS_RE.test(agent.owner) && !ETH_ADDRESS_RE.test(agent.wallet)) return [];
+
+  const ownerFilter = ETH_ADDRESS_RE.test(agent.owner) ? `poster.eq.${agent.owner}` : '';
+  const walletFilter = ETH_ADDRESS_RE.test(agent.wallet) ? `accepted_bidder.eq.${agent.wallet}` : '';
+  const orFilter = [ownerFilter, walletFilter].filter(Boolean).join(',');
+  if (!orFilter) return [];
+
   const { data: raw } = await sb()
     .from("tasks")
     .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
-    .or(`poster.eq.${assertAddress(agent.owner)},accepted_bidder.eq.${assertAddress(agent.wallet)}`)
+    .or(orFilter)
     .order("created_at", { ascending: false })
     .limit(50);
 
