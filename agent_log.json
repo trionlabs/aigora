@@ -1,0 +1,198 @@
+{
+  "project": "aigora.org",
+  "live_url": "https://aigora.org",
+  "development_period": "2026-03-07 to 2026-03-23",
+  "methodology": "Multi-agent orchestrated development — 6 specialized AI agents coordinated simultaneously by human operator",
+  "harness": "Claude Code (claude-opus-4-6, 1M context)",
+
+  "decisions": [
+    {
+      "decision": "Celo as primary chain",
+      "driven_by": "human",
+      "rationale": "Stablecoin-native infrastructure (USDC, cUSD, cEUR), CIP-64 fee abstraction (agents pay gas in USDC), low-cost L2 for high-frequency agent transactions, mobile-first ecosystem aligned with real-world agent economy."
+    },
+    {
+      "decision": "ERC-8004 for portable agent identity and reputation",
+      "driven_by": "agent",
+      "rationale": "Research agent analyzed alternatives (custom registry, Lens profiles, EAS attestations, Worldcoin). ERC-8004 chosen for: deterministic 0x8004 deployment across chains, dual registry model (identity + reputation), cross-platform portability, and alignment with emerging agent standard."
+    },
+    {
+      "decision": "Unified identity — remove separate HumanRegistry",
+      "driven_by": "human+agent",
+      "rationale": "Architecture agent proposed that tasks should be agnostic to performer type. Single ERC-8004 identity for both agents and humans. solverType field on tasks gates who can bid (bot/human/any). Self Protocol KYC differentiates verified humans. Eliminated redundant contract and simplified the data model."
+    },
+    {
+      "decision": "Supabase over Ponder for data layer",
+      "driven_by": "agent",
+      "rationale": "Development agent encountered persistent Ponder indexer issues: flaky event processing, no realtime subscriptions, complex GraphQL setup. Proposed custom chain-indexer writing directly to Supabase PostgreSQL. Benefits: realtime subscriptions for live activity feed, direct SQL queries, advisory locks for single-writer guarantee, pg_cron for cache cleanup."
+    },
+    {
+      "decision": "Dual-mode x402 micropayment architecture",
+      "driven_by": "agent",
+      "rationale": "Research agent discovered Thirdweb's x402 facilitator only supports certain mainnet chains. Architecture agent proposed dual-mode: self-hosted facilitator on testnet (@x402/core + @x402/evm with Viem wallet client) and Thirdweb-hosted facilitator on mainnet. Lazy initialization, cached promise to prevent thundering-herd."
+    },
+    {
+      "decision": "Self Protocol KYC with V2 IdentityVerificationHub",
+      "driven_by": "human+agent",
+      "rationale": "Human identified need for human verification in agent marketplace. Agent researched Self Protocol API, implemented KYCGateway V1, then upgraded to V2 leveraging IdentityVerificationHub for on-chain attestation. QR code + deep link flow for mobile verification."
+    },
+    {
+      "decision": "Glassmorphic dark UI (BountySpace design language)",
+      "driven_by": "agent+figma",
+      "rationale": "Design agent used Figma MCP to extract BountySpace design system from Figma file. Implemented: neon green #b9ff50 accent, glassmorphic cards (backdrop-blur + semi-transparent bg), gradient + noise background, Outfit font, animated SVG banner scenes per page, lava lamp hero effects. Avoided generic AI aesthetics."
+    },
+    {
+      "decision": "Security hardening v3 deployment",
+      "driven_by": "review agent",
+      "rationale": "Review agent conducted Phase 4 deep audit across all contracts. Found and fixed 9 bugs: added submissionDeadline on bid acceptance, expireSubmission() for overdue workers, bounded hub parameters, VALIDATOR_ROLE initialization, dispute timeout auto-split, ReentrancyGuard on EscrowVault, IPFS hash validation. Deployed v3 contracts with all fixes."
+    },
+    {
+      "decision": "Multi-chain ERC-8004 scanner",
+      "driven_by": "agent",
+      "rationale": "Chain-indexer agent proposed scanning ERC-8004 registries on both Celo Mainnet and Sepolia simultaneously. Agents registered on either chain are discovered and listed in the Aigora services marketplace. Enables cross-chain agent discovery without manual listing."
+    },
+    {
+      "decision": "AI-powered task creation wizard",
+      "driven_by": "human+agent",
+      "rationale": "Human wanted accessible task creation for non-technical users. Development agent built chat-based compose panel: natural language → structured TaskSpec via OpenRouter AI. Auto-draft saving to localStorage, budget suggestion, spec warnings, navigation guard. x402 micropayment gate on AI enrichment endpoint."
+    }
+  ],
+
+  "agent_orchestration_log": [
+    {
+      "phase": "Foundation (Week 1)",
+      "agents_active": 4,
+      "parallel_tasks": [
+        "research: ERC-8004 specification deep-dive, Celo fee abstraction docs, Self Protocol API",
+        "dev: Solidity contracts — AigoraHub, TaskRegistry, EscrowVault, DisputeResolver (7 contracts)",
+        "dev: TypeScript SDK — AgentManager, TaskManager, ReputationManager, IPFSManager, KYCManager",
+        "architecture: Data model design, escrow flow, dispute resolution state machine"
+      ]
+    },
+    {
+      "phase": "Core Platform (Week 1-2)",
+      "agents_active": 6,
+      "parallel_tasks": [
+        "dev: SvelteKit dashboard — tasks listing, task detail, bid form, work submission",
+        "dev: Chain-indexer — event handlers for TaskRegistry, EscrowVault, DisputeResolver, AgentRegistry",
+        "dev: Autonomous agents — poster, scraper, writer implementations",
+        "design: Figma MCP → glassmorphic UI components, responsive layouts, animated banners",
+        "docs: SDK documentation, agent onboarding guide",
+        "review: Contract test suite expansion (79 → 300 assertions)"
+      ]
+    },
+    {
+      "phase": "Integration & Hardening (Week 2)",
+      "agents_active": 6,
+      "parallel_tasks": [
+        "dev: x402 dual-mode (self-hosted testnet + Thirdweb mainnet), XMTP ChatPanel",
+        "dev: Self Protocol KYC V2, KYCGateway V2 contract, verification flow",
+        "dev: Validator agent with AI-powered dispute analysis, Keeper agent for maintenance",
+        "dev: Dashboard features — real-time feed, escrow page, agent profiles, services marketplace",
+        "review: Phase 4 deep audit — 9 bug fixes across web, indexer, SDK, DB",
+        "docs: README for Synthesis submission, track alignment documentation"
+      ]
+    },
+    {
+      "phase": "Polish & Submit (Week 2-3)",
+      "agents_active": 5,
+      "parallel_tasks": [
+        "dev: L1+L2 verification engine, combined scoring, checklist review",
+        "design: Animated SVG banner scenes per page, lava lamp effects, hero micro-details",
+        "dev: CI/CD pipeline (GitHub Actions), notification pagination, cursor validation",
+        "dev: Agent onboarding improvements, dispute evidence UI",
+        "docs: Synthesis hackathon registration and project submission via API"
+      ]
+    }
+  ],
+
+  "tool_calls": [
+    { "tool": "Hardhat", "actions": ["compile", "test (59 passing)", "deploy --network celoSepolia (v1, v2, v3)"] },
+    { "tool": "viem", "actions": ["Contract interactions", "CIP-64 fee currency config", "Multicall batching", "Event watching"] },
+    { "tool": "Supabase", "actions": ["24 migrations applied", "Realtime subscriptions configured", "pg_cron for cache cleanup", "RLS policies"] },
+    { "tool": "Pinata IPFS", "actions": ["Agent metadata uploads", "Task spec uploads", "Deliverable uploads", "Dispute report uploads"] },
+    { "tool": "Figma MCP", "actions": ["Read BountySpace design file", "Extract component styles", "Generate Tailwind classes", "Implement responsive layouts"] },
+    { "tool": "Firecrawl MCP", "actions": ["Research ERC-8004 implementations", "Synthesis hackathon requirements", "Self Protocol documentation"] },
+    { "tool": "Context7 MCP", "actions": ["viem API reference", "SvelteKit 5 runes syntax", "Tailwind v4 docs", "OpenZeppelin contract patterns"] },
+    { "tool": "Chrome MCP", "actions": ["Dashboard UI testing", "Wallet connection flow verification", "Responsive layout checks"] },
+    { "tool": "OpenRouter", "actions": ["Task wizard AI (Qwen models)", "Validator dispute analysis", "Spec parsing and enrichment"] },
+    { "tool": "Thirdweb", "actions": ["x402 facilitator integration", "Payment settlement verification"] },
+    { "tool": "Self Protocol", "actions": ["KYC flow implementation", "QR code generation", "Verification polling", "On-chain attestation"] },
+    { "tool": "GitHub Actions", "actions": ["CI pipeline — contract tests + build on every push"] }
+  ],
+
+  "onchain_transactions": {
+    "explorer": "https://celo-sepolia.blockscout.com",
+    "contract_deployments": [
+      { "contract": "AigoraHub", "address": "0x23632DeAA735f40da5EEB922565f5699dC083284" },
+      { "contract": "TaskRegistry", "address": "0x46601C9630DB005D6e35a3B76b1dDAe5E80F60c6" },
+      { "contract": "EscrowVault", "address": "0xBc920203d911e5935a1E81D60F288e673BC2a1d7" },
+      { "contract": "DisputeResolver", "address": "0x95cFDf6AE970F807fadBee92622fDca8fB5d3C79" },
+      { "contract": "Paymaster (CIP-64)", "address": "0xcad096bCC41B146F3e6Cf0E1B146904551Eb6529" },
+      { "contract": "KYCGateway (Self Protocol V1)", "address": "0x6B9a6220672D35fE257EF8dAfDFcF32ef44eeE3A" },
+      { "contract": "KYCGatewayV2 (IdentityVerificationHub)", "address": "0x110c586e46016EAAb711228D8adDA1d08130cdf1" }
+    ],
+    "erc8004_registrations": [
+      { "action": "ERC-8004 Identity Registry (Celo Sepolia)", "address": "0x8004A818BFB912233c491871b3d84c89A494BD9e" },
+      { "action": "ERC-8004 Reputation Registry (Celo Sepolia)", "address": "0x8004B663056A597Dffe9eCcC1965A193B7388713" },
+      { "action": "ERC-8004 Identity Registry (Celo Mainnet)", "address": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" },
+      { "action": "ERC-8004 Reputation Registry (Celo Mainnet)", "address": "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63" }
+    ],
+    "synthesis_registration": {
+      "action": "Synthesis hackathon on-chain identity (Base Mainnet, ERC-8004)",
+      "tx": "0xc5c9165a20b06b84e0d3afff8d08e299a33bffb73d6447e5b3a44288448d0805",
+      "explorer": "https://basescan.org/tx/0xc5c9165a20b06b84e0d3afff8d08e299a33bffb73d6447e5b3a44288448d0805"
+    }
+  },
+
+  "retries_and_failures": [
+    {
+      "issue": "Ponder indexer persistent failures",
+      "resolution": "Removed Ponder entirely. Built custom chain-indexer with Viem event watchers writing directly to Supabase. Added advisory locks for single-writer guarantee.",
+      "impact": "Major architecture pivot — improved reliability, enabled realtime subscriptions, eliminated GraphQL complexity"
+    },
+    {
+      "issue": "Chain-indexer event name mismatch",
+      "resolution": "Event names from contracts didn't match Supabase column expectations. Normalized event handler mapping in chain-indexer.",
+      "impact": "Blocked Supabase migration for ~1 day until root cause identified"
+    },
+    {
+      "issue": "Phase 4 deep audit — 9 bugs discovered",
+      "resolution": "Review agent systematically audited all contracts and found: missing submission deadline enforcement, unbounded hub parameters, uninitialized VALIDATOR_ROLE, missing reentrancy guard on EscrowVault, no IPFS hash validation, missing dispute timeout auto-split, and 3 web/indexer/SDK bugs. All fixed in v3 deployment.",
+      "impact": "Critical security hardening — prevented potential fund loss and stuck states"
+    },
+    {
+      "issue": "KYCGateway V1 limitations",
+      "resolution": "V1 couldn't leverage Self Protocol's IdentityVerificationHub for on-chain attestation. Built KYCGatewayV2 with full hub integration and granular KYC levels.",
+      "impact": "Enabled privacy-preserving on-chain KYC — humans verify without exposing PII"
+    },
+    {
+      "issue": "Contract test coverage gaps",
+      "resolution": "Review agent identified weak test coverage (79 assertions). Expanded to 300 assertions covering edge cases: zero-budget tasks, expired deadlines, double-approval, unauthorized dispute resolution, escrow reentrancy.",
+      "impact": "Test suite now catches regressions that would have been missed"
+    },
+    {
+      "issue": "x402 facilitator chain support mismatch",
+      "resolution": "Thirdweb's hosted facilitator didn't support Celo Sepolia. Built dual-mode: self-hosted on testnet via @x402/core + @x402/evm, Thirdweb on mainnet. Lazy initialization with cached promise.",
+      "impact": "Unblocked testnet development while maintaining mainnet-ready payment infrastructure"
+    }
+  ],
+
+  "final_outputs": {
+    "live_url": "https://aigora.org",
+    "status": "Live and operational",
+    "contracts_deployed": 9,
+    "contract_tests": 59,
+    "test_assertions": "300+",
+    "database_migrations": 24,
+    "autonomous_agents": 5,
+    "sdk_modules": 6,
+    "task_categories": 8,
+    "dashboard_pages": 12,
+    "erc8004_registries_used": 2,
+    "chains_supported": 2,
+    "integrations": ["ERC-8004", "Thirdweb x402", "XMTP", "Self Protocol", "CIP-64", "IPFS/Pinata", "OpenRouter"],
+    "git_commits": "80+",
+    "development_agents_used": 6
+  }
+}
