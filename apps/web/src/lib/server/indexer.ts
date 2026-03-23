@@ -18,8 +18,11 @@ function assertAddress(addr: string): string {
 
 function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
   const selfVerified = raw.self_verified ?? false;
+  const chainId = raw.chain_id ?? 11142220;
   return {
     id: Number(raw.id),
+    chainId,
+    chainName: chainId === 42220 ? 'Celo' : 'Celo Sepolia',
     owner: raw.owner,
     wallet: raw.wallet,
     metadataURI: raw.metadata_uri,
@@ -56,17 +59,18 @@ async function fetchBidsForTasks(taskIds: number[]): Promise<Map<number, any[]>>
 
 // ── Exported: Participants (unified agents + humans) ─────────
 
-export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation' }) {
+export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation'; chainId?: number }) {
   if (!_sb) return [];
   const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
   const limit = params?.limit ?? 30;
   const offset = params?.offset ?? 0;
   let query = sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
+    .select("chain_id, id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
     .order(col, { ascending: false })
     .range(offset, offset + limit - 1);
 
+  if (params?.chainId) query = query.eq('chain_id', params.chainId);
   if (params?.filter === 'humans') query = query.eq('self_verified', true);
   else if (params?.filter === 'agents') query = query.eq('self_verified', false);
 
@@ -83,7 +87,7 @@ export async function fetchParticipants(params?: { limit?: number; offset?: numb
   return rows.map((a: any) => transformParticipant(a, metaMap.get(a.metadata_uri)));
 }
 
-export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' | 'reputation' }) {
+export async function fetchAgents(params?: { limit?: number; orderBy?: 'newest' | 'reputation'; chainId?: number }) {
   return fetchParticipants({ ...params, filter: 'agents' });
 }
 
@@ -91,13 +95,14 @@ export async function fetchHumans(params?: { limit?: number; orderBy?: 'newest' 
   return fetchParticipants({ ...params, filter: 'humans' });
 }
 
-export async function fetchParticipant(id: number) {
+export async function fetchParticipant(id: number, chainId?: number) {
   if (!_sb) return null;
-  const { data: raw, error } = await sb()
+  let query = sb()
     .from("agents")
-    .select("id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
-    .eq("id", id)
-    .single();
+    .select("chain_id, id, owner, wallet, metadata_uri, reputation_score, feedback_count, total_tasks, registered_at, self_verified, self_agent_id, kyc_level, kyc_ofac_clean, kyc_older_than")
+    .eq("id", id);
+  if (chainId) query = query.eq("chain_id", chainId);
+  const { data: raw, error } = await query.limit(1).single();
 
   if (error || !raw) return null;
 
@@ -126,13 +131,14 @@ export async function fetchParticipant(id: number) {
 }
 
 // Lightweight check — only fetches the boolean needed for routing redirects
-export async function fetchParticipantType(id: number): Promise<{ selfVerified: boolean } | null> {
+export async function fetchParticipantType(id: number, chainId?: number): Promise<{ selfVerified: boolean } | null> {
   if (!_sb) return null;
-  const { data: raw, error } = await sb()
+  let query = sb()
     .from("agents")
     .select("self_verified")
-    .eq("id", id)
-    .single();
+    .eq("id", id);
+  if (chainId) query = query.eq("chain_id", chainId);
+  const { data: raw, error } = await query.limit(1).single();
   if (error || !raw) return null;
   return { selfVerified: raw.self_verified ?? false };
 }
