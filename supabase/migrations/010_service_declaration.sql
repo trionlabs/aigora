@@ -4,7 +4,6 @@
 -- Adds:
 --   - protocol_version, health_status, last_health_check on services
 --   - x402_support on agents
---   - payee_wallet on services (resolved from agent wallet)
 -- ============================================================
 
 -- ── Services: protocol + health columns ──────────────────────

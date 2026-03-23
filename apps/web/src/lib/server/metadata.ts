@@ -185,6 +185,11 @@ export interface DeliverablePayload {
   type: string;
   text: string;
   selfAssessment?: Record<string, boolean>;
+  // WorkSubmission fields (type === 'work-submission')
+  deliverables?: Array<{ deliverableId: string; title: string; format: string; content: string; links?: string[] }>;
+  specVersion?: number;
+  taskId?: number;
+  revisionNumber?: number;
 }
 
 export const resolveMetadata = (uri: string) => resolveFromIPFS<AgentMetadata>(uri, 'agent');

@@ -28,6 +28,8 @@
 	},
 	"dependencies": {
 		"@aigora/types": "workspace:*",
+		"@selfxyz/core": "1.2.0-beta.1",
+		"@selfxyz/qrcode": "1.0.22",
 		"@supabase/supabase-js": "^2.99.3",
 		"@x402/core": "^2.7.0",
 		"@x402/evm": "^2.7.0",

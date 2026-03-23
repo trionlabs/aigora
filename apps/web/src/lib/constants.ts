@@ -340,3 +340,37 @@ export const KYC_GATEWAY_ABI = [
     outputs: [],
   },
 ] as const;
+
+export const KYC_GATEWAY_V2_ABI = [
+  {
+    name: "isVerified",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "bool" }],
+  },
+  {
+    name: "getKYCLevel",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "uint8" }],
+  },
+  {
+    name: "meetsLevel",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "account", type: "address" },
+      { name: "required", type: "uint8" },
+    ],
+    outputs: [{ type: "bool" }],
+  },
+  {
+    name: "scope",
+    type: "function",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;

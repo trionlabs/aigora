@@ -251,22 +251,29 @@ export function subscribeToNotifications(
 }
 
 export async function markNotificationRead(id: string): Promise<boolean> {
-  if (!supabase) return false;
-  const { error } = await supabase
-    .from('notifications')
-    .update({ read_at: new Date().toISOString() })
-    .eq('id', id);
-  return !error;
+  try {
+    const res = await fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
-export async function markAllNotificationsRead(wallet: string): Promise<boolean> {
-  if (!supabase) return false;
-  const { error } = await supabase
-    .from('notifications')
-    .update({ read_at: new Date().toISOString() })
-    .eq('wallet', wallet.toLowerCase())
-    .is('read_at', null);
-  return !error;
+export async function markAllNotificationsRead(_wallet: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ all: true }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 // ── Exported: Reputation ──
