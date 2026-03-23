@@ -8,6 +8,10 @@
 	import { categoryLabel } from '$lib/utils';
 	import { Globe, Tag, Zap, DollarSign, Activity, MessageSquare, Loader2, Wifi, WifiOff } from 'lucide-svelte';
 	import type { Hex } from 'viem';
+	import { keccak256, toBytes } from 'viem';
+	import { REPUTATION_REGISTRY_ABI } from '$lib/constants';
+	import { CONTRACTS } from '$lib/addresses';
+	import { executeTx } from '$lib/tx';
 
 	let { data } = $props();
 	let s = $derived(data.service);
@@ -47,6 +51,18 @@
 	let tryResult = $state<string | null>(null);
 	let tryError = $state<string | null>(null);
 	let trying = $state(false);
+
+	let showRating = $state(false);
+	let ratingStars = $state(0);
+	let ratingSubmitting = $state(false);
+	let ratingDone = $state(false);
+	let ratingError = $state<string | null>(null);
+	let ratingStep = $state('');
+
+	let isOwnService = $derived(
+		wallet.address && s.agentWallet &&
+		wallet.address.toLowerCase() === s.agentWallet.toLowerCase()
+	);
 
 	async function tryService() {
 		if (!safeUrl || trying) return;
