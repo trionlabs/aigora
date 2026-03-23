@@ -1,6 +1,13 @@
 <script lang="ts">
-	import type { ChecklistItem } from '@aigora/types';
+	import type { ChecklistItem, DeliverableSubmission } from '@aigora/types';
 	import { SEVERITY_META } from '$lib/constants';
+
+	interface Deliverable {
+		id: string;
+		title: string;
+		format: string;
+		description?: string;
+	}
 
 	let {
 		open = $bindable(false),
@@ -8,6 +15,7 @@
 		step = '',
 		error = null,
 		checklist = [],
+		deliverables = [],
 		onSubmit,
 		onClose,
 	}: {
@@ -16,14 +24,23 @@
 		step?: string;
 		error?: string | null;
 		checklist?: ChecklistItem[];
-		onSubmit: (text: string, selfAssessment?: Record<string, boolean>) => void;
+		deliverables?: Deliverable[];
+		onSubmit: (text: string, deliverableInputs?: DeliverableSubmission[], selfAssessment?: Record<string, boolean>) => void;
 		onClose: () => void;
 	} = $props();
 
 	let deliverable = $state('');
+	let deliverableTexts = $state<Record<string, string>>({});
 	let checks = $state<Record<string, boolean>>({});
 
-	let deliverableValid = $derived(deliverable.trim().length >= 10);
+	let hasDeliverables = $derived(deliverables.length > 0);
+
+	let deliverableValid = $derived.by(() => {
+		if (hasDeliverables) {
+			return deliverables.every(d => (deliverableTexts[d.id] ?? '').trim().length >= 10);
+		}
+		return deliverable.trim().length >= 10;
+	});
 	let canSubmit = $derived(deliverableValid && !loading);
 
 	let sortedChecklist = $derived(
@@ -36,7 +53,19 @@
 	function handleSubmit() {
 		if (!canSubmit) return;
 		const assessment = checklist.length > 0 ? checks : undefined;
-		onSubmit(deliverable.trim(), assessment);
+
+		if (hasDeliverables) {
+			const inputs: DeliverableSubmission[] = deliverables.map(d => ({
+				deliverableId: d.id,
+				title: d.title,
+				format: d.format,
+				content: (deliverableTexts[d.id] ?? '').trim(),
+			}));
+			const combined = inputs.map(i => `## ${i.title}\n${i.content}`).join('\n\n');
+			onSubmit(combined, inputs, assessment);
+		} else {
+			onSubmit(deliverable.trim(), undefined, assessment);
+		}
 	}
 
 	function handleClose() {
@@ -96,26 +125,52 @@
 						</div>
 					{/if}
 
-					<div>
-						<label for="deliverable-text" class="block text-[10px] text-text-muted uppercase tracking-wider mb-1.5">
-							Deliverable
-						</label>
-						<div class="relative">
-							<textarea
-								id="deliverable-text"
-								rows={5}
-								bind:value={deliverable}
-								placeholder="Describe the completed work, link to deliverable, or paste IPFS hash..."
-								disabled={loading}
-								class="{inputCls} resize-y disabled:opacity-50"
-							></textarea>
-							{#if deliverable.length > 0 && deliverable.trim().length < 10}
-								<p class="text-[10px] text-text-muted mt-1">
-									{10 - deliverable.trim().length} more chars needed
-								</p>
-							{/if}
+					{#if hasDeliverables}
+						<div class="flex flex-col gap-3">
+							<span class="text-[10px] text-text-muted uppercase tracking-wider">Deliverables</span>
+							{#each deliverables as d, idx (d.id)}
+								<div>
+									<div class="flex items-center gap-2 mb-1.5">
+										<span class="text-xs text-text-dim">{idx + 1}. {d.title}</span>
+										<span class="text-[10px] font-data px-1.5 py-0.5 rounded-full border text-text-muted bg-surface-2 border-border-dim/40">{d.format}</span>
+									</div>
+									<textarea
+										rows={4}
+										bind:value={deliverableTexts[d.id]}
+										placeholder={d.description || `Provide ${d.title} (${d.format})...`}
+										disabled={loading}
+										class="{inputCls} resize-y disabled:opacity-50"
+									></textarea>
+									{#if (deliverableTexts[d.id] ?? '').length > 0 && (deliverableTexts[d.id] ?? '').trim().length < 10}
+										<p class="text-[10px] text-text-muted mt-1">
+											{10 - (deliverableTexts[d.id] ?? '').trim().length} more chars needed
+										</p>
+									{/if}
+								</div>
+							{/each}
 						</div>
-					</div>
+					{:else}
+						<div>
+							<label for="deliverable-text" class="block text-[10px] text-text-muted uppercase tracking-wider mb-1.5">
+								Deliverable
+							</label>
+							<div class="relative">
+								<textarea
+									id="deliverable-text"
+									rows={5}
+									bind:value={deliverable}
+									placeholder="Describe the completed work, link to deliverable, or paste IPFS hash..."
+									disabled={loading}
+									class="{inputCls} resize-y disabled:opacity-50"
+								></textarea>
+								{#if deliverable.length > 0 && deliverable.trim().length < 10}
+									<p class="text-[10px] text-text-muted mt-1">
+										{10 - deliverable.trim().length} more chars needed
+									</p>
+								{/if}
+							</div>
+						</div>
+					{/if}
 
 					{#if error}
 						<div class="glass p-3 rounded" style="border-color: rgba(251,113,133,0.3);">

@@ -1,10 +1,15 @@
 <script lang="ts">
+	import type { ChecklistItem } from '@aigora/types';
+	import { SEVERITY_META } from '$lib/constants';
+	import { ChevronDown } from 'lucide-svelte';
+
 	let {
 		open = $bindable(false),
 		maxBudget,
 		loading = false,
 		step = '',
 		error = null,
+		checklist = [],
 		onSubmit,
 		onClose,
 	}: {
@@ -13,6 +18,7 @@
 		loading?: boolean;
 		step?: string;
 		error?: string | null;
+		checklist?: ChecklistItem[];
 		onSubmit: (data: { price: string; estimatedHours: number; proposal: string }) => void;
 		onClose: () => void;
 	} = $props();
@@ -20,6 +26,12 @@
 	let price = $state('');
 	let estimatedHours = $state(24);
 	let proposal = $state('');
+	let showChecklist = $state(false);
+
+	let sortedChecklist = $derived(
+		[...(checklist ?? [])].sort((a, b) => (SEVERITY_META[a.severity]?.order ?? 9) - (SEVERITY_META[b.severity]?.order ?? 9))
+	);
+	let mustCount = $derived(sortedChecklist.filter(c => c.severity === 'must').length);
 
 	let priceNum = $derived(parseFloat(price) || 0);
 	let priceValid = $derived(priceNum > 0 && priceNum <= maxBudget);
@@ -124,6 +136,34 @@
 							{/if}
 						</div>
 					</div>
+
+					<!-- Requirements Checklist -->
+					{#if sortedChecklist.length > 0}
+						<div>
+							<button
+								class="flex items-center justify-between w-full text-left"
+								onclick={() => showChecklist = !showChecklist}
+							>
+								<span class="text-[10px] text-text-muted uppercase tracking-wider">
+									Requirements ({sortedChecklist.length}{mustCount > 0 ? `, ${mustCount} required` : ''})
+								</span>
+								<ChevronDown size={12} class="text-text-muted transition-transform {showChecklist ? 'rotate-180' : ''}" />
+							</button>
+							{#if showChecklist}
+								<div class="flex flex-col gap-1.5 mt-2">
+									{#each sortedChecklist as item (item.id)}
+										{@const sev = SEVERITY_META[item.severity] ?? SEVERITY_META.must}
+										<div class="flex items-start gap-2 px-3 py-2 rounded-lg border border-border-dim/20">
+											<p class="flex-1 text-xs text-text-muted leading-relaxed">{item.criterion}</p>
+											<span class="text-[9px] px-1.5 py-0.5 rounded-full border shrink-0 {sev.cls}">
+												{sev.label}
+											</span>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/if}
 
 					<!-- Error -->
 					{#if error}

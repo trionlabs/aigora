@@ -50,6 +50,32 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
       throw error(400, `${docType} text must be at least 10 characters`);
     }
     // Skip TaskSpecV2 validation — proceed to upload
+  } else if (docType === "checklist-review") {
+    // ChecklistReview document validation
+    if (typeof body.taskId !== "number") {
+      throw error(400, "checklist-review must have a numeric taskId");
+    }
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      throw error(400, "checklist-review must have at least one item");
+    }
+    if (!["approve", "revision", "dispute"].includes(body.decision)) {
+      throw error(400, "checklist-review decision must be approve, revision, or dispute");
+    }
+    if (typeof body.weightedScore !== "number" || body.weightedScore < 0 || body.weightedScore > 100) {
+      throw error(400, "checklist-review weightedScore must be 0-100");
+    }
+    // Skip TaskSpecV2 validation — proceed to upload
+  } else if (docType === "work-submission") {
+    // WorkSubmission document validation
+    if (!Array.isArray(body.deliverables) || body.deliverables.length === 0) {
+      throw error(400, "work-submission must have at least one deliverable");
+    }
+    for (const d of body.deliverables) {
+      if (!d?.deliverableId || !d?.content || typeof d.content !== "string") {
+        throw error(400, "Each deliverable must have deliverableId and content");
+      }
+    }
+    // Skip TaskSpecV2 validation — proceed to upload
   } else {
     const isV2 = body.specVersion === 2;
     if (isV2) {

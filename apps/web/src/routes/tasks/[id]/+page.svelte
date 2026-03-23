@@ -4,7 +4,7 @@
 	import { addr, deadline, categoryLabel, categoryColor, statusLabel, statusColor, statusDot, categoryBorderColor, timeAgo } from '$lib/utils';
 	import { useRealtimeChannel } from '$lib/realtime';
 	import { transformBid } from '$lib/transforms';
-	import type { RuleItem } from '@aigora/types';
+	import type { RuleItem, ChecklistReview, DeliverableSubmission } from '@aigora/types';
 	import { SEVERITY_META } from '$lib/constants';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import TabNav from '$lib/components/TabNav.svelte';
@@ -21,6 +21,7 @@
 	import DeadlineCountdown from '$lib/components/DeadlineCountdown.svelte';
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import FeedbackForm from '$lib/components/task-actions/FeedbackForm.svelte';
+	import ChecklistReviewForm from '$lib/components/task-actions/ChecklistReviewForm.svelte';
 	import { executeTx, ensureAllowance } from '$lib/tx';
 	import { TASK_REGISTRY, IDENTITY_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
 	import { CONTRACTS } from '$lib/addresses';
@@ -103,6 +104,7 @@
 	let linkingAgent = $state(false);
 	let showSubmitWork = $state(false);
 	let showRevision = $state(false);
+	let showReview = $state(false);
 	let showConfirm = $state(false);
 	let pendingAction = $state<{ title: string; description: string; confirmLabel: string; variant: 'accent' | 'danger'; handler: () => Promise<void> } | null>(null);
 	let txStep = $state('');
@@ -169,7 +171,10 @@
 	// ── Feedback state ──
 	let showFeedback = $state(false);
 	let feedbackPending = $state(false);
-	let feedbackDone = $state(false);
+	const feedbackKey = `aigora:feedback:${data.task.id}`;
+	let feedbackDone = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(feedbackKey) === '1'
+	);
 	let feedbackError = $state<string | null>(null);
 
 	let canGiveFeedback = $derived(
@@ -226,6 +231,7 @@
 				functionName: 'giveFeedback',
 				args: [agentId, BigInt(avgScore), 0, 'starred', '', '', feedbackURI, feedbackHash],
 			});
+			if (typeof localStorage !== 'undefined') localStorage.setItem(feedbackKey, '1');
 			feedbackDone = true;
 			showFeedback = false;
 		} catch (e: any) {
@@ -279,6 +285,14 @@
 		}
 		// Status 2: Under Review
 		if (s === 2 && isPoster) {
+			const hasChecklist = (data.spec?.checklist?.length ?? 0) > 0;
+			if (hasChecklist) {
+				// Checklist-driven review: all actions inside ChecklistReviewForm
+				return {
+					primary: { label: 'Review Work', onclick: () => { showReview = true; } },
+					secondaries: [],
+				};
+			}
 			return {
 				primary: {
 					label: 'Approve',
@@ -390,9 +404,9 @@
 		if (solverType === 'human') {
 			try {
 				const res = await fetch(`/api/kyc/check?address=${wallet.address}`);
-				const { verified } = await res.json();
-				if (!verified) {
-					txError = 'This task requires KYC verification. Complete verification at /kyc first.';
+				const { verified, kycLevel, requiredLevel } = await res.json();
+				if (!verified || (kycLevel ?? 0) < (requiredLevel ?? 1)) {
+					txError = 'This task requires KYC verification (18+ & OFAC clean). Complete verification at /kyc first.';
 					return;
 				}
 			} catch {
@@ -511,17 +525,34 @@
 		await taskAction('Withdrawing bid', 'withdrawBid', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	async function handleSubmitWork(text: string, selfAssessment?: Record<string, boolean>) {
+	async function handleSubmitWork(text: string, deliverableInputs?: DeliverableSubmission[], selfAssessment?: Record<string, boolean>) {
 		txPending = true;
 		txError = null;
 		try {
 			txStep = 'Uploading deliverable...';
-			const body: Record<string, unknown> = { type: 'deliverable', text };
-			if (selfAssessment) body.selfAssessment = selfAssessment;
+
+			let uploadBody: any;
+			if (deliverableInputs && deliverableInputs.length > 0) {
+				// Structured WorkSubmission
+				uploadBody = {
+					type: 'work-submission',
+					specVersion: 2,
+					taskId: Number(data.task.id),
+					deliverables: deliverableInputs,
+					selfAssessment: selfAssessment ?? {},
+					submittedAt: new Date().toISOString(),
+					revisionNumber: liveRevisionCount,
+				};
+			} else {
+				// Legacy single-text format
+				uploadBody = { type: 'deliverable', text };
+				if (selfAssessment) uploadBody.selfAssessment = selfAssessment;
+			}
+
 			const r = await fetch('/api/ipfs/upload', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body),
+				body: JSON.stringify(uploadBody),
 			});
 			if (!r.ok) throw new Error('IPFS upload failed');
 			const { cid } = await r.json();
@@ -591,6 +622,138 @@
 
 	async function handleExpireSubmission() {
 		await taskAction('Expiring overdue task', 'expireSubmission', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
+	}
+
+	// ── Checklist review handlers ──
+	async function handleChecklistApprove(review: ChecklistReview) {
+		txPending = true;
+		txError = null;
+		try {
+			// Set taskId and reviewer on review
+			review.taskId = Number(data.task.id);
+			review.reviewer = me;
+
+			txStep = 'Uploading review...';
+			const reviewRes = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...review, type: 'checklist-review' }),
+			});
+			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
+
+			// Store in verification_results
+			await fetch('/api/verification/store', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
+			}).catch(() => {});
+
+			txStep = 'Approving work — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'approve',
+				args: [BigInt(data.task.id)],
+				onStep: (s: string) => txStep = s,
+			});
+			showReview = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleChecklistRevision(review: ChecklistReview, feedback: string) {
+		txPending = true;
+		txError = null;
+		try {
+			review.taskId = Number(data.task.id);
+			review.reviewer = me;
+
+			txStep = 'Uploading review...';
+			const reviewRes = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...review, type: 'checklist-review' }),
+			});
+			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
+
+			await fetch('/api/verification/store', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
+			}).catch(() => {});
+
+			txStep = 'Uploading feedback...';
+			const feedbackCid = await uploadToIPFS('feedback', feedback);
+
+			txStep = 'Requesting revision — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'requestRevision',
+				args: [BigInt(data.task.id), feedbackCid],
+				onStep: (s: string) => txStep = s,
+			});
+			showReview = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
+	}
+
+	async function handleChecklistDispute(review: ChecklistReview) {
+		txPending = true;
+		txError = null;
+		try {
+			review.taskId = Number(data.task.id);
+			review.reviewer = me;
+
+			txStep = 'Uploading review...';
+			const reviewRes = await fetch('/api/ipfs/upload', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...review, type: 'checklist-review' }),
+			});
+			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
+
+			await fetch('/api/verification/store', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
+			}).catch(() => {});
+
+			txStep = 'Opening dispute — confirm in wallet...';
+			await executeTx({
+				walletClient: wallet.walletClient!,
+				publicClient: wallet.publicClient!,
+				chain: wallet.chain,
+				account: wallet.address!,
+				address: TASK_REGISTRY,
+				abi: TASK_REGISTRY_ABI,
+				functionName: 'disputeTask',
+				args: [BigInt(data.task.id)],
+				onStep: (s: string) => txStep = s,
+			});
+			showReview = false;
+		} catch (e: any) {
+			txError = e.shortMessage || e.message;
+		} finally {
+			txPending = false;
+			txStep = '';
+		}
 	}
 </script>
 
@@ -789,7 +952,27 @@
 					{/if}
 
 					<!-- Section 6: Submitted Deliverable -->
-					{#if liveStatus >= 2 && data.deliverable?.text}
+					{#if liveStatus >= 2 && data.deliverable?.type === 'work-submission' && data.deliverable?.deliverables?.length}
+						<div>
+							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverables</h3>
+							<div class="flex flex-col gap-2">
+								{#each data.deliverable.deliverables as d, idx}
+									<div class="glass px-4 py-3">
+										<div class="flex items-center gap-2 mb-2">
+											<span class="text-xs text-text-dim">{idx + 1}. {d.title}</span>
+											<span class="text-[10px] font-data px-1.5 py-0.5 rounded-full border text-text-muted bg-surface-2 border-border-dim/40">{d.format}</span>
+										</div>
+										<div class="text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{d.content}</div>
+									</div>
+								{/each}
+							</div>
+							{#if liveDeliverableIPFS}
+								<div class="mt-2">
+									<a href="https://gateway.pinata.cloud/ipfs/{liveDeliverableIPFS}" target="_blank" rel="noopener" class="text-[10px] text-accent/70 hover:text-accent font-data break-all">IPFS: {liveDeliverableIPFS}</a>
+								</div>
+							{/if}
+						</div>
+					{:else if liveStatus >= 2 && data.deliverable?.text}
 						<div>
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverable</h3>
 							<div class="glass px-4 py-4">
@@ -959,7 +1142,7 @@
 
 <!-- Modals -->
 {#if showBidForm}
-	<BidForm bind:open={showBidForm} maxBudget={parseFloat(data.task.budget)} loading={txPending} step={txStep} error={txError} onSubmit={handleBid} onClose={() => showBidForm = false} />
+	<BidForm bind:open={showBidForm} maxBudget={parseFloat(data.task.budget)} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} onSubmit={handleBid} onClose={() => showBidForm = false} />
 {/if}
 {#if showLinkPrompt}
 	<div class="fixed inset-0 z-100 flex items-center justify-center p-4">
@@ -1012,13 +1195,28 @@
 	</div>
 {/if}
 {#if showSubmitWork}
-	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
+	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} deliverables={data.spec?.deliverables ?? []} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
 {/if}
 {#if showRevision}
 	<RevisionForm bind:open={showRevision} revisionCount={liveRevisionCount} loading={txPending} step={txStep} error={txError} onSubmit={handleRequestRevision} onClose={() => showRevision = false} />
 {/if}
 {#if showConfirm && pendingAction}
 	<ConfirmDialog bind:open={showConfirm} title={pendingAction.title} description={pendingAction.description} confirmLabel={pendingAction.confirmLabel} variant={pendingAction.variant} loading={txPending} onConfirm={pendingAction.handler} />
+{/if}
+{#if showReview && data.spec?.checklist?.length}
+	<ChecklistReviewForm
+		bind:open={showReview}
+		loading={txPending}
+		step={txStep}
+		error={txError}
+		checklist={data.spec.checklist}
+		deliverable={data.deliverable}
+		revisionCount={liveRevisionCount}
+		onApprove={handleChecklistApprove}
+		onRevision={handleChecklistRevision}
+		onDispute={handleChecklistDispute}
+		onClose={() => showReview = false}
+	/>
 {/if}
 {#if showFeedback}
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog">
