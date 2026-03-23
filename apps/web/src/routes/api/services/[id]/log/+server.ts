@@ -3,7 +3,8 @@ import type { RequestHandler } from './$types';
 import { supabaseAdmin } from '$lib/server/supabase.server';
 import { guardSession } from '$lib/server/auth';
 import { isRateLimited } from '$lib/server/rate-limit';
-import { CAIP2_NETWORK } from '$lib/network';
+import { CAIP2_NETWORK, USDC_ADDRESS } from '$lib/network';
+import { verifyPaymentOnChain } from '$lib/server/x402-verify';
 
 /**
  * POST /api/services/[id]/log
@@ -51,7 +52,7 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
     : 0;
 
   // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
-  const { error: insertErr } = await sb.from('x402_payments').insert({
+  const { data: inserted, error: insertErr } = await sb.from('x402_payments').insert({
     service_id: serviceId,
     endpoint: service.endpoint_url,
     payer: auth.address.toLowerCase(),
@@ -62,10 +63,28 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
     status: success && amountRaw > 0 ? 1 : 0, // 1=settled (paid), 0=pending (free/failed)
     settled_at: success && amountRaw > 0 ? new Date().toISOString() : null,
     request_data: paymentReceipt ? { receipt: paymentReceipt } : null,
-  });
+  }).select('id').single();
 
   if (insertErr) {
     console.error('[x402-log] insert failed:', insertErr.message, { serviceId, payer: auth.address });
+  }
+
+  // Non-blocking: verify payment on-chain and populate tx_hash if found
+  if (inserted?.id && amountRaw > 0) {
+    verifyPaymentOnChain({
+      payer: auth.address.toLowerCase(),
+      payee,
+      amountRaw: BigInt(amountRaw),
+      usdcAddress: USDC_ADDRESS,
+    }).then(async (result) => {
+      if (result.verified && result.txHash) {
+        await sb
+          .from('x402_payments')
+          .update({ tx_hash: result.txHash })
+          .eq('id', inserted.id);
+        console.log('[x402-verify] Verified payment', inserted.id, result.txHash);
+      }
+    }).catch(() => { /* non-blocking — silent fail */ });
   }
 
   return json({ ok: true });
