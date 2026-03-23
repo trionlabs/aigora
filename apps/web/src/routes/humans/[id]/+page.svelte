@@ -16,7 +16,7 @@
 
 	let activeTab = $state('overview');
 
-	const scores = $derived(avgFeedbackScores(participant.feedbacks));
+	const scores = $derived(avgFeedbackScores(participant.feedbacks ?? []));
 	const badgeCount = $derived(participant.badges?.length || 0);
 </script>
 
@@ -56,8 +56,8 @@
 				</span>
 			</div>
 			<div class="text-[10px] text-text-muted uppercase tracking-wider mb-3">earned badges</div>
-			{#if participant.badges?.length > 0}
-				<BadgePills badges={participant.badges} />
+			{#if (participant.badges ?? []).length > 0}
+				<BadgePills badges={participant.badges ?? []} />
 			{:else}
 				<div class="text-text-dim text-sm">No badges earned yet</div>
 			{/if}
@@ -69,7 +69,7 @@
 	<TaskTable {tasks} emptyMessage="No tasks associated with this human" />
 
 {:else if activeTab === 'badges'}
-	{#if participant.badges?.length > 0}
+	{#if (participant.badges ?? []).length > 0}
 		<div class="flex flex-col gap-2">
 			{#each participant.badges as badge, i}
 				<div class="glass px-4 py-3 flex items-center justify-between ani" style="animation-delay:{i * 30}ms">

@@ -55,8 +55,8 @@ async function init(walletAddress: Hex, signMessage: (msg: string) => Promise<He
 		};
 
 		_client = await Client.create(signer, {
-			env: 'dev', // 'production' for mainnet
-		});
+			env: 'dev',
+		} as any);
 		_address = walletAddress;
 		_ready = true;
 	} catch (e: any) {

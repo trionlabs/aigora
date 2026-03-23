@@ -64,14 +64,14 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
   // ── Upsert ──
   const row = {
     task_id,
-    source,
+    source: source as string,
     reviewer: (reviewer as string).toLowerCase(),
     revision_number,
-    decision,
+    decision: decision as string,
     items,
     weighted_score,
-    ...(review_cid ? { review_cid } : {}),
-    ...(verification_hash ? { verification_hash } : {}),
+    ...(typeof review_cid === 'string' ? { review_cid } : {}),
+    ...(typeof verification_hash === 'string' ? { verification_hash } : {}),
   };
 
   const { data, error: dbError } = await sb

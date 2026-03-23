@@ -1,6 +1,6 @@
 import { supabaseAdmin as _sb } from "./supabase.server";
 import { resolveMetadata, resolveMetadataBatch, resolveTaskSpec, resolveTaskSpecBatch, type AgentMetadata } from "./metadata";
-import { transformTask, transformEscrow, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
+import { transformTask, transformEscrow, transformConversation, transformX402Payment, transformNotification, type UIAgent, type UIFeedback, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
 
 // Non-null accessor — all exported functions guard with early return before calling this
 function sb() {
@@ -16,7 +16,7 @@ function assertAddress(addr: string): string {
 
 // ── Participant transform (unified agent + human) ─
 
-function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
+function transformParticipant(raw: Record<string, any>, metadata?: AgentMetadata | null): UIAgent {
   const selfVerified = raw.self_verified ?? false;
   const chainId = raw.chain_id ?? 11142220;
   return {
@@ -46,7 +46,7 @@ function transformParticipant(raw: any, metadata?: AgentMetadata | null): any {
 
 // ── Exported: Participants (unified agents + humans) ─────────
 
-export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation'; chainId?: number }) {
+export async function fetchParticipants(params?: { limit?: number; offset?: number; filter?: 'all' | 'agents' | 'humans'; orderBy?: 'newest' | 'reputation'; chainId?: number }): Promise<UIAgent[]> {
   if (!_sb) return [];
   const col = params?.orderBy === 'reputation' ? 'reputation_score' : 'registered_at';
   const limit = params?.limit ?? 30;
@@ -103,7 +103,7 @@ export async function fetchHumans(params?: { limit?: number; orderBy?: 'newest' 
   return fetchParticipants({ ...params, filter: 'humans' });
 }
 
-export async function fetchParticipant(id: number, chainId?: number) {
+export async function fetchParticipant(id: number, chainId?: number): Promise<UIAgent | null> {
   if (!_sb) return null;
   let query = sb()
     .from("agents")
@@ -137,7 +137,7 @@ export async function fetchParticipant(id: number, chainId?: number) {
     ownerVerified: !!kycRow,
     ownerKycLevel: kycRow?.kyc_level ?? 0,
     ownerOfacClean: kycRow?.kyc_ofac_clean ?? false,
-    feedbacks: (feedbacks || []).map((f: any) => ({
+    feedbacks: (feedbacks || []).map((f: any): UIFeedback => ({
       from: f.from_address,
       quality: f.quality,
       timeliness: f.timeliness,

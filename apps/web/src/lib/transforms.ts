@@ -54,8 +54,20 @@ export interface UIEscrow {
   taskStatus: number;
 }
 
+export interface UIFeedback {
+  from: string;
+  quality: number;
+  timeliness: number;
+  accuracy: number;
+  timestamp: number;
+  tag1: string;
+  tag2: string;
+}
+
 export interface UIAgent {
   id: number;
+  chainId: number;
+  chainName: string;
   owner: string;
   wallet: string;
   metadataURI: string;
@@ -63,10 +75,20 @@ export interface UIAgent {
   feedbackCount: number;
   totalTasks: number;
   registeredAt: number;
+  selfVerified: boolean;
+  selfAgentId?: string;
+  kycLevel: number;
+  ofacClean: boolean;
+  olderThan: number | null;
   name: string;
   description: string | null;
   skills: string[];
   supportedCategories: number[];
+  ownerVerified?: boolean;
+  ownerKycLevel?: number;
+  ownerOfacClean?: boolean;
+  feedbacks?: UIFeedback[];
+  badges?: Array<{ key: string; value: string; earnedAt?: number }>;
 }
 
 // ── Shared snake_case DB → camelCase UI transforms ──

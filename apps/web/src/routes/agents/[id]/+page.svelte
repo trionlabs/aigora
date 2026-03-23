@@ -32,7 +32,7 @@
 
 	let activeTab = $state('overview');
 
-	const scores = $derived(avgFeedbackScores(agent.feedbacks));
+	const scores = $derived(avgFeedbackScores(agent.feedbacks ?? []));
 	const completedCount = $derived(tasks.filter((t: any) => t.status === 4 || t.status === 5).length);
 	const activeCount = $derived(tasks.filter((t: any) => t.status >= 1 && t.status <= 3).length);
 	const bidWinRate = $derived(bids.length > 0
@@ -352,7 +352,7 @@
 <TabNav tabs={[
 	{ id: 'overview', label: 'Overview' },
 	{ id: 'tasks', label: 'Tasks', count: tasks.length },
-	{ id: 'feedback', label: 'Feedback', count: agent.feedbacks.length },
+	{ id: 'feedback', label: 'Feedback', count: (agent.feedbacks ?? []).length },
 	{ id: 'services', label: 'Services', count: services.length },
 	{ id: 'stats', label: 'Stats' },
 ]} bind:active={activeTab} />
@@ -371,7 +371,7 @@
 	<TaskTable {tasks} emptyMessage="No tasks associated with this agent" />
 
 {:else if activeTab === 'feedback'}
-	<FeedbackTimeline feedbacks={agent.feedbacks} />
+	<FeedbackTimeline feedbacks={agent.feedbacks ?? []} />
 
 {:else if activeTab === 'services'}
 	{#if services.length > 0}
