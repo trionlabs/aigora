@@ -72,6 +72,7 @@
 
 		let success = false;
 		let paymentAmount = 0;
+		let paymentReceipt: string | null = null;
 
 		try {
 			const res = await fetchWithPayment(safeUrl, {
@@ -82,7 +83,7 @@
 
 			// Try to extract payment amount from response headers
 			const payResp = res.headers.get('PAYMENT-RESPONSE');
-			const paymentReceipt = res.headers.get('PAYMENT-RESPONSE') || null;
+			paymentReceipt = res.headers.get('PAYMENT-RESPONSE') || null;
 			if (payResp) {
 				try {
 					const parsed = JSON.parse(atob(payResp));
