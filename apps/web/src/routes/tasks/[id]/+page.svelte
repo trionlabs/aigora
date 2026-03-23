@@ -24,7 +24,7 @@
 	import ChecklistReviewForm from '$lib/components/task-actions/ChecklistReviewForm.svelte';
 	import { executeTx, ensureAllowance } from '$lib/tx';
 	import { TASK_REGISTRY, IDENTITY_REGISTRY, USDC_ADDRESS, USDC_DECIMALS, ERC20_ABI, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI } from '$lib/constants';
-	import { CONTRACTS } from '$lib/addresses';
+	import { CONTRACTS } from '$lib/network';
 	import { parseUnits, keccak256, toBytes } from 'viem';
 
 	let { data } = $props();

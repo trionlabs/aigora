@@ -4,10 +4,25 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { env } from '$env/dynamic/private';
 
 const SESSION_COOKIE = 'aigora_session';
-const SESSION_MAX_AGE = 60 * 60 * 24; // 24 hours
+const SESSION_MAX_AGE = 60 * 60 * 4; // 4 hours
 
 // HMAC signing key — must be set via SESSION_SECRET env var
 const SESSION_SECRET = env.SESSION_SECRET || crypto.randomUUID();
+
+// ── Signature replay protection ──────────────────────────────
+const usedSignatures = new Map<string, number>();
+
+function isSignatureUsed(sig: string): boolean {
+  const now = Date.now();
+  if (usedSignatures.size > 1000) {
+    for (const [k, t] of usedSignatures) {
+      if (now - t > 5 * 60 * 1000) usedSignatures.delete(k);
+    }
+  }
+  if (usedSignatures.has(sig)) return true;
+  usedSignatures.set(sig, now);
+  return false;
+}
 
 export interface Session {
   address: string;
@@ -67,6 +82,10 @@ export async function createSession(
     return { ok: false, error: 'Signature expired' };
   }
 
+  if (isSignatureUsed(signature)) {
+    return { ok: false, error: 'Signature already used' };
+  }
+
   const message = `Aigora session: ${address.toLowerCase()}:${timestamp}`;
 
   try {
@@ -89,7 +108,7 @@ export async function createSession(
     path: '/',
     httpOnly: true,
     sameSite: 'strict',
-    secure: !env.SESSION_SECRET ? false : true, // allow HTTP in dev when no secret set
+    secure: true,
     maxAge: SESSION_MAX_AGE,
   });
 
@@ -120,8 +139,9 @@ export function clearSession(cookies: Cookies) {
 }
 
 export function guardSession(cookies: Cookies): Session | Response {
-  // In dev (no SESSION_SECRET), skip auth to avoid personal_sign popup friction
-  if (!env.SESSION_SECRET) return { address: 'dev', createdAt: Date.now() };
+  if (!env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET is required — set it in environment variables');
+  }
 
   const session = getSession(cookies);
   if (!session) return new Response('Authentication required', { status: 401 });

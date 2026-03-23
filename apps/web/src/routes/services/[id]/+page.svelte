@@ -10,7 +10,7 @@
 	import type { Hex } from 'viem';
 	import { keccak256, toBytes } from 'viem';
 	import { REPUTATION_REGISTRY_ABI } from '$lib/constants';
-	import { CONTRACTS } from '$lib/addresses';
+	import { CONTRACTS } from '$lib/network';
 	import { executeTx } from '$lib/tx';
 
 	let { data } = $props();

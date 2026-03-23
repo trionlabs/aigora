@@ -4,13 +4,14 @@ import { isRateLimited } from "$lib/server/rate-limit";
 
 const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
 
-export const GET: RequestHandler = async ({ url, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (isRateLimited(getClientAddress(), 20)) {
     return json({ error: "Rate limit exceeded" }, { status: 429 });
   }
-  const sessionToken = url.searchParams.get("token");
-  if (!sessionToken) {
-    return json({ error: "token query parameter required" }, { status: 400 });
+  const body = await request.json().catch(() => ({}));
+  const sessionToken = body.token;
+  if (!sessionToken || typeof sessionToken !== 'string') {
+    return json({ error: "token required in request body" }, { status: 400 });
   }
 
   const res = await fetch(`${SELF_API_BASE}/register/status`, {

@@ -36,9 +36,20 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     return json({ id: crypto.randomUUID() });
   }
 
-  // Insert into verification_results — table may not be in generated types yet,
-  // so we use the client in a type-loose way
   const sb = supabaseAdmin as any;
+
+  // Authorization: only task poster can submit reviews
+  const { data: task } = await sb
+    .from("tasks")
+    .select("poster, accepted_bidder, status")
+    .eq("id", body.taskId)
+    .maybeSingle();
+
+  if (!task) throw error(404, "Task not found");
+  if (task.poster !== auth.address.toLowerCase()) {
+    throw error(403, "Only the task poster can submit reviews");
+  }
+
   try {
     const { error: insertError } = await sb
       .from("verification_results")

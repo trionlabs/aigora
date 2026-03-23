@@ -1,13 +1,12 @@
 import { createPublicClient, http, type Hex } from "viem";
-import { celoSepolia } from "viem/chains";
-import { CONTRACTS, USDC_ADDRESS, KYC_GATEWAY, KYC_GATEWAY_V2 } from "$lib/addresses";
+import { CONTRACTS, USDC_ADDRESS, KYC_GATEWAY, KYC_GATEWAY_V2, CHAIN } from "$lib/network";
 import { KYC_GATEWAY_V2_ABI } from "$lib/constants";
 
 export { CONTRACTS, USDC_ADDRESS };
 
 const client = createPublicClient({
-  chain: celoSepolia,
-  transport: http(celoSepolia.rpcUrls.default.http[0]),
+  chain: CHAIN,
+  transport: http(CHAIN.rpcUrls.default.http[0]),
 });
 
 export { client };

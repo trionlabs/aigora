@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EXPLORER_URL } from '$lib/network';
   import { addr } from '$lib/utils';
   let { id, name, description, address, walletAddress, registeredAt, skills, children }: {
     id: number; name: string; description?: string | null;
@@ -16,12 +17,12 @@
         <div class="text-[11px] text-text-dim mt-0.5 line-clamp-2">{description}</div>
       {/if}
       <div class="flex items-center gap-3 mt-2 flex-wrap">
-        <a href="https://celo-sepolia.blockscout.com/address/{address}" target="_blank"
+        <a href="{EXPLORER_URL}/address/{address}" target="_blank"
           class="text-[10px] text-text-muted font-data hover:text-white transition-colors">
           Owner: {addr(address)} ↗
         </a>
         {#if walletAddress && walletAddress !== address}
-          <a href="https://celo-sepolia.blockscout.com/address/{walletAddress}" target="_blank"
+          <a href="{EXPLORER_URL}/address/{walletAddress}" target="_blank"
             class="text-[10px] text-text-muted font-data hover:text-white transition-colors">
             Wallet: {addr(walletAddress)} ↗
           </a>

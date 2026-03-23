@@ -1,12 +1,11 @@
-import type { Hex } from "viem";
-import { CONTRACTS, USDC_ADDRESS as _USDC } from "$lib/addresses";
+import { CONTRACTS, USDC_ADDRESS as _USDC, USDC_FEE_ADAPTER } from "$lib/network";
 
 export const TASK_REGISTRY = CONTRACTS.taskRegistry;
 export const IDENTITY_REGISTRY = CONTRACTS.identityRegistry;
 export const USDC_ADDRESS = _USDC;
 
-// Fee currency adapter for USDC on Celo Sepolia (CIP-64)
-export const USDC_FEE_ADAPTER_SEPOLIA = "0x4822e58de6f5e485eF90df51C41CE01721331dC0" as Hex;
+// Fee currency adapter for USDC on Celo (CIP-64)
+export { USDC_FEE_ADAPTER };
 
 // USDC has 6 decimals
 export const USDC_DECIMALS = 6;

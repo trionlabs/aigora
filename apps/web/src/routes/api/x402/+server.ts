@@ -1,6 +1,8 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { env } from "$env/dynamic/private";
+import { isRateLimited } from "$lib/server/rate-limit";
+import { CHAIN } from "$lib/network";
 
 // Lazy singleton — constructed once, reused across requests
 let _cached: {
@@ -15,7 +17,8 @@ async function getX402() {
 
   const { settlePayment, facilitator } = await import("thirdweb/x402");
   const { createThirdwebClient } = await import("thirdweb");
-  const { celoSepoliaTestnet: celoSepolia } = await import("thirdweb/chains");
+  const { defineChain } = await import("thirdweb/chains");
+  const celoSepolia = defineChain(CHAIN.id);
 
   const secretKey = env.THIRDWEB_SECRET_KEY;
   if (!secretKey) throw new Error("THIRDWEB_SECRET_KEY not configured");
@@ -32,7 +35,10 @@ async function getX402() {
 
 const PRICE = "0.01";
 
-async function handleX402(request: Request, url: URL, method: string) {
+async function handleX402(request: Request, url: URL, method: string, getClientAddress: () => string) {
+  if (isRateLimited(getClientAddress(), 20)) {
+    return json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
   const paymentData =
     request.headers.get("X-PAYMENT") ||
     request.headers.get("PAYMENT-SIGNATURE") ||
@@ -75,12 +81,12 @@ async function handleX402(request: Request, url: URL, method: string) {
   } catch (err) {
     const message = (err as Error).message;
     if (message.includes("not configured")) {
-      return json({ error: "x402 not configured", hint: "Set THIRDWEB_SECRET_KEY and X402_SERVER_WALLET" }, { status: 503 });
+      return json({ error: "Payment service unavailable" }, { status: 503 });
     }
     console.error('[x402] payment failed:', message);
     return json({ error: "Payment processing failed" }, { status: 500 });
   }
 }
 
-export const GET: RequestHandler = ({ request, url }) => handleX402(request, url, "GET");
-export const POST: RequestHandler = ({ request, url }) => handleX402(request, url, "POST");
+export const GET: RequestHandler = ({ request, url, getClientAddress }) => handleX402(request, url, "GET", getClientAddress);
+export const POST: RequestHandler = ({ request, url, getClientAddress }) => handleX402(request, url, "POST", getClientAddress);

@@ -2,6 +2,7 @@
 	import { parseUnits, formatUnits } from 'viem';
 	import { beforeNavigate } from '$app/navigation';
 	import { wallet } from '$lib/wallet.svelte';
+	import { EXPLORER_URL } from '$lib/network';
 	import {
 		TASK_REGISTRY, USDC_ADDRESS, USDC_DECIMALS,
 		MIN_BUDGET_USDC, MAX_BUDGET_USDC, MIN_DEADLINE_HOURS,
@@ -372,7 +373,7 @@
 		<p class="text-text-dim text-sm mb-6">Your task is live on the marketplace</p>
 		<div class="glass px-6 py-4 mb-6 text-center">
 			<div class="text-[10px] text-text-muted uppercase tracking-wider mb-1">Transaction</div>
-			<a href="https://celo-sepolia.blockscout.com/tx/{submitState.txHash}" target="_blank" class="text-accent text-xs font-data hover:underline break-all">{submitState.txHash}</a>
+			<a href="{EXPLORER_URL}/tx/{submitState.txHash}" target="_blank" class="text-accent text-xs font-data hover:underline break-all">{submitState.txHash}</a>
 		</div>
 		<div class="flex gap-3">
 			<a href="/tasks" class="px-5 py-2.5 rounded bg-accent text-surface font-semibold text-xs hover:brightness-110 transition-all">View Tasks</a>

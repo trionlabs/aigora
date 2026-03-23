@@ -78,6 +78,11 @@ export type Database = {
           dispute_loss_count: number | null
           feedback_count: number | null
           id: number
+          kyc_level: number | null
+          kyc_nationality: string | null
+          kyc_nullifier: string | null
+          kyc_ofac_clean: boolean | null
+          kyc_older_than: number | null
           last_activity_at: number | null
           log_index: number
           metadata_fetched_at: string | null
@@ -89,7 +94,7 @@ export type Database = {
           self_agent_id: string | null
           self_verified: boolean | null
           self_verified_at: number | null
-          total_earnings_wei: string | null
+          total_earnings_wei: number | null
           total_tasks: number | null
           tx_hash: string
           wallet: string
@@ -98,6 +103,11 @@ export type Database = {
           dispute_loss_count?: number | null
           feedback_count?: number | null
           id: number
+          kyc_level?: number | null
+          kyc_nationality?: string | null
+          kyc_nullifier?: string | null
+          kyc_ofac_clean?: boolean | null
+          kyc_older_than?: number | null
           last_activity_at?: number | null
           log_index: number
           metadata_fetched_at?: string | null
@@ -109,7 +119,7 @@ export type Database = {
           self_agent_id?: string | null
           self_verified?: boolean | null
           self_verified_at?: number | null
-          total_earnings_wei?: string | null
+          total_earnings_wei?: number | null
           total_tasks?: number | null
           tx_hash: string
           wallet: string
@@ -118,6 +128,11 @@ export type Database = {
           dispute_loss_count?: number | null
           feedback_count?: number | null
           id?: number
+          kyc_level?: number | null
+          kyc_nationality?: string | null
+          kyc_nullifier?: string | null
+          kyc_ofac_clean?: boolean | null
+          kyc_older_than?: number | null
           last_activity_at?: number | null
           log_index?: number
           metadata_fetched_at?: string | null
@@ -129,7 +144,7 @@ export type Database = {
           self_agent_id?: string | null
           self_verified?: boolean | null
           self_verified_at?: number | null
-          total_earnings_wei?: string | null
+          total_earnings_wei?: number | null
           total_tasks?: number | null
           tx_hash?: string
           wallet?: string
@@ -216,10 +231,10 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "conversations_task_id_fkey"
-            columns: ["task_id"]
+            foreignKeyName: "conversations_service_id_fkey"
+            columns: ["service_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "agent_services"
             referencedColumns: ["id"]
           },
           {
@@ -227,6 +242,13 @@ export type Database = {
             columns: ["service_id"]
             isOneToOne: false
             referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -280,8 +302,8 @@ export type Database = {
           amount: number
           beneficiary: string | null
           depositor: string
-          dispute_poster_payout: string | null
-          dispute_worker_payout: string | null
+          dispute_poster_payout: number | null
+          dispute_worker_payout: number | null
           disputed_at: number | null
           fee: number
           log_index: number
@@ -297,8 +319,8 @@ export type Database = {
           amount: number
           beneficiary?: string | null
           depositor: string
-          dispute_poster_payout?: string | null
-          dispute_worker_payout?: string | null
+          dispute_poster_payout?: number | null
+          dispute_worker_payout?: number | null
           disputed_at?: number | null
           fee: number
           log_index: number
@@ -314,8 +336,8 @@ export type Database = {
           amount?: number
           beneficiary?: string | null
           depositor?: string
-          dispute_poster_payout?: string | null
-          dispute_worker_payout?: string | null
+          dispute_poster_payout?: number | null
+          dispute_worker_payout?: number | null
           disputed_at?: number | null
           fee?: number
           log_index?: number
@@ -564,6 +586,13 @@ export type Database = {
             referencedRelation: "agents"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "services_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "mv_agent_leaderboard"
+            referencedColumns: ["id"]
+          },
         ]
       }
       task_drafts: {
@@ -613,6 +642,7 @@ export type Database = {
           solver_type: string | null
           spec_ipfs: string
           status: number
+          submission_deadline: number | null
           tx_hash: string
         }
         Insert: {
@@ -637,6 +667,7 @@ export type Database = {
           solver_type?: string | null
           spec_ipfs: string
           status?: number
+          submission_deadline?: number | null
           tx_hash: string
         }
         Update: {
@@ -661,6 +692,7 @@ export type Database = {
           solver_type?: string | null
           spec_ipfs?: string
           status?: number
+          submission_deadline?: number | null
           tx_hash?: string
         }
         Relationships: []
@@ -703,8 +735,8 @@ export type Database = {
           endpoint: string
           id: string
           network: string
-          payer: string
           payee: string
+          payer: string
           request_data: Json | null
           response_status: number | null
           service_id: string
@@ -719,8 +751,8 @@ export type Database = {
           endpoint: string
           id?: string
           network?: string
-          payer: string
           payee: string
+          payer: string
           request_data?: Json | null
           response_status?: number | null
           service_id: string
@@ -735,8 +767,8 @@ export type Database = {
           endpoint?: string
           id?: string
           network?: string
-          payer?: string
           payee?: string
+          payer?: string
           request_data?: Json | null
           response_status?: number | null
           service_id?: string
@@ -745,6 +777,13 @@ export type Database = {
           tx_hash?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "x402_payments_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "agent_services"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "x402_payments_service_id_fkey"
             columns: ["service_id"]
@@ -758,22 +797,98 @@ export type Database = {
     Views: {
       agent_services: {
         Row: {
-          id: string | null
           agent_id: number | null
+          category: string | null
+          created_at: string | null
+          currency: string | null
+          description: string | null
+          id: string | null
+          is_active: boolean | null
+          price: string | null
           type: string | null
           url: string | null
-          description: string | null
-          price: string | null
-          currency: string | null
-          category: string | null
-          is_active: boolean | null
-          created_at: string | null
+        }
+        Insert: {
+          agent_id?: number | null
+          category?: never
+          created_at?: string | null
+          currency?: never
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          price?: string | null
+          type?: string | null
+          url?: string | null
+        }
+        Update: {
+          agent_id?: number | null
+          category?: never
+          created_at?: string | null
+          currency?: never
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          price?: string | null
+          type?: string | null
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "services_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "services_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "mv_agent_leaderboard"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mv_agent_leaderboard: {
+        Row: {
+          active_services: number | null
+          completed_tasks: number | null
+          feedback_count: number | null
+          id: number | null
+          metadata_json: Json | null
+          metadata_uri: string | null
+          owner: string | null
+          reputation_score: number | null
+          total_earned_escrow: number | null
+          total_earned_x402: number | null
+          wallet: string | null
+        }
+        Relationships: []
+      }
+      mv_platform_stats: {
+        Row: {
+          active_services: number | null
+          completed_tasks: number | null
+          open_disputes: number | null
+          open_tasks: number | null
+          total_agents: number | null
+          total_disputes: number | null
+          total_escrow_volume: number | null
+          total_fees: number | null
+          total_tasks: number | null
+          total_x402_payments: number | null
+          total_x402_volume: number | null
         }
         Relationships: []
       }
     }
     Functions: {
-      get_stats: { Args: Record<string, never>; Returns: Json }
+      get_dashboard: { Args: { wallet_addr: string }; Returns: Json }
+      get_stats: { Args: never; Returns: Json }
+      increment_agent_earnings: {
+        Args: { p_task_id: number; p_wallet: string }
+        Returns: undefined
+      }
       increment_feedback_count: {
         Args: { p_agent_address: string }
         Returns: undefined
@@ -782,16 +897,9 @@ export type Database = {
         Args: { p_agent_id: number }
         Returns: undefined
       }
-      increment_agent_earnings: {
-        Args: { p_wallet: string; p_task_id: number }
-        Returns: undefined
-      }
-      refresh_materialized_views: {
-        Args: Record<string, never>
-        Returns: undefined
-      }
-      release_indexer_lock: { Args: Record<string, never>; Returns: undefined }
-      try_acquire_indexer_lock: { Args: Record<string, never>; Returns: boolean }
+      refresh_materialized_views: { Args: never; Returns: undefined }
+      release_indexer_lock: { Args: never; Returns: undefined }
+      try_acquire_indexer_lock: { Args: never; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
@@ -927,3 +1035,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+

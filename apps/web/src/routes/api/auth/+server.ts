@@ -17,11 +17,17 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   }
 
   const { address, signature, timestamp } = body;
-  if (!address || !signature || !timestamp) {
-    return json({ ok: false, error: 'Missing address, signature, or timestamp' }, { status: 400 });
+  if (typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    return json({ ok: false, error: 'Invalid address format' }, { status: 400 });
+  }
+  if (typeof signature !== 'string' || !signature.startsWith('0x')) {
+    return json({ ok: false, error: 'Invalid signature format' }, { status: 400 });
+  }
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    return json({ ok: false, error: 'Invalid timestamp' }, { status: 400 });
   }
 
-  const result = await createSession(cookies, address, signature, timestamp);
+  const result = await createSession(cookies, address, signature as `0x${string}`, timestamp);
   if (!result.ok) {
     return json({ ok: false, error: result.error }, { status: 401 });
   }

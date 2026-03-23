@@ -2,6 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { wallet } from '$lib/wallet.svelte';
+	import { EXPLORER_URL } from '$lib/network';
 	import { xmtp } from '$lib/xmtp.svelte';
 	import { addr, timeAgo } from '$lib/utils';
 	import { MessageSquare, Send, Loader2, ArrowUpRight, CheckCircle, ExternalLink } from 'lucide-svelte';
@@ -176,7 +177,7 @@
 									<div class="flex-1 min-w-0">
 										<p class="text-[10px] text-text-muted">Transaction</p>
 										<a
-											href="https://celoscan.io/tx/{msg.content.transactionReference.transactionHash}"
+											href="{EXPLORER_URL}/tx/{msg.content.transactionReference.transactionHash}"
 											target="_blank"
 											rel="noopener noreferrer"
 											class="text-[10px] text-accent font-data truncate block hover:underline"

@@ -1,7 +1,6 @@
 import { createPublicClient, http, type Hex } from 'viem';
-import { celoSepolia } from 'viem/chains';
 import { supabase } from '$lib/supabase';
-import { CONTRACTS } from '$lib/addresses';
+import { CONTRACTS, CHAIN } from '$lib/network';
 import { transformTask, transformBid, transformEscrow, groupBidsByTask, transformNotification, type UITask, type UIEscrow, type UIService, type UINotification } from '$lib/transforms';
 
 const ADDR_RE = /^0x[a-fA-F0-9]{40}$/;
@@ -15,8 +14,8 @@ export interface ReputationBreakdown {
 }
 
 const rpcClient = createPublicClient({
-  chain: celoSepolia,
-  transport: http(celoSepolia.rpcUrls.default.http[0]),
+  chain: CHAIN,
+  transport: http(CHAIN.rpcUrls.default.http[0]),
 });
 
 // ERC-8004 Reputation Registry ABI (real deployed contract)

@@ -1,6 +1,7 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { isRateLimited } from "$lib/server/rate-limit";
+import { SELF_CONFIG } from "$lib/network";
 
 const SELF_API_BASE = "https://app.ai.self.xyz/api/agent";
 
@@ -16,8 +17,16 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     return json({ error: "agentName and humanAddress are required" }, { status: 400 });
   }
 
+  if (typeof agentName !== 'string' || agentName.length > 100) {
+    return json({ error: "Agent name must be a string (max 100 chars)" }, { status: 400 });
+  }
+
   if (typeof humanAddress !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(humanAddress)) {
     return json({ error: "Valid Ethereum address required" }, { status: 400 });
+  }
+
+  if (level !== undefined && (typeof level !== 'number' || level < 1 || level > 3)) {
+    return json({ error: "Level must be 1, 2, or 3" }, { status: 400 });
   }
 
   const disclosures: Record<string, unknown> = {};
@@ -34,7 +43,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       mode: "linked",
-      network: "testnet",
+      network: SELF_CONFIG.network,
       humanAddress,
       disclosures,
       agentName,

@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { supabaseAdmin } from '$lib/server/supabase.server';
 import { guardSession } from '$lib/server/auth';
 import { isRateLimited } from '$lib/server/rate-limit';
+import { CAIP2_NETWORK } from '$lib/network';
 
 /**
  * POST /api/services/[id]/log
@@ -45,6 +46,11 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
     : 0;
   const paymentReceipt = typeof body.paymentReceipt === 'string' ? body.paymentReceipt : null;
 
+  // Require payment receipt for paid calls (prevent fabricated earnings)
+  if (amountRaw > 0 && !paymentReceipt) {
+    throw error(400, 'Payment receipt required for paid calls');
+  }
+
   // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
   const { error: insertErr } = await sb.from('x402_payments').insert({
     service_id: serviceId,
@@ -53,7 +59,7 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
     payee,
     amount_raw: amountRaw,
     asset: 'USDC',
-    network: 'eip155:11142220',
+    network: CAIP2_NETWORK,
     status: success && amountRaw > 0 ? 1 : 0, // 1=settled (paid), 0=pending (free/failed)
     settled_at: success && amountRaw > 0 ? new Date().toISOString() : null,
     request_data: paymentReceipt ? { receipt: paymentReceipt } : null,

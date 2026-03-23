@@ -7,8 +7,10 @@ import {
   type PublicClient,
   type Hex,
 } from "viem";
-import { celoSepolia } from "viem/chains";
 import { initX402Client, clearX402Client } from "./x402-client";
+import { CHAIN } from "$lib/network";
+
+const targetChain = CHAIN;
 
 let address = $state<Hex | null>(null);
 let chainId = $state<number | null>(null);
@@ -83,17 +85,17 @@ async function connect(): Promise<void> {
       await provider.request({ method: "eth_chainId" })
     );
 
-    if (currentChainId !== celoSepolia.id) {
-      const chainIdHex = `0x${celoSepolia.id.toString(16)}`;
+    if (currentChainId !== targetChain.id) {
+      const chainIdHex = `0x${targetChain.id.toString(16)}`;
       try {
         await provider.request({
           method: "wallet_addEthereumChain",
           params: [{
             chainId: chainIdHex,
-            chainName: celoSepolia.name,
-            nativeCurrency: celoSepolia.nativeCurrency,
-            rpcUrls: [celoSepolia.rpcUrls.default.http[0]],
-            blockExplorerUrls: [celoSepolia.blockExplorers.default.url],
+            chainName: targetChain.name,
+            nativeCurrency: targetChain.nativeCurrency,
+            rpcUrls: [targetChain.rpcUrls.default.http[0]],
+            blockExplorerUrls: [targetChain.blockExplorers.default.url],
           }],
         });
       } catch (addError: any) {
@@ -107,17 +109,17 @@ async function connect(): Promise<void> {
 
     walletClient = createWalletClient({
       account: accounts[0],
-      chain: celoSepolia,
+      chain: targetChain,
       transport: custom(provider),
     });
 
     publicClient = createPublicClient({
-      chain: celoSepolia,
-      transport: http(celoSepolia.rpcUrls.default.http[0]),
+      chain: targetChain,
+      transport: http(targetChain.rpcUrls.default.http[0]),
     }) as unknown as PublicClient;
 
     address = accounts[0];
-    chainId = celoSepolia.id;
+    chainId = targetChain.id;
 
     // Create authenticated session (sign message → verify on server → set cookie)
     await createAuthSession(accounts[0], provider);
@@ -174,5 +176,5 @@ export const wallet = {
   get shortAddress() { return shortAddress(address); },
   connect,
   disconnect,
-  chain: celoSepolia,
+  chain: targetChain,
 };

@@ -4,11 +4,10 @@
  * Uses @x402/core server abstractions with thirdweb facilitator for Celo.
  * Pattern: wrap your handler with withPaywall() to add 402 payment gate.
  */
-import { USDC_ADDRESS } from '$lib/addresses';
+import { USDC_ADDRESS, CAIP2_NETWORK } from '$lib/network';
 import { supabaseAdmin } from './supabase.server';
 
-// Celo Sepolia CAIP-2 identifier
-const NETWORK = 'eip155:11142220';
+const NETWORK = CAIP2_NETWORK;
 
 // Thirdweb facilitator URL for Celo
 const FACILITATOR_URL = 'https://x402.org/facilitator';
