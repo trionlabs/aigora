@@ -636,29 +636,55 @@
 		await taskAction('Expiring overdue task', 'expireSubmission', [BigInt(data.task.id)], { closeModal: () => { showConfirm = false; } });
 	}
 
-	// ── Checklist review handlers ──
+	// ── Checklist review handlers (fully decentralized: IPFS + on-chain, no server storage) ──
+
+	/** Upload review to IPFS, compute hash, return { cid, hash } */
+	async function uploadReviewToIPFS(review: ChecklistReview): Promise<{ cid: string; hash: `0x${string}` }> {
+		const reviewJSON = JSON.stringify(review);
+		const hash = keccak256(toBytes(reviewJSON));
+		const res = await fetch('/api/ipfs/upload', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ...review, type: 'checklist-review' }),
+		});
+		if (!res.ok) throw new Error('Failed to upload review to IPFS');
+		const { cid } = await res.json();
+		return { cid, hash };
+	}
+
+	/** Anchor review on-chain via giveFeedback (ERC-8004 trust commitment) */
+	async function anchorVerification(reviewCid: string, reportHash: `0x${string}`, score: number) {
+		if (!liveAcceptedBidder || !wallet.publicClient || !wallet.walletClient) return;
+		const agentId = await wallet.publicClient.readContract({
+			address: CONTRACTS.identityRegistry,
+			abi: IDENTITY_LOOKUP_ABI,
+			functionName: 'getAgentId',
+			args: [liveAcceptedBidder as `0x${string}`],
+		}) as bigint;
+		if (!agentId || agentId === 0n) return;
+		const catLabel = (categoryLabel[data.task.category] ?? '').toLowerCase();
+		await executeTx({
+			walletClient: wallet.walletClient,
+			publicClient: wallet.publicClient,
+			chain: wallet.chain,
+			account: wallet.address!,
+			address: CONTRACTS.reputationRegistry,
+			abi: REPUTATION_REGISTRY_ABI,
+			functionName: 'giveFeedback',
+			args: [agentId, BigInt(score), 0, 'task-verification', catLabel, '', reviewCid, reportHash],
+			onStep: (s: string) => txStep = s,
+		});
+	}
+
 	async function handleChecklistApprove(review: ChecklistReview) {
 		txPending = true;
 		txError = null;
 		try {
-			// Set taskId and reviewer on review
 			review.taskId = Number(data.task.id);
 			review.reviewer = me;
 
-			txStep = 'Uploading review...';
-			const reviewRes = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ ...review, type: 'checklist-review' }),
-			});
-			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
-
-			// Store in verification_results
-			await fetch('/api/verification/store', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
-			}).catch(() => {});
+			txStep = 'Uploading review to IPFS...';
+			const { cid: reviewCid, hash: reportHash } = await uploadReviewToIPFS(review);
 
 			txStep = 'Approving work — confirm in wallet...';
 			await executeTx({
@@ -672,6 +698,15 @@
 				args: [BigInt(data.task.id)],
 				onStep: (s: string) => txStep = s,
 			});
+
+			// Anchor verification on-chain via ERC-8004 giveFeedback
+			try {
+				txStep = 'Anchoring verification on-chain...';
+				await anchorVerification(reviewCid, reportHash, review.weightedScore);
+			} catch (e) {
+				console.warn('[review] Verification anchor failed (non-fatal):', e);
+			}
+
 			showReview = false;
 		} catch (e: any) {
 			txError = e.shortMessage || e.message;
@@ -688,19 +723,8 @@
 			review.taskId = Number(data.task.id);
 			review.reviewer = me;
 
-			txStep = 'Uploading review...';
-			const reviewRes = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ ...review, type: 'checklist-review' }),
-			});
-			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
-
-			await fetch('/api/verification/store', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
-			}).catch(() => {});
+			txStep = 'Uploading review to IPFS...';
+			const { cid: reviewCid, hash: reportHash } = await uploadReviewToIPFS(review);
 
 			txStep = 'Uploading feedback...';
 			const feedbackCid = await uploadToIPFS('feedback', feedback);
@@ -717,6 +741,15 @@
 				args: [BigInt(data.task.id), feedbackCid],
 				onStep: (s: string) => txStep = s,
 			});
+
+			// Anchor revision review on-chain
+			try {
+				txStep = 'Anchoring review on-chain...';
+				await anchorVerification(reviewCid, reportHash, review.weightedScore);
+			} catch (e) {
+				console.warn('[review] Verification anchor failed (non-fatal):', e);
+			}
+
 			showReview = false;
 		} catch (e: any) {
 			txError = e.shortMessage || e.message;
@@ -733,19 +766,8 @@
 			review.taskId = Number(data.task.id);
 			review.reviewer = me;
 
-			txStep = 'Uploading review...';
-			const reviewRes = await fetch('/api/ipfs/upload', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ ...review, type: 'checklist-review' }),
-			});
-			const reviewCid = reviewRes.ok ? (await reviewRes.json()).cid : null;
-
-			await fetch('/api/verification/store', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ taskId: Number(data.task.id), review, reviewCid }),
-			}).catch(() => {});
+			txStep = 'Uploading review to IPFS...';
+			const { cid: reviewCid, hash: reportHash } = await uploadReviewToIPFS(review);
 
 			txStep = 'Opening dispute — confirm in wallet...';
 			await executeTx({
@@ -759,6 +781,15 @@
 				args: [BigInt(data.task.id)],
 				onStep: (s: string) => txStep = s,
 			});
+
+			// Anchor dispute review on-chain
+			try {
+				txStep = 'Anchoring review on-chain...';
+				await anchorVerification(reviewCid, reportHash, review.weightedScore);
+			} catch (e) {
+				console.warn('[review] Verification anchor failed (non-fatal):', e);
+			}
+
 			showReview = false;
 		} catch (e: any) {
 			txError = e.shortMessage || e.message;

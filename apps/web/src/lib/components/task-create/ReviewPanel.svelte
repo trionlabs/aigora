@@ -7,7 +7,7 @@
 	import DeliverableEditor from './DeliverableEditor.svelte';
 	import ChatPanel from './ChatPanel.svelte';
 	import {
-		MIN_BUDGET_USDC, MAX_BUDGET_USDC, BUDGET_REGEX,
+		MIN_BUDGET_USDC, MAX_BUDGET_USDC, BUDGET_REGEX, DEFAULT_PLATFORM_FEE_BPS,
 	} from '$lib/constants';
 
 	let {
@@ -20,6 +20,7 @@
 		submitting = false,
 		budgetSuggestion,
 		walletConnected = false,
+		platformFeeBps,
 	}: {
 		draft: TaskDraft;
 		messages: ChatMessage[];
@@ -30,12 +31,14 @@
 		submitting: boolean;
 		budgetSuggestion?: { min: number; max: number; reasoning: string } | null;
 		walletConnected: boolean;
+		platformFeeBps?: number;
 	} = $props();
 
 	let budgetNum = $derived(draft.budget ? parseFloat(draft.budget) : 0);
 	let budgetValid = $derived(draft.budget === '' || (BUDGET_REGEX.test(draft.budget) && !isNaN(budgetNum)));
-	let fee = $derived(budgetNum > 0 ? (budgetNum * 0.025).toFixed(4) : '0');
-	let workerReceives = $derived(budgetNum > 0 ? (budgetNum * 0.975).toFixed(4) : '0');
+	let feeRate = $derived((platformFeeBps ?? DEFAULT_PLATFORM_FEE_BPS) / 10_000);
+	let fee = $derived(budgetNum > 0 ? (budgetNum * feeRate).toFixed(4) : '0');
+	let workerReceives = $derived(budgetNum > 0 ? (budgetNum * (1 - feeRate)).toFixed(4) : '0');
 
 	let submitBlocker = $derived.by(() => {
 		if (!draft.title || draft.title.length < 3) return 'Title is too short';
@@ -215,7 +218,7 @@
 					<span class="font-data text-white">{draft.budget} USDC</span>
 				</div>
 				<div class="flex justify-between text-text-dim">
-					<span>Fee (2.5%)</span>
+					<span>Fee ({(feeRate * 100).toFixed(1)}%)</span>
 					<span class="font-data text-amber-400">-{fee}</span>
 				</div>
 				<div class="flex justify-between text-text-dim">

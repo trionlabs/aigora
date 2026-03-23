@@ -21,6 +21,8 @@
 
 	import { browser } from '$app/environment';
 
+	let { data } = $props();
+
 	const DRAFT_KEY = 'aigora:task-draft';
 
 	function loadDraft(): TaskDraft {
@@ -410,6 +412,7 @@
 		submitting={false}
 		walletConnected={wallet.isConnected}
 		{budgetSuggestion}
+		platformFeeBps={data.platformFeeBps}
 	/>
 
 {:else}
