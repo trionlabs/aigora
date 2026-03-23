@@ -8,7 +8,7 @@ import {
   type Hex,
 } from "viem";
 import { initX402Client, clearX402Client } from "./x402-client";
-import { CHAIN } from "$lib/network";
+import { CHAIN, CAIP2_NETWORK } from "$lib/network";
 
 const targetChain = CHAIN;
 
@@ -125,7 +125,12 @@ async function connect(): Promise<void> {
     await createAuthSession(accounts[0], provider);
 
     // Init x402 client for micropayments (uses wallet's viem signer)
-    try { initX402Client(walletClient); } catch { /* x402 optional */ }
+    // Must pass CAIP2_NETWORK so client registers for the same chain as server
+    try {
+      initX402Client(walletClient, CAIP2_NETWORK);
+    } catch (e) {
+      console.warn('[wallet] x402 init failed (non-fatal):', (e as Error).message);
+    }
 
     // Clean up any previous listeners before adding new ones
     removeListeners();
@@ -135,6 +140,10 @@ async function connect(): Promise<void> {
       else {
         address = accs[0];
         createAuthSession(accs[0], provider);
+        // Re-init x402 with new account's signer
+        if (walletClient) {
+          try { initX402Client(walletClient, CAIP2_NETWORK); } catch {}
+        }
       }
     };
     chainHandler = () => window.location.reload();
