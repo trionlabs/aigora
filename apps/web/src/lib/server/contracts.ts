@@ -1,6 +1,6 @@
-import { createPublicClient, http, type Hex } from "viem";
+import { createPublicClient, http, zeroAddress, type Hex } from "viem";
 import { CONTRACTS, USDC_ADDRESS, KYC_GATEWAY, KYC_GATEWAY_V2, CHAIN } from "$lib/network";
-import { KYC_GATEWAY_V2_ABI } from "$lib/constants";
+import { KYC_GATEWAY_V2_ABI, IDENTITY_LOOKUP_ABI, REPUTATION_REGISTRY_ABI, DEFAULT_PLATFORM_FEE_BPS, DEFAULT_MAX_REVISIONS, DEFAULT_REVIEW_TIMEOUT } from "$lib/constants";
 
 export { CONTRACTS, USDC_ADDRESS };
 
@@ -11,7 +11,7 @@ const client = createPublicClient({
 
 export { client };
 
-// ── ABIs (only what's still needed) ─────────────────────────
+// ── ABIs (only what's not in constants.ts) ──────────────────
 
 const HubABI = [
   { inputs: [], name: "platformFeeBps", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
@@ -19,37 +19,37 @@ const HubABI = [
   { inputs: [], name: "reviewTimeout", outputs: [{ type: "uint256" }], stateMutability: "view", type: "function" },
 ] as const;
 
-// ERC-8004 Reputation Registry ABI
-const ReputationRegistryABI = [
-  { inputs: [{ name: "agentId", type: "uint256" }], name: "getClients", outputs: [{ name: "", type: "address[]" }], stateMutability: "view", type: "function" },
-  { inputs: [{ name: "agentId", type: "uint256" }, { name: "clientAddresses", type: "address[]" }, { name: "tag1", type: "string" }, { name: "tag2", type: "string" }], name: "getSummary", outputs: [{ name: "count", type: "uint64" }, { name: "summaryValue", type: "int128" }, { name: "summaryValueDecimals", type: "uint8" }], stateMutability: "view", type: "function" },
-] as const;
-
-const IdentityLookupABI = [
-  { inputs: [{ name: "owner", type: "address" }], name: "getAgentId", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" },
-] as const;
-
 const KYCGatewayABI = [
   { inputs: [{ name: "account", type: "address" }], name: "isVerified", outputs: [{ type: "bool" }], stateMutability: "view", type: "function" },
 ] as const;
 
 
-// ── Protocol Parameters (always from RPC — not indexed) ─────
+// ── Protocol Parameters (cached 10min — rarely changes) ─────
+
+const PARAMS_TTL = 10 * 60 * 1000;
+let _paramsCache: { data: ReturnType<typeof _fetchProtocolParams> extends Promise<infer T> ? T : never; ts: number } | null = null;
+
+async function _fetchProtocolParams() {
+  const [feeBps, maxRevisions, reviewTimeout] = await Promise.all([
+    client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "platformFeeBps" }),
+    client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "maxRevisions" }),
+    client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "reviewTimeout" }),
+  ]);
+  return {
+    platformFeeBps: Number(feeBps),
+    maxRevisions: Number(maxRevisions),
+    reviewTimeout: Number(reviewTimeout),
+  };
+}
 
 export async function getProtocolParams() {
+  if (_paramsCache && Date.now() - _paramsCache.ts < PARAMS_TTL) return _paramsCache.data;
   try {
-    const [feeBps, maxRevisions, reviewTimeout] = await Promise.all([
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "platformFeeBps" }),
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "maxRevisions" }),
-      client.readContract({ address: CONTRACTS.aigoraHub, abi: HubABI, functionName: "reviewTimeout" }),
-    ]);
-    return {
-      platformFeeBps: Number(feeBps),
-      maxRevisions: Number(maxRevisions),
-      reviewTimeout: Number(reviewTimeout),
-    };
+    const data = await _fetchProtocolParams();
+    _paramsCache = { data, ts: Date.now() };
+    return data;
   } catch {
-    return { platformFeeBps: 250, maxRevisions: 3, reviewTimeout: 86400 };
+    return _paramsCache?.data ?? { platformFeeBps: DEFAULT_PLATFORM_FEE_BPS, maxRevisions: DEFAULT_MAX_REVISIONS, reviewTimeout: DEFAULT_REVIEW_TIMEOUT };
   }
 }
 
@@ -63,7 +63,7 @@ export async function getReputationBreakdown(address: Hex) {
     try {
       agentId = await client.readContract({
         address: CONTRACTS.identityRegistry,
-        abi: IdentityLookupABI,
+        abi: IDENTITY_LOOKUP_ABI,
         functionName: "getAgentId",
         args: [address],
       }) as bigint;
@@ -73,7 +73,7 @@ export async function getReputationBreakdown(address: Hex) {
     // 2. Get feedback clients
     const clients = await client.readContract({
       address: CONTRACTS.reputationRegistry,
-      abi: ReputationRegistryABI,
+      abi: REPUTATION_REGISTRY_ABI,
       functionName: "getClients",
       args: [agentId],
     }) as readonly `0x${string}`[];
@@ -82,7 +82,7 @@ export async function getReputationBreakdown(address: Hex) {
     // 3. Get aggregated summary
     const [count, summaryValue, decimals] = await client.readContract({
       address: CONTRACTS.reputationRegistry,
-      abi: ReputationRegistryABI,
+      abi: REPUTATION_REGISTRY_ABI,
       functionName: "getSummary",
       args: [agentId, [...clients], "", ""],
     }) as readonly [bigint, bigint, number];
@@ -100,23 +100,23 @@ export async function getReputationBreakdown(address: Hex) {
 
 export async function getKYCStatus(ownerAddress: string): Promise<{ verified: boolean; kycLevel: number }> {
   // Try V2 first (granular attributes)
-  if (KYC_GATEWAY_V2 !== "0x0000000000000000000000000000000000000000") {
+  if (KYC_GATEWAY_V2 !== zeroAddress) {
     try {
-      const level = await client.readContract({
+      const level = Number(await client.readContract({
         address: KYC_GATEWAY_V2, abi: KYC_GATEWAY_V2_ABI, functionName: "getKYCLevel", args: [ownerAddress as Hex],
-      }) as number;
-      if (Number(level) > 0) {
-        return { verified: true, kycLevel: Number(level) };
+      }));
+      if (level > 0) {
+        return { verified: true, kycLevel: level };
       }
     } catch { /* V2 not available or address not found */ }
   }
 
   // Fall back to V1
-  if (KYC_GATEWAY !== "0x0000000000000000000000000000000000000000") {
+  if (KYC_GATEWAY !== zeroAddress) {
     try {
       const verified = await client.readContract({
         address: KYC_GATEWAY, abi: KYCGatewayABI, functionName: "isVerified", args: [ownerAddress as Hex],
-      });
+      }) as boolean;
       return { verified, kycLevel: verified ? 1 : 0 };
     } catch { /* V1 not available */ }
   }

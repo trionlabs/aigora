@@ -2,6 +2,7 @@
 	import {
 		IDENTITY_REGISTRY, TASK_REGISTRY,
 		AGENT_PROFILE_ABI, SET_AGENT_ID_ABI,
+		parseAgentIdFromReceipt,
 	} from '$lib/constants';
 	import { wallet } from '$lib/wallet.svelte';
 	import type { ProfileData } from '$lib/types/agent-profile';
@@ -57,22 +58,9 @@
 			const { cid } = await uploadRes.json();
 			progress = 30;
 
-			// Step 2: Simulate to get agentId
-			step = 'Preparing registration...';
-			progress = 40;
-
-			const { result: agentId } = await wallet.publicClient.simulateContract({
-				address: IDENTITY_REGISTRY,
-				abi: AGENT_PROFILE_ABI,
-				functionName: 'register',
-				args: [cid],
-				account: wallet.address,
-			});
-			progress = 50;
-
-			// Step 3: Register on Identity Registry
+			// Step 2: Register on Identity Registry
 			step = 'Registering on ERC-8004 (1/2)...';
-			progress = 55;
+			progress = 45;
 
 			const regHash = await wallet.walletClient.writeContract({
 				address: IDENTITY_REGISTRY,
@@ -82,10 +70,13 @@
 				account: wallet.address!,
 				chain: wallet.chain,
 			});
-			await wallet.publicClient.waitForTransactionReceipt({ hash: regHash });
+			const receipt = await wallet.publicClient.waitForTransactionReceipt({ hash: regHash });
+			progress = 65;
+
+			const agentId = parseAgentIdFromReceipt(receipt);
 			progress = 75;
 
-			// Step 4: Link to TaskRegistry
+			// Step 3: Link to TaskRegistry
 			step = 'Linking to marketplace (2/2)...';
 			progress = 80;
 
@@ -101,7 +92,7 @@
 			progress = 100;
 
 			step = 'Done!';
-			onComplete(agentId as bigint, regHash);
+			onComplete(agentId, regHash);
 		} catch (e: any) {
 			regError = e.shortMessage || e.message || 'Registration failed';
 			progress = 0;

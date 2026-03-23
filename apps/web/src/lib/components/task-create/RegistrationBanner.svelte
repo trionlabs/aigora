@@ -2,6 +2,7 @@
 	import {
 		IDENTITY_REGISTRY, TASK_REGISTRY,
 		AGENT_PROFILE_ABI, SET_AGENT_ID_ABI, TASK_REGISTRY_ABI,
+		parseAgentIdFromReceipt,
 	} from '$lib/constants';
 
 	type Wallet = {
@@ -48,15 +49,6 @@
 		registering = true;
 		error = null;
 		try {
-			step = 'Simulating registration...';
-			const { result: agentId } = await wallet.publicClient.simulateContract({
-				address: IDENTITY_REGISTRY,
-				abi: AGENT_PROFILE_ABI,
-				functionName: 'register',
-				args: ['ipfs://browser-user'],
-				account: wallet.address,
-			});
-
 			step = 'Registering identity (1/2)...';
 			const regHash = await wallet.walletClient.writeContract({
 				address: IDENTITY_REGISTRY,
@@ -65,7 +57,9 @@
 				args: ['ipfs://browser-user'],
 				chain: wallet.chain,
 			});
-			await wallet.publicClient.waitForTransactionReceipt({ hash: regHash });
+			const receipt = await wallet.publicClient.waitForTransactionReceipt({ hash: regHash });
+
+			const agentId = parseAgentIdFromReceipt(receipt);
 
 			step = 'Linking agent ID (2/2)...';
 			const linkHash = await wallet.walletClient.writeContract({

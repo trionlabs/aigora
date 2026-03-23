@@ -20,6 +20,11 @@ export const MAX_WIZARD_MESSAGES = 10;
 // Budget validation regex (no leading zeros, max 6 decimals)
 export const BUDGET_REGEX = /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/;
 
+// Protocol defaults (must match AigoraHub constructor args in deploy.ts)
+export const DEFAULT_PLATFORM_FEE_BPS = 250; // 2.5%
+export const DEFAULT_MAX_REVISIONS = 3;
+export const DEFAULT_REVIEW_TIMEOUT = 86400; // 24 hours in seconds
+
 // ABI fragments
 export const ERC20_ABI = [
   {
@@ -253,7 +258,7 @@ export const IDENTITY_LOOKUP_ABI = [
   },
 ] as const;
 
-// ERC-8004 Reputation Registry — giveFeedback
+// ERC-8004 Reputation Registry — write + read
 export const REPUTATION_REGISTRY_ABI = [
   {
     name: "giveFeedback",
@@ -271,6 +276,29 @@ export const REPUTATION_REGISTRY_ABI = [
     ],
     outputs: [],
   },
+  {
+    name: "getClients",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    outputs: [{ name: "", type: "address[]" }],
+  },
+  {
+    name: "getSummary",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "agentId", type: "uint256" },
+      { name: "clientAddresses", type: "address[]" },
+      { name: "tag1", type: "string" },
+      { name: "tag2", type: "string" },
+    ],
+    outputs: [
+      { name: "count", type: "uint64" },
+      { name: "summaryValue", type: "int128" },
+      { name: "summaryValueDecimals", type: "uint8" },
+    ],
+  },
 ] as const;
 
 // TaskRegistry.setAgentId — link agent to task posting
@@ -283,6 +311,27 @@ export const SET_AGENT_ID_ABI = [
     outputs: [],
   },
 ] as const;
+
+// ERC-721 Transfer event — used to extract agentId (tokenId) from registration receipts
+export const ERC721_TRANSFER_ABI = [{
+  type: 'event',
+  name: 'Transfer',
+  inputs: [
+    { name: 'from', type: 'address', indexed: true },
+    { name: 'to', type: 'address', indexed: true },
+    { name: 'tokenId', type: 'uint256', indexed: true },
+  ],
+}] as const;
+
+import { parseEventLogs } from 'viem';
+import type { TransactionReceipt } from 'viem';
+
+/** Extract agentId (tokenId) from an ERC-721 Transfer event in a tx receipt */
+export function parseAgentIdFromReceipt(receipt: TransactionReceipt): bigint {
+  const logs = parseEventLogs({ abi: ERC721_TRANSFER_ABI, logs: receipt.logs, eventName: 'Transfer' });
+  if (!logs.length) throw new Error('Registration succeeded but no Transfer event found');
+  return logs[0].args.tokenId;
+}
 
 // ── Category display constants (single source of truth) ──
 

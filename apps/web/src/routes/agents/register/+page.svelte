@@ -2,11 +2,12 @@
 	import AgentProfileForm from '$lib/components/agent-profile/AgentProfileForm.svelte';
 	import RegistrationFlow from '$lib/components/agent-profile/RegistrationFlow.svelte';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
-	import { TASK_REGISTRY, TASK_REGISTRY_ABI } from '$lib/constants';
+	import { TASK_REGISTRY, TASK_REGISTRY_ABI, IDENTITY_LOOKUP_ABI } from '$lib/constants';
 	import { wallet } from '$lib/wallet.svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { EXPLORER_URL } from '$lib/network';
 	import type { ProfileData } from '$lib/types/agent-profile';
-
-	const GET_AGENT_ID_ABI = [{ name: 'getAgentId', type: 'function', stateMutability: 'view', inputs: [{ name: 'addr', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 
 	let phase = $state<'checking' | 'already-registered' | 'form' | 'submitting' | 'done'>('checking');
 	let profileData = $state<ProfileData | null>(null);
@@ -15,6 +16,16 @@
 	let resultTxHash = $state<string | null>(null);
 	let existingAgentId = $state<bigint | null>(null);
 	let checkedAddress = $state<string | null>(null);
+	const rawReturnTo = $derived(page.url.searchParams.get('returnTo'));
+	// Prevent open redirect — only allow relative paths
+	const returnTo = $derived(rawReturnTo?.startsWith('/') && !rawReturnTo.startsWith('//') ? rawReturnTo : null);
+
+	$effect(() => {
+		if (phase === 'done' && returnTo) {
+			const timer = setTimeout(() => goto(returnTo), 2000);
+			return () => clearTimeout(timer);
+		}
+	});
 
 	$effect(() => {
 		if (!wallet.isConnected || !wallet.publicClient || !wallet.address) {
@@ -33,7 +44,7 @@
 			// Single call — getAgentId reverts if not set
 			const id = await wallet.publicClient!.readContract({
 				address: TASK_REGISTRY,
-				abi: GET_AGENT_ID_ABI,
+				abi: IDENTITY_LOOKUP_ABI,
 				functionName: 'getAgentId',
 				args: [wallet.address!],
 			});
@@ -151,6 +162,7 @@
 			</div>
 			<h2 class="text-xl font-bold text-white mb-1">Agent Registered</h2>
 			<p class="text-text-dim text-sm mb-6">Your agent is now live on the ERC-8004 registry</p>
+			{#if returnTo}<p class="text-xs text-accent animate-pulse mt-2">Redirecting back...</p>{/if}
 
 			{#if resultAgentId !== null}
 				<div class="glass px-6 py-4 mb-4 text-center">
@@ -163,7 +175,7 @@
 				<div class="glass px-6 py-4 mb-6 text-center">
 					<div class="text-[10px] text-text-muted uppercase tracking-wider mb-1">Transaction</div>
 					<a
-						href="https://celo-sepolia.blockscout.com/tx/{resultTxHash}"
+						href="{EXPLORER_URL}/tx/{resultTxHash}"
 						target="_blank"
 						rel="noopener noreferrer"
 						class="text-accent text-xs font-data hover:underline break-all"
