@@ -27,7 +27,7 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
   // Validate service exists
   const { data: service } = await sb
     .from('services')
-    .select('id, endpoint_url, agent_id, agent:agents(wallet)')
+    .select('id, endpoint_url, price_usdc, agent_id, agent:agents(wallet)')
     .eq('id', serviceId)
     .maybeSingle();
 
@@ -41,15 +41,14 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
 
   const body = await request.json().catch(() => ({}));
   const success = body.success === true;
-  const amountRaw = typeof body.amountRaw === 'number' && body.amountRaw > 0
-    ? body.amountRaw
-    : 0;
   const paymentReceipt = typeof body.paymentReceipt === 'string' ? body.paymentReceipt : null;
 
-  // Require payment receipt for paid calls (prevent fabricated earnings)
-  if (amountRaw > 0 && !paymentReceipt) {
-    throw error(400, 'Payment receipt required for paid calls');
-  }
+  // Derive amount from service's declared price — never trust client-supplied amounts.
+  // price_usdc is stored as NUMERIC(18,6) in dollars; amount_raw is in micro-USDC (6 decimals).
+  const declaredPrice = Number(service.price_usdc) || 0;
+  const amountRaw = paymentReceipt && declaredPrice > 0
+    ? Math.round(declaredPrice * 1_000_000)
+    : 0;
 
   // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
   const { error: insertErr } = await sb.from('x402_payments').insert({

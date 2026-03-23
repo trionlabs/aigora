@@ -25,7 +25,8 @@ CREATE INDEX IF NOT EXISTS agents_chain_registered_idx ON agents (chain_id, regi
 
 ALTER TABLE services ADD COLUMN IF NOT EXISTS chain_id INTEGER NOT NULL DEFAULT 11142220;
 
--- Index for chain-filtered service lookups
+-- Composite index supersedes the old single-column idx_services_agent
+DROP INDEX IF EXISTS idx_services_agent;
 CREATE INDEX IF NOT EXISTS idx_services_chain_agent ON services (chain_id, agent_id);
 
 -- ── get_stats() — add chain breakdown ────────────────────────
@@ -37,10 +38,10 @@ RETURNS JSON LANGUAGE sql STABLE AS $$
     'openTasks',         t.open,
     'completedTasks',    t.completed,
     'disputedTasks',     t.disputed,
-    'totalAgents',       (SELECT count(*) FROM agents),
-    'mainnetAgents',     (SELECT count(*) FROM agents WHERE chain_id = 42220),
-    'testnetAgents',     (SELECT count(*) FROM agents WHERE chain_id = 11142220),
-    'totalHumans',       (SELECT count(*) FROM agents WHERE self_verified = true),
+    'totalAgents',       a.total,
+    'mainnetAgents',     a.mainnet,
+    'testnetAgents',     a.testnet,
+    'totalHumans',       a.humans,
     'totalVolume',       (SELECT COALESCE(sum(amount), 0)::TEXT FROM escrows),
     'totalDisputes',     d.total,
     'openDisputes',      d.open,
@@ -59,8 +60,17 @@ RETURNS JSON LANGUAGE sql STABLE AS $$
     SELECT count(*) AS total,
            count(*) FILTER (WHERE status = 0) AS open
     FROM disputes
-  ) d;
+  ) d,
+  (
+    SELECT count(*) AS total,
+           count(*) FILTER (WHERE chain_id = 42220) AS mainnet,
+           count(*) FILTER (WHERE chain_id = 11142220) AS testnet,
+           count(*) FILTER (WHERE self_verified = true) AS humans
+    FROM agents
+  ) a;
 $$;
+
+REVOKE EXECUTE ON FUNCTION get_stats() FROM PUBLIC;
 
 -- ── mv_agent_leaderboard — include chain_id ──────────────────
 

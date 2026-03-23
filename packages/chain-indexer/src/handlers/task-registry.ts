@@ -2,6 +2,9 @@ import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
 import { fetchMetadata } from './agent-registry.js';
 
+// Review timeout in seconds (matches AigoraHub deploy config)
+const REVIEW_TIMEOUT = 86400; // 24 hours
+
 /** Map IPFS spec solverType → DB solver_type (constrained to 'any'|'agent'|'human') */
 function mapSolverType(specSolverType: string | undefined): string {
   if (specSolverType === 'bot') return 'agent';
@@ -209,7 +212,11 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
 
       const { error: taskErr } = await sb
         .from('tasks')
-        .update({ status: 2, deliverable_ipfs: deliverableIPFS })
+        .update({
+          status: 2,
+          deliverable_ipfs: deliverableIPFS,
+          review_deadline: Number(timestamp) + REVIEW_TIMEOUT,
+        })
         .eq('id', taskId.toString());
       if (taskErr) console.error(`[task-registry] WorkSubmitted tasks update failed (tx: ${txHash}):`, taskErr.message);
 
@@ -371,9 +378,9 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         resolution: number;
       };
 
-      // Resolution: 0=FavorPoster, 1=FavorWorker, 2=Split
+      // Resolution enum: None(0), FavorPoster(1), FavorWorker(2), Split(3)
       // FavorPoster -> Cancelled(6), FavorWorker/Split -> Completed(4)
-      const newStatus = Number(resolution) === 0 ? 6 : 4;
+      const newStatus = Number(resolution) === 1 ? 6 : 4;
 
       const { error: taskErr } = await sb
         .from('tasks')

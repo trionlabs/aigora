@@ -196,6 +196,73 @@ export const resolveMetadata = (uri: string) => resolveFromIPFS<AgentMetadata>(u
 export const resolveTaskSpec = (uri: string) => resolveFromIPFS<TaskSpecV2>(uri, 'spec');
 export const resolveDeliverable = (uri: string) => resolveFromIPFS<DeliverablePayload>(uri, 'deliverable');
 
+/** Batch-resolve task specs — memCache → DB → IPFS with concurrency limit.
+ *  Uses same `spec:${uri}` cache keys as individual resolveTaskSpec for shared cache. */
+export async function resolveTaskSpecBatch(uris: string[]): Promise<Map<string, TaskSpecV2 | null>> {
+  const result = new Map<string, TaskSpecV2 | null>();
+  const misses: string[] = [];
+
+  for (const uri of uris) {
+    if (!uri) { result.set(uri, null); continue; }
+    const mem = memCache.get(`spec:${uri}`);
+    if (mem && mem.expires > Date.now()) {
+      result.set(uri, mem.data);
+    } else {
+      misses.push(uri);
+    }
+  }
+
+  if (misses.length === 0) return result;
+
+  // Batch DB lookup — keys match resolveFromIPFS('spec') format
+  let ipfsMisses = misses;
+  if (supabaseAdmin) {
+    const dbKeys = misses.map(u => `spec:${u}`);
+    const { data: rows } = await supabaseAdmin
+      .from("metadata_cache")
+      .select("uri, data, expires_at")
+      .in("uri", dbKeys);
+
+    const now = new Date();
+    const dbHits = new Set<string>();
+    for (const row of rows || []) {
+      if (new Date(row.expires_at) > now) {
+        const rawUri = row.uri.slice(5); // strip 'spec:' prefix
+        result.set(rawUri, row.data as unknown as TaskSpecV2);
+        memCache.set(row.uri, { data: row.data, expires: Date.now() + MEM_TTL });
+        dbHits.add(rawUri);
+      }
+    }
+    ipfsMisses = misses.filter(u => !dbHits.has(u));
+  }
+
+  if (ipfsMisses.length === 0) return result;
+
+  // IPFS fetch remaining with concurrency limit
+  for (let i = 0; i < ipfsMisses.length; i += IPFS_CONCURRENCY) {
+    const batch = ipfsMisses.slice(i, i + IPFS_CONCURRENCY);
+    const fetches = await Promise.allSettled(
+      batch.map(async (uri) => {
+        const data = await fetchFromIPFS(uri);
+        const cacheKey = `spec:${uri}`;
+        if (data) {
+          await setCache(cacheKey, data);
+        } else {
+          memCache.set(cacheKey, { data: null, expires: Date.now() + NEGATIVE_TTL });
+        }
+        return { uri, data };
+      })
+    );
+    for (const f of fetches) {
+      if (f.status === 'fulfilled') {
+        result.set(f.value.uri, f.value.data as TaskSpecV2 | null);
+      }
+    }
+  }
+
+  return result;
+}
+
 /** Batch-resolve metadata — memory → DB → IPFS with concurrency limit */
 export async function resolveMetadataBatch(uris: string[]): Promise<Map<string, AgentMetadata | null>> {
   const result = new Map<string, AgentMetadata | null>();

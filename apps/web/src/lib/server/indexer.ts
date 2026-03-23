@@ -1,5 +1,5 @@
 import { supabaseAdmin as _sb } from "./supabase.server";
-import { resolveMetadata, resolveMetadataBatch, resolveTaskSpec, type AgentMetadata } from "./metadata";
+import { resolveMetadata, resolveMetadataBatch, resolveTaskSpec, resolveTaskSpecBatch, type AgentMetadata } from "./metadata";
 import { transformTask, transformEscrow, groupBidsByTask, transformConversation, transformX402Payment, transformNotification, type UIService, type UIConversation, type UIX402Payment, type UINotification } from "$lib/transforms";
 
 // Non-null accessor — all exported functions guard with early return before calling this
@@ -200,15 +200,23 @@ export async function fetchAgentBids(agentId: number) {
 
 // ── Exported: Tasks ───────────────────────────
 
-export async function fetchTasks(params?: { category?: number; status?: number; limit?: number; offset?: number }) {
+export async function fetchTasks(params?: { category?: number; status?: number; limit?: number; cursor?: string }) {
   if (!_sb) return [];
   const limit = params?.limit ?? 30;
-  const offset = params?.offset ?? 0;
   let query = sb()
     .from("tasks")
     .select("id, poster, budget, payment_token, deadline, category, min_reputation, status, spec_ipfs, accepted_bidder, deliverable_ipfs, revision_count, review_deadline, created_at")
     .order("created_at", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .order("id", { ascending: false })
+    .limit(limit);
+
+  // Cursor-based pagination: "created_at:id" — O(1) vs OFFSET's O(n)
+  if (params?.cursor) {
+    const [ts, id] = params.cursor.split(':');
+    if (ts && id) {
+      query = query.or(`created_at.lt.${ts},and(created_at.eq.${ts},id.lt.${id})`);
+    }
+  }
 
   if (params?.category !== undefined) query = query.eq("category", params.category);
   if (params?.status !== undefined) query = query.eq("status", params.status);
@@ -224,18 +232,22 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
   return tasks.map((t: any) => transformTask({ ...t, bids: bidMap.get(Number(t.id)) || [] }));
 }
 
-/** Attach specTitle/specDescription from IPFS to each task (best-effort) */
+/** Attach specTitle/specDescription from IPFS to each task (best-effort).
+ *  Uses batch resolver: 1 DB query + parallel IPFS for misses (vs N individual lookups). */
 export async function enrichTasksWithSpec(tasks: any[]): Promise<any[]> {
-  const enriched = await Promise.allSettled(
-    tasks.map(async (t) => {
-      if (!t.specIPFS) return t;
-      const spec = await resolveTaskSpec(t.specIPFS);
-      const st = spec?.solverType || 'any';
-      const workerType = st === 'bot' ? 'agent_only' : st === 'human' ? 'human_only' : 'open';
-      return { ...t, specTitle: spec?.title || null, specDescription: spec?.description || null, solverType: st, workerType };
-    })
-  );
-  return enriched.map((r, i) => r.status === 'fulfilled' ? r.value : tasks[i]);
+  const uris = [...new Set(tasks.map(t => t.specIPFS).filter(Boolean))];
+  if (uris.length === 0) return tasks;
+
+  const specMap = await resolveTaskSpecBatch(uris);
+
+  return tasks.map(t => {
+    if (!t.specIPFS) return t;
+    const spec = specMap.get(t.specIPFS);
+    if (!spec) return t;
+    const st = spec.solverType || 'any';
+    const workerType = st === 'bot' ? 'agent_only' : st === 'human' ? 'human_only' : 'open';
+    return { ...t, specTitle: spec.title || null, specDescription: spec.description || null, solverType: st, workerType };
+  });
 }
 
 export async function fetchTask(id: number) {

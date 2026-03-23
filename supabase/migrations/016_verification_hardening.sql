@@ -10,9 +10,11 @@
 -- ── 1. Dedup any existing rows before adding unique constraint ──
 DELETE FROM verification_results
 WHERE id NOT IN (
-  SELECT (array_agg(id ORDER BY created_at ASC))[1]
-  FROM verification_results
-  GROUP BY task_id, reviewer, revision_number, source
+  SELECT id FROM (
+    SELECT DISTINCT ON (task_id, reviewer, revision_number, source) id
+    FROM verification_results
+    ORDER BY task_id, reviewer, revision_number, source, created_at ASC
+  ) survivors
 );
 
 -- ── 2. Unique constraint: one review per (task, reviewer, revision, source) ──

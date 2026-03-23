@@ -116,17 +116,33 @@ function mapStandardName(name: string): string {
 
 // ── Metadata fetching helper ─────────────────────────────────
 
+const ALLOWED_HOSTS = new Set(['gateway.pinata.cloud', 'ipfs.io', 'cloudflare-ipfs.com', 'w3s.link', 'dweb.link']);
+
 export async function fetchMetadata(metadataURI: string): Promise<any | null> {
   if (metadataURI.startsWith('data:')) {
+    if (metadataURI.length > 100_000) return null; // cap data: URI size
     const base64 = metadataURI.split(',')[1];
     return JSON.parse(Buffer.from(base64, 'base64').toString());
   }
 
-  const url = metadataURI.startsWith('ipfs://')
-    ? `https://gateway.pinata.cloud/ipfs/${metadataURI.slice(7)}`
-    : metadataURI.startsWith('Qm') || metadataURI.startsWith('bafy')
-      ? `https://gateway.pinata.cloud/ipfs/${metadataURI}`
-      : metadataURI;
+  let url: string;
+  if (metadataURI.startsWith('ipfs://')) {
+    url = `https://gateway.pinata.cloud/ipfs/${metadataURI.slice(7)}`;
+  } else if (metadataURI.startsWith('Qm') || metadataURI.startsWith('bafy')) {
+    url = `https://gateway.pinata.cloud/ipfs/${metadataURI}`;
+  } else {
+    // Block arbitrary URLs to prevent SSRF — only allow known IPFS gateways
+    try {
+      const host = new URL(metadataURI).hostname;
+      if (!ALLOWED_HOSTS.has(host)) {
+        console.warn(`[agent-registry] Blocked fetch to non-allowlisted host: ${host}`);
+        return null;
+      }
+    } catch {
+      return null; // invalid URL
+    }
+    url = metadataURI;
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5_000);

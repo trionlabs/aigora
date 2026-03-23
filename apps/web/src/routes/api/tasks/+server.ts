@@ -9,11 +9,16 @@ export const GET: RequestHandler = async ({ url, getClientAddress }) => {
 		return json({ error: 'Rate limit exceeded' }, { status: 429 });
 	}
 	const limit = Math.min(Number(url.searchParams.get('limit')) || TASKS_PAGE_SIZE, 50);
-	const offset = Number(url.searchParams.get('offset')) || 0;
+	const cursor = url.searchParams.get('cursor') || undefined;
 	const category = url.searchParams.has('category') ? Number(url.searchParams.get('category')) : undefined;
 	const status = url.searchParams.has('status') ? Number(url.searchParams.get('status')) : undefined;
 
-	const tasks = await fetchTasks({ limit, offset, category, status });
+	const tasks = await fetchTasks({ limit, cursor, category, status });
 	const result = await enrichTasksWithSpec(tasks);
-	return json({ tasks: result, hasMore: tasks.length === limit });
+
+	// Build next cursor from last item: "created_at:id"
+	const last = tasks.at(-1);
+	const nextCursor = tasks.length === limit && last ? `${last.createdAt}:${last.id}` : null;
+
+	return json({ tasks: result, hasMore: tasks.length === limit, nextCursor });
 };

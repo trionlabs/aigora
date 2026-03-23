@@ -10,8 +10,9 @@
 	import { CATEGORY_FILTERS, TASKS_PAGE_SIZE } from '$lib/constants';
 	let { data } = $props();
 
-	// Pagination: extra pages loaded client-side beyond SSR data
+	// Cursor-based pagination — O(1) vs OFFSET's O(n)
 	let extraTasks = $state<typeof data.tasks>([]);
+	let nextCursor = $state<string | null>(null);
 	let hasMoreOverride = $state<boolean | null>(null);
 	let loadingMore = $state(false);
 
@@ -19,23 +20,25 @@
 	$effect.pre(() => {
 		void data.tasks;
 		extraTasks = [];
+		nextCursor = null;
 		hasMoreOverride = null;
 	});
 
 	// Combined views — SSR data + client-loaded pages
 	let allTasks = $derived([...data.tasks, ...extraTasks]);
 	let hasMore = $derived(hasMoreOverride ?? data.hasMore);
-	let serverOffset = $derived(data.tasks.length + extraTasks.length);
+	let currentCursor = $derived(nextCursor ?? data.nextCursor);
 
 	async function loadMore() {
-		if (loadingMore || !hasMore) return;
+		if (loadingMore || !hasMore || !currentCursor) return;
 		loadingMore = true;
 		try {
-			const params = new URLSearchParams({ offset: String(serverOffset), limit: String(TASKS_PAGE_SIZE) });
+			const params = new URLSearchParams({ cursor: currentCursor, limit: String(TASKS_PAGE_SIZE) });
 			if (selCat !== -1) params.set('category', String(selCat));
 			const res = await fetch(`/api/tasks?${params}`);
 			const json = await res.json();
 			extraTasks = [...extraTasks, ...json.tasks];
+			nextCursor = json.nextCursor;
 			hasMoreOverride = json.hasMore;
 		} catch (e) { console.error('[tasks] loadMore failed:', e); } finally { loadingMore = false; }
 	}

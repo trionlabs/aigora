@@ -134,7 +134,7 @@ export async function handleReputationLog(log: Log): Promise<void> {
           tag1: args.tag1,
           tag2: args.tag2,
         },
-        timestamp: timestamp.toString(),
+        created_at: timestamp.toString(),
         block_number: blockNumber.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
