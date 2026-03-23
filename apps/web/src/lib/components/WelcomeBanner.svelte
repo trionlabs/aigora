@@ -56,6 +56,7 @@
 			<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
 				{#each steps as step, i}
 					{@const Tag = step.href ? 'a' : 'div'}
+					{@const Icon = step.icon}
 					<svelte:element
 						this={Tag}
 						href={step.href}
@@ -65,7 +66,7 @@
 						<!-- Step number + icon -->
 						<div class="flex items-center gap-2">
 							<span class="text-[10px] font-data text-text-muted leading-none">{String(i + 1).padStart(2, '0')}</span>
-							{@const Icon = step.icon}<Icon size={13} strokeWidth={1.8} class="text-accent shrink-0" />
+							<Icon size={13} strokeWidth={1.8} class="text-accent shrink-0" />
 						</div>
 						<div>
 							<div class="text-xs font-medium text-text-200 leading-tight mb-0.5
