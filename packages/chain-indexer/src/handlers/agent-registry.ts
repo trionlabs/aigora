@@ -1,6 +1,7 @@
 import { type Log, type Hex } from 'viem';
 import { createHash } from 'crypto';
 import { getSupabase, queueUpsert } from '../supabase.js';
+import { CHAIN_ID } from '../config.js';
 
 // Must match abis.ts — sourced from Blockscout verified IdentityRegistryUpgradeable
 const EVENT_NAMES = ['Registered', 'URIUpdated', 'MetadataSet'] as const;
@@ -31,6 +32,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
       const args = decoded.args as { agentId: bigint; agentURI: string; owner: Hex };
 
       queueUpsert('agents', {
+        chain_id: CHAIN_ID,
         id: Number(args.agentId),
         owner: args.owner.toLowerCase(),
         wallet: args.owner.toLowerCase(),
@@ -42,7 +44,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         self_verified: false,
         tx_hash: txHash,
         log_index: Number(logIndex),
-      }, 'id');
+      }, 'chain_id,id');
 
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,
@@ -66,6 +68,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
       const { error } = await sb
         .from('agents')
         .update({ metadata_uri: args.newURI })
+        .eq('chain_id', CHAIN_ID)
         .eq('id', Number(args.agentId));
       if (error) console.error('[agent-registry] URIUpdated error:', error.message);
 
@@ -90,6 +93,7 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
         const { error } = await sb
           .from('agents')
           .update({ wallet: wallet.toLowerCase() })
+          .eq('chain_id', CHAIN_ID)
           .eq('id', Number(args.agentId));
         if (error) console.error('[agent-registry] MetadataSet wallet error:', error.message);
       }
@@ -112,7 +116,7 @@ function mapStandardName(name: string): string {
 
 // ── Metadata fetching helper ─────────────────────────────────
 
-async function fetchMetadata(metadataURI: string): Promise<any | null> {
+export async function fetchMetadata(metadataURI: string): Promise<any | null> {
   if (metadataURI.startsWith('data:')) {
     const base64 = metadataURI.split(',')[1];
     return JSON.parse(Buffer.from(base64, 'base64').toString());
@@ -153,8 +157,9 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
 
     // Deactivate old auto-discovered services for this agent
     await sb.from('services').update({ is_active: false })
+      .eq('chain_id', CHAIN_ID)
       .eq('agent_id', agentId)
-      .like('id', `${agentId}-%`);
+      .like('id', `${CHAIN_ID}-${agentId}-%`);
 
     let synced = 0;
     for (const svc of rawServices) {
@@ -173,7 +178,8 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
       const urlHash = createHash('sha256').update(serviceUrl).digest('hex').slice(0, 12);
 
       queueUpsert('services', {
-        id: `${agentId}-${urlHash}`,
+        id: `${CHAIN_ID}-${agentId}-${urlHash}`,
+        chain_id: CHAIN_ID,
         agent_id: agentId,
         type,
         endpoint_url: serviceUrl,
@@ -195,7 +201,7 @@ async function syncAgentServices(agentId: number, metadataURI: string): Promise<
     if (metadata.x402Support !== undefined) agentUpdate.x402_support = metadata.x402Support;
     if (metadata.name) agentUpdate.metadata_name = metadata.name;
     if (Object.keys(agentUpdate).length > 0) {
-      await sb.from('agents').update(agentUpdate).eq('id', agentId);
+      await sb.from('agents').update(agentUpdate).eq('chain_id', CHAIN_ID).eq('id', agentId);
     }
 
     if (synced > 0) {

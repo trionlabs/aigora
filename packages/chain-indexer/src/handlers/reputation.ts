@@ -1,6 +1,26 @@
 import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
 
+const IPFS_GATEWAYS = ['https://gateway.pinata.cloud/ipfs/', 'https://cloudflare-ipfs.com/ipfs/', 'https://ipfs.io/ipfs/'];
+
+/** Best-effort fetch of verification review from IPFS. Returns null on failure. */
+async function fetchReviewFromIPFS(feedbackURI: string): Promise<any | null> {
+  if (!feedbackURI) return null;
+  const hash = feedbackURI.startsWith('ipfs://') ? feedbackURI.slice(7) : feedbackURI;
+  if (!hash) return null;
+
+  for (const gw of IPFS_GATEWAYS) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5_000);
+      const res = await fetch(`${gw}${hash}`, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (res.ok) return await res.json();
+    } catch { /* try next gateway */ }
+  }
+  return null;
+}
+
 // Must match actual contract event name from ReputationRegistryUpgradeable
 // ABI event: NewFeedback(uint256 indexed agentId, address indexed clientAddress,
 //   uint64 feedbackIndex, int128 value, uint8 valueDecimals,
@@ -44,7 +64,8 @@ export async function handleReputationLog(log: Log): Promise<void> {
       // value is int128 — can represent quality score (0-100) or arbitrary rating
       const score = Number(args.value);
 
-      // Map ERC-8004 tags to columns: "starred" → quality, "delivery" → timeliness
+      // Map ERC-8004 tags to columns
+      const isVerification = args.tag1 === 'task-verification';
       const isStarred = !args.tag1 || args.tag1 === 'starred' || args.tag1 === 'task';
       const isDelivery = args.tag1 === 'delivery';
 
@@ -53,7 +74,7 @@ export async function handleReputationLog(log: Log): Promise<void> {
         id: `${txHash}-${logIndex}`,
         agent: args.agentId.toString(),
         from_address: args.clientAddress.toLowerCase(),
-        quality: isStarred ? score : 0,
+        quality: (isStarred || isVerification) ? score : 0,
         timeliness: isDelivery ? score : 0,
         accuracy: 0,
         value_decimals: Number(args.valueDecimals),
@@ -67,6 +88,30 @@ export async function handleReputationLog(log: Log): Promise<void> {
         log_index: Number(logIndex),
       }, { onConflict: 'id' });
       if (fbErr) console.error('[reputation] feedback upsert error:', fbErr.message);
+
+      // If task-verification: download review from IPFS → cache in verification_results
+      if (isVerification && args.feedbackURI) {
+        try {
+          const review = await fetchReviewFromIPFS(args.feedbackURI);
+          if (review && review.taskId) {
+            await sb.from('verification_results').upsert({
+              id: `${txHash}-${logIndex}`,
+              task_id: Number(review.taskId),
+              reviewer: args.clientAddress.toLowerCase(),
+              revision_number: review.revisionNumber ?? 0,
+              source: 'poster',
+              decision: review.decision || 'approve',
+              weighted_score: score,
+              items: review.items || [],
+              review_cid: args.feedbackURI,
+              verification_hash: args.feedbackHash,
+              created_at: new Date(Number(timestamp) * 1000).toISOString(),
+            }, { onConflict: 'id' });
+          }
+        } catch (e) {
+          console.warn('[reputation] verification_results cache write failed:', e);
+        }
+      }
 
       // Increment count + recalc score in parallel (both are independent agent updates)
       const agentId = Number(args.agentId);

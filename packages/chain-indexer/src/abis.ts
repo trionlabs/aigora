@@ -43,6 +43,19 @@ export const agentRegistryAbi = [
   },
 ] as const;
 
+// ── IdentityRegistryUpgradeable read functions (for scanner) ─────────
+export const agentRegistryReadAbi = [
+  { name: 'ownerOf', type: 'function', stateMutability: 'view',
+    inputs: [{ name: 'tokenId', type: 'uint256' }],
+    outputs: [{ type: 'address' }] },
+  { name: 'tokenURI', type: 'function', stateMutability: 'view',
+    inputs: [{ name: 'tokenId', type: 'uint256' }],
+    outputs: [{ type: 'string' }] },
+  { name: 'getAgentWallet', type: 'function', stateMutability: 'view',
+    inputs: [{ name: 'agentId', type: 'uint256' }],
+    outputs: [{ type: 'address' }] },
+] as const;
+
 // ── TaskRegistry ─────────────────────────────────────────────────────
 export const taskRegistryAbi = [
   {

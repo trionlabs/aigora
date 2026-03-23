@@ -62,11 +62,27 @@ export const CONTRACTS = {
   ).toLowerCase() as Hex,
 } as const;
 
+// ── Multi-chain ERC-8004 registries (for scanner) ────────────────────
+export const AGENT_REGISTRIES: Record<number, { address: Hex; rpcUrl: string; name: string }> = {
+  42220: {
+    address: '0x8004A169FB4a3325136EB29fA0ceB6D2e539a432' as Hex,
+    rpcUrl: 'https://forno.celo.org',
+    name: 'Celo Mainnet',
+  },
+  11142220: {
+    address: '0x8004A818BFB912233c491871b3d84c89A494BD9e' as Hex,
+    rpcUrl: 'https://forno.celo-sepolia.celo-testnet.org',
+    name: 'Celo Sepolia',
+  },
+};
+
 // ── Indexer tuning ───────────────────────────────────────────────────
 export const BACKFILL_CHUNK_SIZE = Number(
   process.env.BACKFILL_CHUNK_SIZE ?? '2000',
 );
 export const HEALTH_PORT = Number(process.env.HEALTH_PORT ?? '3001');
+export const SCANNER_BATCH_SIZE = Number(process.env.SCANNER_BATCH_SIZE ?? '50');
+export const SCANNER_THROTTLE_MS = Number(process.env.SCANNER_THROTTLE_MS ?? '100');
 
 // Start block — set to the deployment block of your earliest contract
 // to avoid scanning the entire chain history.

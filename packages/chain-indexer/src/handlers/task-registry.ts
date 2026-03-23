@@ -1,5 +1,13 @@
 import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
+import { fetchMetadata } from './agent-registry.js';
+
+/** Map IPFS spec solverType → DB solver_type (constrained to 'any'|'agent'|'human') */
+function mapSolverType(specSolverType: string | undefined): string {
+  if (specSolverType === 'bot') return 'agent';
+  if (specSolverType === 'human') return 'human';
+  return 'any'; // 'any', 'human+bot', or undefined all map to 'any'
+}
 
 // ── Tracked events ───────────────────────────────────────────────────
 // Must match the actual TaskRegistry contract events exactly.
@@ -81,6 +89,16 @@ export async function handleTaskRegistryLog(log: Log): Promise<void> {
         tx_hash: txHash,
         log_index: Number(logIndex),
       }, 'id');
+
+      // Async: resolve solver_type from IPFS spec (non-blocking, best-effort)
+      fetchMetadata(specIPFS).then(async (spec) => {
+        if (!spec) return;
+        const solverType = mapSolverType(spec.solverType);
+        if (solverType !== 'any') {
+          const { error: updateErr } = await sb.from('tasks').update({ solver_type: solverType }).eq('id', taskId.toString());
+          if (updateErr) console.warn(`[task-registry] solver_type update failed for task ${taskId}:`, updateErr.message);
+        }
+      }).catch((e) => console.warn(`[task-registry] spec fetch failed for task ${taskId}:`, e.message));
 
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,

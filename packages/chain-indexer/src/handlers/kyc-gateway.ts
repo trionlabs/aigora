@@ -1,5 +1,6 @@
 import { type Log, type Hex } from 'viem';
 import { getSupabase, queueUpsert } from '../supabase.js';
+import { CHAIN_ID } from '../config.js';
 
 const EVENT_NAMES = ['HumanVerified', 'HumanVerifiedV2'] as const;
 type EventName = (typeof EVENT_NAMES)[number];
@@ -34,6 +35,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
       let { data: agent } = await sb
         .from('agents')
         .select('id')
+        .eq('chain_id', CHAIN_ID)
         .eq('owner', account)
         .order('id', { ascending: true })
         .limit(1)
@@ -43,6 +45,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
         ({ data: agent } = await sb
           .from('agents')
           .select('id')
+          .eq('chain_id', CHAIN_ID)
           .eq('wallet', account)
           .order('id', { ascending: true })
           .limit(1)
@@ -57,6 +60,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
             self_agent_id: args.selfAgentId.toString(),
             self_verified_at: Number(timestamp),
           })
+          .eq('chain_id', CHAIN_ID)
           .eq('id', agent.id);
 
         if (error) {
@@ -96,6 +100,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
       let { data: agent } = await sb
         .from('agents')
         .select('id')
+        .eq('chain_id', CHAIN_ID)
         .eq('owner', account)
         .order('id', { ascending: true })
         .limit(1)
@@ -105,6 +110,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
         ({ data: agent } = await sb
           .from('agents')
           .select('id')
+          .eq('chain_id', CHAIN_ID)
           .eq('wallet', account)
           .order('id', { ascending: true })
           .limit(1)
@@ -122,6 +128,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
             kyc_ofac_clean: args.ofacClean,
             kyc_nullifier: args.nullifier.toString(),
           })
+          .eq('chain_id', CHAIN_ID)
           .eq('id', agent.id);
 
         if (error) {
