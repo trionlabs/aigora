@@ -12,6 +12,8 @@
 		deliverable = null,
 		revisionCount = 0,
 		l1Results = [] as L1CheckResult[],
+		specIPFS = '',
+		taskId = 0,
 		onApprove,
 		onRevision,
 		onDispute,
@@ -25,6 +27,8 @@
 		deliverable?: any;
 		revisionCount?: number;
 		l1Results?: L1CheckResult[];
+		specIPFS?: string;
+		taskId?: number;
 		onApprove: (review: ChecklistReview) => void;
 		onRevision: (review: ChecklistReview, feedback: string) => void;
 		onDispute: (review: ChecklistReview) => void;
@@ -33,6 +37,65 @@
 
 	let reviews = $state<Record<string, { result: 'pass' | 'fail' | 'partial'; score: number; comment: string; source: 'poster' | 'l1' | 'l2' }>>({});
 	let revisionFeedback = $state('');
+
+	// ── L2 AI Review state ──
+	let l2Results = $state<any[]>([]);
+	let l2Loading = $state(false);
+	let l2Score = $state<number | null>(null);
+	let l2Error = $state<string | null>(null);
+
+	let hasL2Items = $derived(
+		checklist.some((item: any) => item.verification?.layer === 'L2_ai_review' && item.verification?.aiPrompt)
+	);
+
+	async function runAIReview() {
+		if (!specIPFS || l2Loading) return;
+		l2Loading = true;
+		l2Error = null;
+		try {
+			const submissionPayload = deliverable
+				? deliverable.deliverables?.length
+					? { deliverables: deliverable.deliverables }
+					: { text: typeof deliverable === 'string' ? deliverable : (deliverable.text ?? JSON.stringify(deliverable)) }
+				: { text: '' };
+
+			const res = await fetch('/api/verify/l2', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					taskId,
+					specIPFS,
+					submission: submissionPayload,
+				}),
+			});
+			if (!res.ok) {
+				const msg = res.status === 429 ? 'Rate limited — try again later' : 'AI review failed';
+				throw new Error(msg);
+			}
+			const data = await res.json();
+			l2Results = data.results;
+			l2Score = data.weightedScore;
+
+			// Pre-fill reviews from L2 (only items not already manually reviewed)
+			const updated = { ...reviews };
+			for (const r of data.results) {
+				if (r.checklistItemId && (!updated[r.checklistItemId] || updated[r.checklistItemId].source !== 'poster')) {
+					updated[r.checklistItemId] = {
+						result: r.passed ? 'pass' : r.score >= 0.5 ? 'partial' : 'fail',
+						score: r.passed ? 100 : Math.round(r.score * 100),
+						comment: r.reasoning,
+						source: 'l2',
+					};
+				}
+			}
+			reviews = updated;
+		} catch (e: any) {
+			l2Error = e.message ?? 'AI review failed';
+			console.warn('L2 review error:', e.message);
+		} finally {
+			l2Loading = false;
+		}
+	}
 
 	// Pre-populate reviews from L1 automated check results
 	$effect(() => {
@@ -218,12 +281,42 @@
 						</span>
 					</div>
 
+					<!-- L2 AI Review button -->
+					{#if hasL2Items && specIPFS}
+						<div class="flex flex-col gap-2">
+							<button
+								type="button"
+								onclick={runAIReview}
+								disabled={l2Loading || loading}
+								class="w-full py-2 rounded-lg text-xs font-semibold border border-violet-400/30 text-violet-400 hover:bg-violet-400/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+							>
+								{#if l2Loading}
+									<span class="w-3.5 h-3.5 border-2 border-violet-400 border-t-transparent rounded-full animate-spin"></span>
+									AI reviewing...
+								{:else}
+									Run AI Review
+								{/if}
+							</button>
+							{#if l2Error}
+								<p class="text-[10px] text-rose-400">{l2Error}</p>
+							{/if}
+							{#if l2Score !== null}
+								<div class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-violet-400/20 bg-violet-400/5">
+									<span class="text-[10px] text-text-muted">L2 AI Score</span>
+									<span class="text-xs font-bold font-data {l2Score >= 70 ? 'text-emerald-400' : l2Score >= 40 ? 'text-amber-400' : 'text-rose-400'}">{l2Score}</span>
+									<span class="text-[10px] text-text-muted">/100</span>
+								</div>
+							{/if}
+						</div>
+					{/if}
+
 					<!-- Checklist items -->
 					<div class="flex flex-col gap-2">
 						{#each sortedChecklist as item (item.id)}
 							{@const sev = SEVERITY_META[item.severity] ?? SEVERITY_META.must}
 							{@const r = reviews[item.id]}
 							{@const l1r = l1Results.find(lr => lr.checklistItemId === item.id)}
+							{@const l2r = l2Results.find(lr => lr.checklistItemId === item.id)}
 							<div class="glass rounded-lg transition-colors {r ? (r.result === 'pass' ? 'border-emerald-400/20' : r.result === 'fail' ? 'border-rose-400/20' : 'border-amber-400/20') : 'border-border-dim/20'}">
 								<div class="px-4 py-3 flex items-start gap-3">
 									<!-- Criterion & severity -->
@@ -234,6 +327,11 @@
 												{#if l1r}
 													<span class="text-[9px] px-1.5 py-0.5 rounded font-medium {l1r.passed ? 'bg-emerald-400/10 text-emerald-400' : 'bg-rose-400/10 text-rose-400'}">
 														{l1r.passed ? 'L1 \u2713' : 'L1 \u2717'}
+													</span>
+												{/if}
+												{#if l2r}
+													<span class="text-[9px] px-1.5 py-0.5 rounded font-medium {l2r.passed ? 'bg-violet-400/10 text-violet-400' : l2r.score >= 0.5 ? 'bg-amber-400/10 text-amber-400' : 'bg-rose-400/10 text-rose-400'}" title="AI score: {Math.round(l2r.score * 100)}%">
+														L2 {Math.round(l2r.score * 100)}%
 													</span>
 												{/if}
 												<span class="text-[9px] px-1.5 py-0.5 rounded-full border {sev.cls}">

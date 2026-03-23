@@ -1308,6 +1308,8 @@
 		deliverable={resolvedDeliverable}
 		revisionCount={liveRevisionCount}
 		{l1Results}
+		specIPFS={data.task.specIPFS ?? ''}
+		taskId={Number(data.task.id)}
 		onApprove={handleChecklistApprove}
 		onRevision={handleChecklistRevision}
 		onDispute={handleChecklistDispute}

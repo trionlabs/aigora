@@ -12,3 +12,5 @@ export * from "./abis";
 export * from "./schemas";
 export { createX402Fetch } from "./x402";
 export { runL1Checks } from "./verification/l1-engine";
+export { runL2Checks, type L2Options } from "./verification/l2-engine.js";
+export { computeScore, type VerificationScore, type ItemScore } from "./verification/scoring.js";
