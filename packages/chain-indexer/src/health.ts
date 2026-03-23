@@ -43,6 +43,15 @@ export function startHealthServer(): void {
     }
   });
 
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`[health] Port ${HEALTH_PORT} in use, skipping health server`);
+      server = null;
+    } else {
+      throw err;
+    }
+  });
+
   server.listen(HEALTH_PORT, () => {
     console.log(`[health] HTTP health check on port ${HEALTH_PORT}`);
   });
