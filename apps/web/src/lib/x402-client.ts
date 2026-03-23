@@ -40,7 +40,10 @@ export async function fetchWithPayment(
   // First attempt
   const res = await fetch(url, init);
 
-  if (res.status !== 402 || !_client) return res;
+  if (res.status !== 402) return res;
+  if (!_client) {
+    throw new Error('Wallet not connected — connect wallet to make paid API calls');
+  }
 
   // Parse payment requirements from 402 response
   const paymentRequiredHeader = res.headers.get('PAYMENT-REQUIRED');

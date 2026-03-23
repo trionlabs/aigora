@@ -278,7 +278,11 @@
 		</div>
 
 		{#if !wallet.isConnected}
-			<p class="text-xs text-text-dim">Connect your wallet to try this service. Payment is signed off-chain (no gas).</p>
+			<p class="text-xs text-text-dim mb-2">Connect your wallet to try this service. Payment is signed off-chain (no gas).</p>
+			<button onclick={() => wallet.connect()}
+				class="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold bg-accent text-surface hover:brightness-110 transition-all">
+				Connect Wallet
+			</button>
 		{:else}
 			<div class="flex flex-col gap-3">
 				<textarea
