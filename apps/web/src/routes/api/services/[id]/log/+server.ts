@@ -43,6 +43,7 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
   const amountRaw = typeof body.amountRaw === 'number' && body.amountRaw > 0
     ? body.amountRaw
     : 0;
+  const paymentReceipt = typeof body.paymentReceipt === 'string' ? body.paymentReceipt : null;
 
   // Insert payment record — trg_x402_settlement trigger handles call_count/total_earned
   const { error: insertErr } = await sb.from('x402_payments').insert({
@@ -55,6 +56,7 @@ export const POST: RequestHandler = async ({ params, request, cookies, getClient
     network: 'eip155:11142220',
     status: success && amountRaw > 0 ? 1 : 0, // 1=settled (paid), 0=pending (free/failed)
     settled_at: success && amountRaw > 0 ? new Date().toISOString() : null,
+    request_data: paymentReceipt ? { receipt: paymentReceipt } : null,
   });
 
   if (insertErr) {
