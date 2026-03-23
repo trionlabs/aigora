@@ -152,7 +152,7 @@ export async function fetchActiveServices(params?: { type?: string; limit?: numb
 
 // ── Exported: Notifications (client-side with Realtime) ──
 
-export async function fetchMyNotifications(wallet: string, params?: { unreadOnly?: boolean; limit?: number }): Promise<UINotification[]> {
+export async function fetchMyNotifications(wallet: string, params?: { unreadOnly?: boolean; limit?: number; before?: string }): Promise<UINotification[]> {
   if (!supabase || !isValidAddress(wallet)) return [];
 
   let query = supabase
@@ -162,6 +162,7 @@ export async function fetchMyNotifications(wallet: string, params?: { unreadOnly
     .order('created_at', { ascending: false })
     .limit(params?.limit ?? 50);
 
+  if (params?.before) query = query.lt('created_at', params.before);
   if (params?.unreadOnly) query = query.is('read_at', null);
 
   const { data, error } = await query;

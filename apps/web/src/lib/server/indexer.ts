@@ -231,7 +231,8 @@ export async function fetchTasks(params?: { category?: number; status?: number; 
   // Cursor-based pagination: "created_at:id" — O(1) vs OFFSET's O(n)
   if (params?.cursor) {
     const [ts, id] = params.cursor.split(':');
-    if (ts && id) {
+    // Validate cursor components are integers to prevent PostgREST filter injection
+    if (ts && id && /^\d+$/.test(ts) && /^\d+$/.test(id)) {
       query = query.or(`created_at.lt.${ts},and(created_at.eq.${ts},id.lt.${id})`);
     }
   }
