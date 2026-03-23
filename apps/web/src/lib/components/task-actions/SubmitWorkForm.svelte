@@ -16,6 +16,8 @@
 		error = null,
 		checklist = [],
 		deliverables = [],
+		specIPFS = '',
+		taskId = 0,
 		onSubmit,
 		onClose,
 	}: {
@@ -25,6 +27,8 @@
 		error?: string | null;
 		checklist?: ChecklistItem[];
 		deliverables?: Deliverable[];
+		specIPFS?: string;
+		taskId?: number;
 		onSubmit: (text: string, deliverableInputs?: DeliverableSubmission[], selfAssessment?: Record<string, boolean>) => void;
 		onClose: () => void;
 	} = $props();
@@ -48,7 +52,56 @@
 	);
 	let checkedCount = $derived(Object.values(checks).filter(Boolean).length);
 
+	let l1Results = $state<any[] | null>(null);
+	let l1Score = $state<number | null>(null);
+	let l1Loading = $state(false);
+	let l1Error = $state<string | null>(null);
+
 	const inputCls = 'w-full bg-surface-2 border border-border-dim/40 rounded px-3 py-2 text-sm text-text focus:border-accent/40 focus:outline-none transition-colors';
+
+	function buildSubmission(): { deliverables: DeliverableSubmission[]; selfAssessment: Record<string, boolean> } {
+		const assessment = checklist.length > 0 ? checks : {};
+		if (hasDeliverables) {
+			const inputs: DeliverableSubmission[] = deliverables.map(d => ({
+				deliverableId: d.id,
+				title: d.title,
+				format: d.format,
+				content: (deliverableTexts[d.id] ?? '').trim(),
+			}));
+			return { deliverables: inputs, selfAssessment: assessment };
+		}
+		return {
+			deliverables: [{
+				deliverableId: 'default',
+				title: 'Deliverable',
+				format: 'text',
+				content: deliverable.trim(),
+			}],
+			selfAssessment: assessment,
+		};
+	}
+
+	async function runPreCheck() {
+		if (!specIPFS) return;
+		l1Loading = true;
+		l1Error = null;
+		try {
+			const submission = buildSubmission();
+			const res = await fetch('/api/verify/l1', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ taskId, specIPFS, submission }),
+			});
+			if (!res.ok) throw new Error('Pre-check failed');
+			const data = await res.json();
+			l1Results = data.results;
+			l1Score = data.weightedScore;
+		} catch (e: any) {
+			l1Error = e.message;
+		} finally {
+			l1Loading = false;
+		}
+	}
 
 	function handleSubmit() {
 		if (!canSubmit) return;
@@ -183,6 +236,41 @@
 							<span class="w-3.5 h-3.5 border-2 border-accent border-t-transparent rounded-full animate-spin"></span>
 							<span class="text-xs text-text-dim">{step}</span>
 						</div>
+					{/if}
+
+					{#if specIPFS && checklist.length > 0}
+						<button
+							type="button"
+							onclick={runPreCheck}
+							disabled={l1Loading}
+							class="w-full py-2 rounded-lg text-xs font-semibold border border-border-dim/40 text-text-dim hover:text-white hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+						>
+							{l1Loading ? 'Running checks...' : 'Run Pre-checks'}
+						</button>
+					{/if}
+
+					{#if l1Results}
+						<div class="space-y-1.5 mt-3">
+							<div class="flex items-center justify-between text-xs">
+								<span class="text-text-dim font-medium">L1 Automated Checks</span>
+								<span class="font-data {l1Score !== null && l1Score >= 70 ? 'text-emerald-400' : 'text-amber-400'}">
+									{l1Score !== null ? `${Math.round(l1Score * 100)}%` : '—'}
+								</span>
+							</div>
+							{#each l1Results as r}
+								<div class="flex items-center gap-2 text-xs px-2 py-1.5 rounded bg-surface-2">
+									<span class="{r.passed ? 'text-emerald-400' : 'text-rose-400'}">
+										{r.passed ? '✓' : '✗'}
+									</span>
+									<span class="text-text-dim flex-1 truncate">{r.checklistItemId}</span>
+									<span class="text-text-muted text-[10px]">{r.checkType}</span>
+								</div>
+							{/each}
+						</div>
+					{/if}
+
+					{#if l1Error}
+						<p class="text-xs text-rose-400 mt-2">{l1Error}</p>
 					{/if}
 
 					<div class="flex gap-2.5 pt-1">

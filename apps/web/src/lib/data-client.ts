@@ -241,6 +241,24 @@ export async function markAllNotificationsRead(_wallet: string): Promise<boolean
   }
 }
 
+// ── Exported: Verification Results ──
+
+export async function fetchVerificationResults(taskId: number): Promise<any[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from('verification_results')
+    .select('*')
+    .eq('task_id', taskId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.warn('[data] fetchVerificationResults error:', error.message);
+    return [];
+  }
+  return data ?? [];
+}
+
 // ── Exported: Reputation ──
 
 const ZERO_REP: ReputationBreakdown = { quality: 0, timeliness: 0, accuracy: 0, overall: 0 };

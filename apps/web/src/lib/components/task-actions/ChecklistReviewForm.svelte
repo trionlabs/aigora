@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ChecklistItem, ChecklistReview, ChecklistItemReview } from '@aigora/types';
+	import type { ChecklistItem, ChecklistReview, ChecklistItemReview, L1CheckResult } from '@aigora/types';
 	import { SEVERITY_META } from '$lib/constants';
 	import { CheckCircle, XCircle, MinusCircle, ChevronDown } from 'lucide-svelte';
 
@@ -11,6 +11,7 @@
 		checklist = [],
 		deliverable = null,
 		revisionCount = 0,
+		l1Results = [] as L1CheckResult[],
 		onApprove,
 		onRevision,
 		onDispute,
@@ -23,14 +24,37 @@
 		checklist: ChecklistItem[];
 		deliverable?: any;
 		revisionCount?: number;
+		l1Results?: L1CheckResult[];
 		onApprove: (review: ChecklistReview) => void;
 		onRevision: (review: ChecklistReview, feedback: string) => void;
 		onDispute: (review: ChecklistReview) => void;
 		onClose: () => void;
 	} = $props();
 
-	let reviews = $state<Record<string, { result: 'pass' | 'fail' | 'partial'; score: number; comment: string }>>({});
+	let reviews = $state<Record<string, { result: 'pass' | 'fail' | 'partial'; score: number; comment: string; source: 'poster' | 'l1' | 'l2' }>>({});
 	let revisionFeedback = $state('');
+
+	// Pre-populate reviews from L1 automated check results
+	$effect(() => {
+		if (l1Results.length > 0) {
+			const updated = { ...reviews };
+			for (const r of l1Results) {
+				if (r.checklistItemId && checklist.some(item => item.id === r.checklistItemId)) {
+					// Only pre-fill if poster hasn't manually reviewed yet
+					if (!updated[r.checklistItemId] || updated[r.checklistItemId].source === 'l1') {
+						updated[r.checklistItemId] = {
+							result: r.passed ? 'pass' : 'fail',
+							score: r.passed ? 100 : 0,
+							comment: r.details || '',
+							source: 'l1',
+						};
+					}
+				}
+			}
+			reviews = updated;
+		}
+	});
+
 	let expandedComment = $state<string | null>(null);
 	let showDeliverable = $state(false);
 	let pendingDecision = $state<'approve' | 'revision' | 'dispute' | null>(null);
@@ -77,7 +101,7 @@
 	function setReview(itemId: string, result: 'pass' | 'fail' | 'partial') {
 		const existing = reviews[itemId];
 		const score = result === 'pass' ? 100 : result === 'fail' ? 0 : (existing?.score ?? 50);
-		reviews = { ...reviews, [itemId]: { result, score, comment: existing?.comment ?? '' } };
+		reviews = { ...reviews, [itemId]: { result, score, comment: existing?.comment ?? '', source: 'poster' } };
 	}
 
 	function setPartialScore(itemId: string, score: number) {
@@ -102,7 +126,7 @@
 				result: r?.result ?? 'fail',
 				score: r?.score ?? 0,
 				comment: r?.comment || undefined,
-				source: 'poster' as const,
+				source: r?.source ?? 'poster',
 			};
 		});
 
@@ -199,15 +223,23 @@
 						{#each sortedChecklist as item (item.id)}
 							{@const sev = SEVERITY_META[item.severity] ?? SEVERITY_META.must}
 							{@const r = reviews[item.id]}
+							{@const l1r = l1Results.find(lr => lr.checklistItemId === item.id)}
 							<div class="glass rounded-lg transition-colors {r ? (r.result === 'pass' ? 'border-emerald-400/20' : r.result === 'fail' ? 'border-rose-400/20' : 'border-amber-400/20') : 'border-border-dim/20'}">
 								<div class="px-4 py-3 flex items-start gap-3">
 									<!-- Criterion & severity -->
 									<div class="flex-1 min-w-0">
 										<div class="flex items-start justify-between gap-2 mb-2">
 											<p class="text-xs text-text-dim leading-relaxed">{item.criterion}</p>
-											<span class="text-[9px] px-1.5 py-0.5 rounded-full border shrink-0 {sev.cls}">
-												{sev.label}
-											</span>
+											<div class="flex items-center gap-1.5 shrink-0">
+												{#if l1r}
+													<span class="text-[9px] px-1.5 py-0.5 rounded font-medium {l1r.passed ? 'bg-emerald-400/10 text-emerald-400' : 'bg-rose-400/10 text-rose-400'}">
+														{l1r.passed ? 'L1 \u2713' : 'L1 \u2717'}
+													</span>
+												{/if}
+												<span class="text-[9px] px-1.5 py-0.5 rounded-full border {sev.cls}">
+													{sev.label}
+												</span>
+											</div>
 										</div>
 
 										<!-- Pass / Partial / Fail buttons -->

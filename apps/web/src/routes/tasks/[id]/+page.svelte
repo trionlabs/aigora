@@ -41,6 +41,9 @@
 	let liveRevisionCount = $state(0);
 	let liveSubmissionDeadline = $state(0);
 
+	// Streamed deliverable — resolves after page renders
+	let resolvedDeliverable = $state<any>(null);
+
 	// Sync live state when data changes (e.g. navigating between tasks)
 	$effect(() => {
 		liveBids = [...(data.task.bids || [])];
@@ -50,6 +53,12 @@
 		liveDeliverableIPFS = data.task.deliverableIPFS;
 		liveRevisionCount = data.task.revisionCount || 0;
 		liveSubmissionDeadline = data.task.submissionDeadline || 0;
+	});
+
+	// Resolve streamed deliverable promise
+	$effect(() => {
+		resolvedDeliverable = null;
+		data.deliverable.then((d: any) => { resolvedDeliverable = d; });
 	});
 
 	$effect(() => {
@@ -118,6 +127,27 @@
 	let txStep = $state('');
 	let txError = $state<string | null>(null);
 	let txPending = $state(false);
+
+	// ── L1 Verification state ──
+	let l1Results = $state<any[]>([]);
+
+	// Auto-fetch L1 results when poster opens review
+	$effect(() => {
+		if (showReview && data.task.specIPFS && liveDeliverableIPFS && l1Results.length === 0) {
+			fetch('/api/verify/l1', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					taskId: Number(data.task.id),
+					specIPFS: data.task.specIPFS,
+					submission: { text: liveDeliverableIPFS },
+				}),
+			})
+				.then(r => r.ok ? r.json() : null)
+				.then(d => { if (d?.results) l1Results = d.results; })
+				.catch(() => {}); // non-blocking
+		}
+	});
 	let bidDeposit = $state<bigint>(0n);
 
 	// Read bidDepositAmount on mount
@@ -1017,11 +1047,11 @@
 					{/if}
 
 					<!-- Section 6: Submitted Deliverable -->
-					{#if liveStatus >= 2 && data.deliverable?.type === 'work-submission' && data.deliverable?.deliverables?.length}
+					{#if liveStatus >= 2 && resolvedDeliverable?.type === 'work-submission' && resolvedDeliverable?.deliverables?.length}
 						<div>
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverables</h3>
 							<div class="flex flex-col gap-2">
-								{#each data.deliverable.deliverables as d, idx}
+								{#each resolvedDeliverable.deliverables as d, idx}
 									<div class="glass px-4 py-3">
 										<div class="flex items-center gap-2 mb-2">
 											<span class="text-xs text-text-dim">{idx + 1}. {d.title}</span>
@@ -1037,11 +1067,11 @@
 								</div>
 							{/if}
 						</div>
-					{:else if liveStatus >= 2 && data.deliverable?.text}
+					{:else if liveStatus >= 2 && resolvedDeliverable?.text}
 						<div>
 							<h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Submitted Deliverable</h3>
 							<div class="glass px-4 py-4">
-								<div class="text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{data.deliverable.text}</div>
+								<div class="text-sm text-text-dim leading-relaxed whitespace-pre-wrap">{resolvedDeliverable.text}</div>
 								{#if liveDeliverableIPFS}
 									<div class="mt-3 pt-3 border-t border-border-dim/20">
 										<a href="https://gateway.pinata.cloud/ipfs/{liveDeliverableIPFS}" target="_blank" rel="noopener" class="text-[10px] text-accent/70 hover:text-accent font-data break-all">IPFS: {liveDeliverableIPFS}</a>
@@ -1260,7 +1290,7 @@
 	</div>
 {/if}
 {#if showSubmitWork}
-	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} deliverables={data.spec?.deliverables ?? []} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
+	<SubmitWorkForm bind:open={showSubmitWork} loading={txPending} step={txStep} error={txError} checklist={data.spec?.checklist ?? []} deliverables={data.spec?.deliverables ?? []} specIPFS={data.task.specIPFS ?? ''} taskId={Number(data.task.id)} onSubmit={handleSubmitWork} onClose={() => showSubmitWork = false} />
 {/if}
 {#if showRevision}
 	<RevisionForm bind:open={showRevision} revisionCount={liveRevisionCount} loading={txPending} step={txStep} error={txError} onSubmit={handleRequestRevision} onClose={() => showRevision = false} />
@@ -1275,8 +1305,9 @@
 		step={txStep}
 		error={txError}
 		checklist={data.spec.checklist}
-		deliverable={data.deliverable}
+		deliverable={resolvedDeliverable}
 		revisionCount={liveRevisionCount}
+		{l1Results}
 		onApprove={handleChecklistApprove}
 		onRevision={handleChecklistRevision}
 		onDispute={handleChecklistDispute}
