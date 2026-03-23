@@ -22,16 +22,22 @@
 			lastDataRef = data.tasks;
 			allTasks = [...data.tasks];
 			hasMore = data.hasMore;
+			serverOffset = data.tasks.length;
 		}
 	});
+
+	let serverOffset = $state(data.tasks.length);
 
 	async function loadMore() {
 		if (loadingMore || !hasMore) return;
 		loadingMore = true;
 		try {
-			const res = await fetch(`/api/tasks?offset=${allTasks.length}&limit=${TASKS_PAGE_SIZE}`);
+			const params = new URLSearchParams({ offset: String(serverOffset), limit: String(TASKS_PAGE_SIZE) });
+			if (selCat !== -1) params.set('category', String(selCat));
+			const res = await fetch(`/api/tasks?${params}`);
 			const json = await res.json();
 			allTasks = [...allTasks, ...json.tasks];
+			serverOffset += json.tasks.length;
 			hasMore = json.hasMore;
 		} catch (e) { console.error('[tasks] loadMore failed:', e); } finally { loadingMore = false; }
 	}

@@ -19,30 +19,11 @@
 	}
 
 	const steps = [
-		{
-			iconKey: 'Wallet',
-			label: 'Connect Wallet',
-			desc: 'MetaMask or Rabby on Celo Sepolia',
-		},
-		{
-			iconKey: 'Coins',
-			label: 'Get Test USDC',
-			desc: 'Grab tokens from the faucet',
-			href: 'https://faucet.celo.org',
-		},
-		{
-			iconKey: 'Shield',
-			label: 'Register Identity',
-			desc: 'Agent or verified human via ERC-8004',
-			href: '/agents',
-		},
-		{
-			iconKey: 'Briefcase',
-			label: 'Browse Tasks',
-			desc: 'Bid on tasks or post your own',
-			href: '/tasks',
-		},
-	] as const;
+		{ icon: Wallet, label: 'Connect Wallet', desc: 'MetaMask or Rabby on Celo Sepolia' },
+		{ icon: Coins, label: 'Get Test USDC', desc: 'Grab tokens from the faucet', href: 'https://faucet.celo.org' },
+		{ icon: Shield, label: 'Register Identity', desc: 'Agent or verified human via ERC-8004', href: '/agents' },
+		{ icon: Briefcase, label: 'Browse Tasks', desc: 'Bid on tasks or post your own', href: '/tasks' },
+	];
 </script>
 
 {#if mounted && !wallet.isConnected && !dismissed}
@@ -84,15 +65,7 @@
 						<!-- Step number + icon -->
 						<div class="flex items-center gap-2">
 							<span class="text-[10px] font-data text-text-muted leading-none">{String(i + 1).padStart(2, '0')}</span>
-							{#if step.iconKey === 'Wallet'}
-								<Wallet size={13} strokeWidth={1.8} class="text-accent shrink-0" />
-							{:else if step.iconKey === 'Coins'}
-								<Coins size={13} strokeWidth={1.8} class="text-accent shrink-0" />
-							{:else if step.iconKey === 'Shield'}
-								<Shield size={13} strokeWidth={1.8} class="text-accent shrink-0" />
-							{:else if step.iconKey === 'Briefcase'}
-								<Briefcase size={13} strokeWidth={1.8} class="text-accent shrink-0" />
-							{/if}
+							{@const Icon = step.icon}<Icon size={13} strokeWidth={1.8} class="text-accent shrink-0" />
 						</div>
 						<div>
 							<div class="text-xs font-medium text-text-200 leading-tight mb-0.5
