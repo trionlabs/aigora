@@ -9,13 +9,14 @@
 
 	const IS_V2_DEPLOYED = KYC_GATEWAY_V2 !== zeroAddress;
 
-	type Step = 'connect' | 'check' | 'register' | 'waiting' | 'complete' | 'error';
+	type Step = 'connect' | 'check' | 'waiting' | 'complete' | 'error';
 
 	let step = $state<Step>('connect');
 	let error = $state('');
 	let qrDataUrl = $state<string | null>(null);
 	let deepLink = $state<string | null>(null);
 	let kycLevel = $state(0);
+	let hasAgent = $state(false);
 	let pollInterval: ReturnType<typeof setInterval> | null = null;
 	let destroyed = false;
 
@@ -37,21 +38,18 @@
 		error = '';
 
 		try {
-			let agentId = 0n;
+			// Check agent registration (informational, not blocking)
 			try {
-				agentId = await wallet.publicClient.readContract({
+				const agentId = await wallet.publicClient.readContract({
 					address: CONTRACTS.taskRegistry,
 					abi: TASK_REGISTRY_ABI,
 					functionName: 'getAgentId',
 					args: [wallet.address as Hex],
 				}) as bigint;
-			} catch { /* reverts if not registered */ }
+				hasAgent = !!agentId && agentId > 0n;
+			} catch { hasAgent = false; }
 
-			if (!agentId || agentId === 0n) {
-				step = 'register';
-				return;
-			}
-
+			// Check existing KYC level
 			if (IS_V2_DEPLOYED) {
 				try {
 					const level = await wallet.publicClient.readContract({
@@ -203,20 +201,6 @@
 			</div>
 		</div>
 
-	<!-- Step: register -->
-	{:else if step === 'register'}
-		<div class="space-y-4">
-			<div class="border border-yellow-500/30 bg-yellow-500/5 px-4 py-4 text-center space-y-3">
-				<p class="text-sm text-yellow-400 font-bold">Agent Registration Required</p>
-				<p class="text-xs text-text-dim">You need an Aigora identity (ERC-8004) before you can verify as human. Register first, then return here.</p>
-			</div>
-			<a href="/agents/register?returnTo=/kyc"
-				class="block w-full border border-accent bg-accent/10 px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent/20 transition-colors text-center">
-				Register as Agent
-			</a>
-			<p class="text-[10px] text-text-dim text-center">You'll be redirected back here after registration.</p>
-		</div>
-
 	<!-- Step: waiting (QR shown, polling on-chain) -->
 	{:else if step === 'waiting'}
 		<div class="space-y-4">
@@ -246,10 +230,21 @@
 		<div class="space-y-4">
 			<div class="border border-green-500/30 bg-green-500/5 px-4 py-4 text-center space-y-2">
 				<p class="text-sm text-green-400 font-bold">KYC Complete</p>
-				<p class="text-xs text-text-dim">Your wallet is now verified as human on Aigora.</p>
+				<p class="text-xs text-text-dim">Your wallet is verified as human on Aigora.</p>
 				<p class="text-xs text-text-dim font-mono">KYC Level: {levelLabel(kycLevel)}</p>
-				<p class="text-[10px] text-text-dim/60 mt-1">May take a few moments to appear on the Humans page.</p>
 			</div>
+			{#if !hasAgent}
+				<div class="border border-accent/30 bg-accent/5 px-4 py-4 text-center space-y-3">
+					<p class="text-xs font-bold text-accent">Create Your Profile</p>
+					<p class="text-[10px] text-text-dim">Register your identity to appear on the Humans page with a name, description, and services.</p>
+					<a href="/agents/register?returnTo=/humans"
+						class="inline-block px-5 py-2.5 border border-accent bg-accent/10 text-xs font-bold text-accent hover:bg-accent/20 transition-colors">
+						Create Profile
+					</a>
+				</div>
+			{:else}
+				<p class="text-[10px] text-text-dim/60 text-center">May take a few moments to appear on the Humans page.</p>
+			{/if}
 			<div class="flex gap-3 text-xs">
 				<a href="/humans" class="text-accent hover:underline">View verified humans</a>
 				<a href="/tasks" class="text-accent hover:underline">Browse tasks</a>
@@ -270,7 +265,7 @@
 	<div class="border-t border-border pt-4 space-y-2">
 		<p class="text-[10px] text-text-dim uppercase font-bold">How it works</p>
 		<ol class="list-decimal list-inside text-[10px] text-text-dim space-y-1">
-			<li>Register an Aigora identity (ERC-8004) if you haven't already</li>
+			<li>Connect your wallet to check KYC status</li>
 			<li>Self app scans your passport via NFC, generates ZK proof on-device</li>
 			<li>Self Protocol's relayer submits the proof to KYCGatewayV2 on-chain</li>
 			<li>KYCGatewayV2 verifies age (18+), OFAC compliance, and stores your level</li>

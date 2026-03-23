@@ -30,26 +30,47 @@ export async function handleAgentRegistryLog(log: Log): Promise<void> {
     // ── Registered ─────────────────────────────────────────────
     case 'Registered': {
       const args = decoded.args as { agentId: bigint; agentURI: string; owner: Hex };
+      const ownerLower = args.owner.toLowerCase();
 
-      queueUpsert('agents', {
+      // Retroactive KYC: check if this wallet already has a KYC verification
+      const { data: kyc } = await sb
+        .from('kyc_verifications')
+        .select('kyc_level, kyc_ofac_clean, kyc_older_than, kyc_nullifier, self_agent_id, verified_at')
+        .eq('chain_id', CHAIN_ID)
+        .eq('wallet', ownerLower)
+        .maybeSingle();
+
+      const agentRow: Record<string, any> = {
         chain_id: CHAIN_ID,
         id: Number(args.agentId),
-        owner: args.owner.toLowerCase(),
-        wallet: args.owner.toLowerCase(),
+        owner: ownerLower,
+        wallet: ownerLower,
         metadata_uri: args.agentURI,
         registered_at: Number(timestamp),
         reputation_score: 0,
         total_tasks: 0,
         feedback_count: 0,
-        self_verified: false,
+        self_verified: !!kyc,
         tx_hash: txHash,
         log_index: Number(logIndex),
-      }, 'chain_id,id');
+      };
+
+      if (kyc) {
+        agentRow.kyc_level = kyc.kyc_level;
+        agentRow.kyc_ofac_clean = kyc.kyc_ofac_clean;
+        agentRow.kyc_older_than = kyc.kyc_older_than;
+        agentRow.kyc_nullifier = kyc.kyc_nullifier;
+        agentRow.self_agent_id = kyc.self_agent_id;
+        agentRow.self_verified_at = kyc.verified_at;
+        console.log(`[agent-registry] #${args.agentId} retroactive KYC applied (level=${kyc.kyc_level})`);
+      }
+
+      queueUpsert('agents', agentRow, 'chain_id,id');
 
       queueUpsert('activity_feed', {
         id: `${txHash}-${logIndex}`,
         type: 'AgentRegistered',
-        actor: args.owner.toLowerCase(),
+        actor: ownerLower,
         data: { agentId: args.agentId.toString(), metadataURI: args.agentURI },
         created_at: timestamp.toString(),
         block_number: blockNumber.toString(),

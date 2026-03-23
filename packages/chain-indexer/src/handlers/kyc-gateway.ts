@@ -29,6 +29,20 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
       const args = decoded.args as { account: Hex; selfAgentId: bigint };
       const account = args.account.toLowerCase();
 
+      // Always persist KYC (order-independent — no agent required)
+      queueUpsert('kyc_verifications', {
+        chain_id: CHAIN_ID,
+        wallet: account,
+        kyc_level: 1,
+        kyc_ofac_clean: false,
+        self_agent_id: args.selfAgentId.toString(),
+        verified_at: Number(timestamp),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+        block_number: Number(blockNumber),
+      }, 'chain_id,wallet');
+
+      // Also try to update agent directly (fast-path if already registered).
       // Match by owner first (msg.sender == owner at registration time).
       // Only fall back to wallet if no owner match, to avoid non-deterministic
       // results when multiple agents share an address.
@@ -81,7 +95,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
           log_index: Number(logIndex),
         }, 'id');
       } else {
-        console.warn(`[kyc-gateway] HumanVerified for ${account} but no agent found in DB`);
+        console.log(`[kyc-gateway] HumanVerified for ${account} saved to kyc_verifications (no agent yet)`);
       }
       break;
     }
@@ -97,6 +111,21 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
       };
       const account = args.account.toLowerCase();
 
+      // Always persist KYC (order-independent — no agent required)
+      queueUpsert('kyc_verifications', {
+        chain_id: CHAIN_ID,
+        wallet: account,
+        kyc_level: args.kycLevel,
+        kyc_ofac_clean: args.ofacClean,
+        kyc_older_than: Number(args.olderThan),
+        kyc_nullifier: args.nullifier.toString(),
+        verified_at: Number(timestamp),
+        tx_hash: txHash,
+        log_index: Number(logIndex),
+        block_number: Number(blockNumber),
+      }, 'chain_id,wallet');
+
+      // Also try to update agent directly (fast-path if already registered)
       let { data: agent } = await sb
         .from('agents')
         .select('id')
@@ -153,7 +182,7 @@ export async function handleKYCGatewayLog(log: Log): Promise<void> {
           log_index: Number(logIndex),
         }, 'id');
       } else {
-        console.warn(`[kyc-gateway] HumanVerifiedV2 for ${account} but no agent found in DB`);
+        console.log(`[kyc-gateway] HumanVerifiedV2 for ${account} saved to kyc_verifications (no agent yet)`);
       }
       break;
     }
