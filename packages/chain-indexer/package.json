@@ -11,7 +11,8 @@
     "scan": "tsx src/scanner.ts",
     "scan:mainnet": "SCAN_CHAINS=42220 tsx src/scanner.ts",
     "scan:sepolia": "SCAN_CHAINS=11142220 tsx src/scanner.ts",
-    "scan:resolve": "RESOLVE_ONLY=1 tsx src/scanner.ts"
+    "scan:resolve": "RESOLVE_ONLY=1 tsx src/scanner.ts",
+    "backfill:specs": "tsx src/backfill-specs.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

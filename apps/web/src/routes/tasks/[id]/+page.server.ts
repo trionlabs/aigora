@@ -10,11 +10,16 @@ export const load: PageServerLoad = async ({ params }) => {
   const task = await fetchTask(id);
   if (!task) error(404, 'Task not found');
 
-  const [spec, deliverable, activity] = await Promise.all([
+  // Spec + activity are critical for render — await them
+  const [spec, activity] = await Promise.all([
     task.specIPFS ? resolveTaskSpec(task.specIPFS) : null,
-    task.deliverableIPFS ? resolveDeliverable(task.deliverableIPFS) : null,
     fetchTaskActivity(id),
   ]);
+
+  // Deliverable is only shown for status >= 2 — stream it
+  const deliverable = task.deliverableIPFS
+    ? resolveDeliverable(task.deliverableIPFS).catch(() => null)
+    : Promise.resolve(null);
 
   return {
     task,
