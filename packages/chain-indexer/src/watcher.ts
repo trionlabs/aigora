@@ -2,28 +2,59 @@ import {
   type PublicClient,
   type Hex,
   type Log,
-  type WatchContractEventReturnType,
+  type Abi,
 } from 'viem';
 import { CONTRACT_DEFS } from './backfill.js';
-import { setLastProcessedBlock, flushBatch } from './supabase.js';
+import { setLastProcessedBlock, getLastProcessedBlock, flushBatch } from './supabase.js';
 
-// Store unwatch functions so we can tear them down on shutdown
-const unwatchers: WatchContractEventReturnType[] = [];
+const POLL_INTERVAL = 5_000; // 5s — Celo block time
+let timers: ReturnType<typeof setInterval>[] = [];
+let running = true;
 
 /**
  * Start real-time watchers for every contract.
- * Each watcher calls the same handler used during backfill,
- * enriching the log with block timestamp and tx.from.
+ *
+ * Uses manual getLogs polling instead of watchContractEvent because
+ * Celo Forno doesn't support eth_newFilter / eth_getFilterChanges.
  */
 export function startWatchers(client: PublicClient): void {
+  running = true;
+
   for (const def of CONTRACT_DEFS) {
-    const unwatch = client.watchContractEvent({
-      address: def.address,
-      abi: def.abi,
-      poll: true,
-      pollingInterval: 5_000, // 5s — Celo block time
-      onLogs: async (logs) => {
-        let maxBlock = 0n;
+    if (def.address === '0x0000000000000000000000000000000000000000') {
+      console.log(`[watch] ${def.name}: skipped (not deployed)`);
+      continue;
+    }
+
+    const events = (def.abi as any[]).filter((item: any) => item.type === 'event');
+    let polling = false;
+
+    const poll = async () => {
+      if (!running || polling) return;
+      polling = true;
+
+      try {
+        const lastBlock = await getLastProcessedBlock(def.name);
+        const chainHead = await client.getBlockNumber();
+
+        if (chainHead <= lastBlock) {
+          polling = false;
+          return;
+        }
+
+        const fromBlock = lastBlock + 1n;
+        const logs = await client.getLogs({
+          address: def.address,
+          events: events as any,
+          fromBlock,
+          toBlock: chainHead,
+        });
+
+        if (logs.length === 0) {
+          await setLastProcessedBlock(def.name, chainHead);
+          polling = false;
+          return;
+        }
 
         // Batch-fetch unique blocks and transactions in parallel
         const uniqueBlocks = [...new Set(logs.map((l) => l.blockNumber!))];
@@ -53,10 +84,6 @@ export function startWatchers(client: PublicClient): void {
             enriched._txFrom = txMap.get(log.transactionHash!) ?? '0x0' as Hex;
 
             await def.handler(enriched);
-
-            if (log.blockNumber! > maxBlock) {
-              maxBlock = log.blockNumber!;
-            }
           } catch (err) {
             console.error(
               `[watch] ${def.name} error processing log at block ${log.blockNumber}:`,
@@ -65,24 +92,19 @@ export function startWatchers(client: PublicClient): void {
           }
         }
 
-        // Flush all queued upserts after processing the entire event batch
-        try {
-          await flushBatch();
-        } catch (err) {
-          console.error(`[watch] ${def.name} batch flush error:`, err);
-        }
+        await flushBatch();
+        await setLastProcessedBlock(def.name, chainHead);
 
-        // Update indexer_state once for the highest block in this batch
-        if (maxBlock > 0n) {
-          await setLastProcessedBlock(def.name, maxBlock);
-        }
-      },
-      onError: (err) => {
-        console.error(`[watch] ${def.name} subscription error:`, err);
-      },
-    });
+        console.log(`[watch] ${def.name}: processed ${logs.length} events up to block ${chainHead}`);
+      } catch (err) {
+        console.error(`[watch] ${def.name} poll error:`, err);
+      } finally {
+        polling = false;
+      }
+    };
 
-    unwatchers.push(unwatch);
+    const timer = setInterval(poll, POLL_INTERVAL);
+    timers.push(timer);
     console.log(`[watch] Listening to ${def.name} at ${def.address}`);
   }
 }
@@ -91,9 +113,10 @@ export function startWatchers(client: PublicClient): void {
  * Stop all active watchers.
  */
 export function stopWatchers(): void {
-  for (const unwatch of unwatchers) {
-    unwatch();
+  running = false;
+  for (const timer of timers) {
+    clearInterval(timer);
   }
-  unwatchers.length = 0;
+  timers = [];
   console.log('[watch] All watchers stopped');
 }
