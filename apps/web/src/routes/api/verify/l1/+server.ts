@@ -6,6 +6,8 @@ import { guardSession } from '$lib/server/auth';
 import { isRateLimited } from '$lib/server/rate-limit';
 import type { WorkSubmission } from '@aigora/types';
 
+const MAX_BODY_SIZE = 128 * 1024; // 128 KB
+
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
   const auth = guardSession(cookies);
   if (auth instanceof Response) return auth;
@@ -14,15 +16,31 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     return new Response('Rate limit exceeded', { status: 429 });
   }
 
+  // ── Body size limit ──
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (contentLength > MAX_BODY_SIZE) {
+    throw error(413, 'Payload too large');
+  }
+
   let body: { taskId: number; specIPFS: string; submission: WorkSubmission | { text: string } };
   try {
-    body = await request.json();
-  } catch {
+    const text = await request.text();
+    if (text.length > MAX_BODY_SIZE) throw error(413, 'Payload too large');
+    body = JSON.parse(text);
+  } catch (e: any) {
+    if (e.status) throw e;
     throw error(400, 'Invalid JSON');
   }
 
-  if (!body.specIPFS || !body.submission) {
-    throw error(400, 'specIPFS and submission required');
+  // ── Input validation ──
+  if (!body.specIPFS || typeof body.specIPFS !== 'string') {
+    throw error(400, 'specIPFS is required');
+  }
+  if (!body.specIPFS.startsWith('ipfs://')) {
+    throw error(400, 'specIPFS must be an ipfs:// URI');
+  }
+  if (!body.submission) {
+    throw error(400, 'submission is required');
   }
 
   const spec = await resolveTaskSpec(body.specIPFS);

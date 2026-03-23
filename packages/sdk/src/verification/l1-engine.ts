@@ -151,11 +151,38 @@ function runThresholdCheck(content: unknown, config: Record<string, unknown>): {
   };
 }
 
+const MAX_PATTERN_LENGTH = 500;
+const MAX_TARGET_LENGTH = 100_000;
+
+/**
+ * Detect ReDoS-prone patterns: quantifier after a group that itself contains a quantifier.
+ * Catches (a+)+, (a*)+, ((x+)*)  etc. — the classic exponential backtracking patterns.
+ */
+function hasNestedQuantifiers(pattern: string): boolean {
+  // Heuristic: group containing a quantifier, followed by a quantifier
+  return /\([^)]*[+*}][^)]*\)[+*?{]/.test(pattern);
+}
+
 function runRegexCheck(content: unknown, config: Record<string, unknown>): { passed: boolean; details: string } {
   const pattern = config.pattern as string | undefined;
   const field = config.field as string | undefined;
 
   if (!pattern) return { passed: false, details: 'No regex pattern configured' };
+
+  // Cap pattern length
+  if (pattern.length > MAX_PATTERN_LENGTH) {
+    return { passed: false, details: `Regex pattern too long (${pattern.length} chars, max ${MAX_PATTERN_LENGTH})` };
+  }
+
+  // Reject known ReDoS patterns
+  if (hasNestedQuantifiers(pattern)) {
+    return { passed: false, details: 'Regex pattern rejected (nested quantifiers — potential ReDoS)' };
+  }
+
+  // Also reject adjacent quantifiers like a**b
+  if (/[+*}]\s*[+*{]/.test(pattern)) {
+    return { passed: false, details: 'Regex pattern rejected (adjacent quantifiers)' };
+  }
 
   // Extract target text
   let target = '';
@@ -167,21 +194,14 @@ function runRegexCheck(content: unknown, config: Record<string, unknown>): { pas
     target = JSON.stringify(content);
   }
 
-  // Safe regex execution with 2-second timeout protection
-  try {
-    // Basic complexity check: reject patterns with nested quantifiers
-    if (/(\+|\*|\{)\s*(\+|\*|\{)/.test(pattern)) {
-      return { passed: false, details: 'Regex pattern too complex (nested quantifiers)' };
-    }
+  // Cap target length — primary ReDoS defense (bounds worst-case runtime)
+  if (target.length > MAX_TARGET_LENGTH) {
+    return { passed: false, details: `Input too large for regex check (${target.length} chars, max ${MAX_TARGET_LENGTH})` };
+  }
 
-    const start = Date.now();
+  try {
     const regex = new RegExp(pattern);
     const result = regex.test(target);
-    const elapsed = Date.now() - start;
-
-    if (elapsed > 2000) {
-      return { passed: false, details: `Regex execution timeout (${elapsed}ms)` };
-    }
 
     return {
       passed: result,
