@@ -105,7 +105,7 @@
 					{@const href = notificationHref(n)}
 					<button
 						onclick={() => handleClick(n)}
-						class="w-full text-left px-4 py-3 border-b border-border-dim/10 transition-colors {n.readAt ? 'hover:bg-white/3' : 'bg-accent/[0.03] hover:bg-accent/[0.06]'} {href ? 'cursor-pointer' : ''}"
+						class="w-full text-left px-4 py-3 border-b border-border-dim/10 transition-colors {n.readAt ? 'hover:bg-white/3' : 'bg-accent/3 hover:bg-accent/6'} {href ? 'cursor-pointer' : ''}"
 					>
 						<div class="flex items-start gap-2">
 							{#if !n.readAt}

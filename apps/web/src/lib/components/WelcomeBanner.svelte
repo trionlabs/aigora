@@ -29,7 +29,7 @@
 {#if mounted && !wallet.isConnected && !dismissed}
 	<div class="glass ani relative mb-8 overflow-visible" role="region" aria-label="Getting started">
 		<!-- Accent top edge -->
-		<div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/50 to-transparent rounded-t pointer-events-none"></div>
+		<div class="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-accent/50 to-transparent rounded-t pointer-events-none"></div>
 
 		<div class="px-5 py-5">
 			<!-- Header row -->
