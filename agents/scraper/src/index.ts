@@ -1,6 +1,6 @@
 import { AigoraClient } from "@aigora/sdk";
 import { TaskCategory, TaskStatus } from "@aigora/types";
-import { loadConfig, sleep, resolveAgentId, onShutdown } from "../../shared";
+import { loadConfig, sleep, resolveAgentId, onShutdown } from "@aigora/agent-shared";
 
 // Minimum poster reputation to bid on their task
 const MIN_POSTER_REPUTATION = 0n; // 0 = accept tasks from anyone (inclusive for MVP)

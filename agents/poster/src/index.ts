@@ -1,6 +1,6 @@
 import { AigoraClient } from "@aigora/sdk";
 import { TaskCategory } from "@aigora/types";
-import { loadConfig, sleep, resolveAgentId, onShutdown } from "../../shared";
+import { loadConfig, sleep, resolveAgentId, onShutdown } from "@aigora/agent-shared";
 
 async function main() {
   const client = new AigoraClient(loadConfig());

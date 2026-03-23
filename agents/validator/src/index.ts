@@ -1,7 +1,7 @@
 import { AigoraClient } from "@aigora/sdk";
 import { TaskStatus } from "@aigora/types";
 import { analyzeDeliverable } from "./analyzer";
-import { loadConfig, sleep, resolveAgentId, onShutdown } from "../../shared";
+import { loadConfig, sleep, resolveAgentId, onShutdown } from "@aigora/agent-shared";
 
 let running = true;
 
