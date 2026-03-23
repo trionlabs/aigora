@@ -12,8 +12,8 @@ type EventName = (typeof EVENT_NAMES)[number];
 /**
  * Handle a decoded ReputationRegistryUpgradeable log (ERC-8004).
  *
- * Feedbacks and activity feed entries are queued for batch upsert.
- * The increment_feedback_count RPC remains a direct call (atomic increment).
+ * Feedback rows are written directly (not queued) so recalc_reputation_score
+ * sees the new row. Activity feed entries remain queued for batch upsert.
  */
 export async function handleReputationLog(log: Log): Promise<void> {
   const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
@@ -48,7 +48,8 @@ export async function handleReputationLog(log: Log): Promise<void> {
       const isStarred = !args.tag1 || args.tag1 === 'starred' || args.tag1 === 'task';
       const isDelivery = args.tag1 === 'delivery';
 
-      queueUpsert('feedbacks', {
+      // Direct upsert (not queued) so recalc_reputation_score sees the new row
+      const { error: fbErr } = await sb.from('feedbacks').upsert({
         id: `${txHash}-${logIndex}`,
         agent: args.agentId.toString(),
         from_address: args.clientAddress.toLowerCase(),
@@ -64,18 +65,17 @@ export async function handleReputationLog(log: Log): Promise<void> {
         created_at: timestamp.toString(),
         tx_hash: txHash,
         log_index: Number(logIndex),
-      }, 'id');
+      }, { onConflict: 'id' });
+      if (fbErr) console.error('[reputation] feedback upsert error:', fbErr.message);
 
-      // Atomic increment on the agent receiving feedback (by ID)
-      const { error: incErr } = await sb.rpc('increment_feedback_count_by_id', {
-        p_agent_id: Number(args.agentId),
-      });
-      if (incErr) console.error('[reputation] increment_feedback_count_by_id error:', incErr.message);
-
-      const { error: repErr } = await sb.rpc('recalc_reputation_score', {
-        p_agent_id: Number(args.agentId),
-      });
-      if (repErr) console.error('[reputation] recalc_reputation_score error:', repErr.message);
+      // Increment count + recalc score in parallel (both are independent agent updates)
+      const agentId = Number(args.agentId);
+      const [incResult, repResult] = await Promise.all([
+        sb.rpc('increment_feedback_count_by_id', { p_agent_id: agentId }),
+        sb.rpc('recalc_reputation_score', { p_agent_id: agentId }),
+      ]);
+      if (incResult.error) console.error('[reputation] increment_feedback_count_by_id error:', incResult.error.message);
+      if (repResult.error) console.error('[reputation] recalc_reputation_score error:', repResult.error.message);
 
       // Activity feed
       queueUpsert('activity_feed', {

@@ -83,7 +83,7 @@
 
 			// Try to extract payment amount from response headers
 			const payResp = res.headers.get('PAYMENT-RESPONSE');
-			paymentReceipt = res.headers.get('PAYMENT-RESPONSE') || null;
+			paymentReceipt = payResp;
 			if (payResp) {
 				try {
 					const parsed = JSON.parse(atob(payResp));
@@ -108,7 +108,6 @@
 		} finally {
 			trying = false;
 
-			// Beacon: report call to Aigora for stats tracking
 			fetch(`/api/services/${s.id}/log`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -140,8 +139,8 @@
 					BigInt(s.agentId),
 					BigInt(score),
 					0,
-					'starred',
-					'service',
+					'starred',   // tag1: ERC-8004 quality rating
+					'service',   // tag2: distinguishes from task feedback
 					s.url,
 					'',
 					feedbackHash,
@@ -156,7 +155,6 @@
 		}
 	}
 
-	// Chat: agent wallet resolved from DB via service query
 	let agentWallet = $derived((s.agentWallet || null) as Hex | null);
 </script>
 
