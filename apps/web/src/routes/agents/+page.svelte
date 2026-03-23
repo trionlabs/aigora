@@ -3,7 +3,6 @@
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import SortDropdown from '$lib/components/SortDropdown.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { addr } from '$lib/utils';
 	import { CATEGORY_FILTERS } from '$lib/constants';
 	import { Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers, X, ExternalLink, ChevronDown, SlidersHorizontal, Rocket } from 'lucide-svelte';
 
@@ -78,8 +77,7 @@
 			const q = search.toLowerCase();
 			items = items.filter((a) =>
 				a.name?.toLowerCase().includes(q) ||
-				a.owner?.toLowerCase().includes(q) ||
-				addr(a.owner).toLowerCase().includes(q)
+				a.owner?.toLowerCase().includes(q)
 			);
 		}
 
@@ -123,6 +121,8 @@
 		<SortDropdown bind:value={sortBy} options={sortOptions} />
 		<button
 			onclick={() => showFilters = !showFilters}
+			aria-expanded={showFilters}
+			aria-label="Filters{activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}"
 			class="min-h-11 px-3 flex items-center gap-1.5 bg-surface-2 border rounded-lg text-xs transition-colors
 				{showFilters || activeFilterCount > 0
 					? 'border-accent/30 text-accent'
@@ -130,7 +130,7 @@
 		>
 			<SlidersHorizontal size={14} strokeWidth={2} />
 			{#if activeFilterCount > 0}
-				<span class="w-4 h-4 rounded-full bg-accent/15 text-accent text-[9px] font-bold flex items-center justify-center">{activeFilterCount}</span>
+				<span class="w-4 h-4 rounded-full bg-accent/15 text-accent text-[9px] font-bold flex items-center justify-center" aria-hidden="true">{activeFilterCount}</span>
 			{/if}
 		</button>
 	</div>
@@ -149,6 +149,7 @@
 								{isActive
 									? 'text-white bg-accent/12 border-accent/25'
 									: 'text-text-muted/50 border-transparent hover:text-text-dim hover:bg-white/4'}"
+							aria-pressed={isActive}
 							onclick={() => setChain(opt.value)}
 						>
 							{opt.label}
@@ -168,6 +169,7 @@
 								{isActive
 									? (val === 'all' ? 'text-white bg-white/8 border-white/12' : 'text-emerald-400 bg-emerald-400/8 border-emerald-400/20')
 									: 'text-text-muted/50 border-transparent hover:text-text-dim hover:bg-white/4'}"
+							aria-pressed={isActive}
 							onclick={() => selTrust = val as typeof selTrust}
 						>{label}</button>
 					{/each}
@@ -185,6 +187,7 @@
 								{isActive
 									? (c.v === -1 ? 'text-white bg-white/8 border-white/12' : 'text-white bg-accent/12 border-accent/25')
 									: 'text-text-muted/50 border-transparent hover:text-text-dim hover:bg-white/4'}"
+							aria-pressed={isActive}
 							onclick={() => selCat = c.v}
 						>
 							{#if c.v !== -1}
@@ -219,6 +222,7 @@
 		border border-white/[0.04] bg-white/[0.015]
 		hover:border-accent/15 hover:bg-accent/[0.02] transition-all group"
 	onclick={() => showProtocol = !showProtocol}
+	aria-expanded={showProtocol}
 >
 	<span class="text-[10px] text-text-muted/50 flex-1">
 		Indexed from <span class="text-accent/70 font-medium">ERC-8004</span> Identity Registry on Celo
