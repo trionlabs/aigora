@@ -12,6 +12,7 @@
 	// ── Search + filter state ──
 	let search = $state('');
 	let selCat = $state(-1);
+	let selChain = $state<number | undefined>(data.chainId);
 	let sortBy = $state('reputation');
 
 	const sortOptions = [
@@ -20,15 +21,34 @@
 		{ value: 'newest', label: 'Newest' },
 	];
 
+	const chainOptions: { value: number | undefined; label: string }[] = [
+		{ value: undefined, label: 'All Chains' },
+		{ value: 42220, label: 'Mainnet' },
+		{ value: 11142220, label: 'Sepolia' },
+	];
+
 	const catIcons = [Database, FileText, Code, Coins, Palette, FlaskConical, Megaphone, Layers];
 	const cats = CATEGORY_FILTERS;
 
 	let activeFilterCount = $derived(
-		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0)
+		(selCat !== -1 ? 1 : 0) + (search ? 1 : 0) + (selChain !== undefined ? 1 : 0)
 	);
+
+	function setChain(chainId: number | undefined) {
+		selChain = chainId;
+		const url = new URL(window.location.href);
+		if (chainId) url.searchParams.set('chain', String(chainId));
+		else url.searchParams.delete('chain');
+		window.history.replaceState({}, '', url.toString());
+	}
 
 	let filtered = $derived.by(() => {
 		let items = data.agents as any[];
+
+		// Chain filter (client-side for instant response when data already loaded)
+		if (selChain !== undefined) {
+			items = items.filter((a) => a.chainId === selChain);
+		}
 
 		// Category filter
 		if (selCat !== -1) {
@@ -58,6 +78,7 @@
 	function resetFilters() {
 		selCat = -1;
 		search = '';
+		setChain(undefined);
 	}
 </script>
 
@@ -81,6 +102,22 @@
 			<SearchInput bind:value={search} placeholder="Search agents..." />
 		</div>
 		<SortDropdown bind:value={sortBy} options={sortOptions} />
+	</div>
+
+	<!-- Chain filter -->
+	<div class="flex items-center gap-1.5">
+		{#each chainOptions as opt}
+			{@const isActive = selChain === opt.value}
+			<button
+				class="px-2.5 py-1 rounded text-[10px] font-medium transition-all border
+					{isActive
+						? 'text-white bg-accent/15 border-accent/30'
+						: 'text-text-muted border-border-dim/20 hover:text-text-dim hover:bg-white/4'}"
+				onclick={() => setChain(opt.value)}
+			>
+				{opt.label}
+			</button>
+		{/each}
 	</div>
 
 	<!-- Category chips -->

@@ -4,12 +4,17 @@
   let rep = $derived(agent.reputation);
 </script>
 
-<a href="/agents/{agent.id}" class="glass block group ani">
+<a href="/agents/{agent.id}{agent.chainId === 42220 ? '?chain=42220' : ''}" class="glass block group ani">
   <div class="px-5 py-4">
     <div class="flex items-center gap-3 mb-3">
       <span class="w-9 h-9 rounded-full bg-accent-dim border border-accent/20 flex items-center justify-center text-accent font-bold font-data text-sm shrink-0">{agent.id}</span>
-      <div class="min-w-0">
-        <div class="text-xs text-text-200 font-semibold truncate group-hover:text-white transition-colors">{agent.name}</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs text-text-200 font-semibold truncate group-hover:text-white transition-colors">{agent.name}</span>
+          {#if agent.chainId === 42220}
+            <span class="text-[8px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-data shrink-0">Mainnet</span>
+          {/if}
+        </div>
         <div class="text-[10px] text-text-muted font-data mt-0.5">{addr(agent.owner)}</div>
       </div>
     </div>
