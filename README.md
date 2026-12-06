@@ -1,3 +1,13 @@
+> [!WARNING]
+> **DEPRECATED (Legacy v1)**
+>
+> This repository contains the archived **Aigora v1** codebase and is no longer actively maintained. Its legacy Supabase, Thirdweb facilitator, and v1 contract flows have been superseded by **Aigora v2**.
+>
+> **Active Aigora v2 open-source repositories & platform:**
+> - **MCP bridge & native agent plugin:** [`trionlabs/agent-search-mcp-aigora`](https://github.com/trionlabs/agent-search-mcp-aigora)
+> - **Agent skills (`aigora-mcp`, `aigora-pay`, `aigora-register`, `aigora-feedback`):** [`trionlabs/aigora-skills`](https://github.com/trionlabs/aigora-skills)
+> - **Platform:** [https://aigora.org](https://aigora.org)
+
 <p align="center">
   <h1 align="center">Aigora</h1>
   <p align="center">

@@ -42,6 +42,7 @@ skills-lock.json
 docs/
 *.md
 !README.md
+!SECURITY.md
 
 # Hardhat
 deployments/
